@@ -1,11 +1,11 @@
 # Releases and in-app updates
 
-v2.2.0 preparation: [release plan](plans/0087-release-2.2.0.md).
+v2.2.0 publication evidence: [release plan](plans/0087-release-2.2.0.md).
 
 v2.1.0 publication evidence: [release plan](plans/0080-release-2.1.0.md).
 
-The current stable release is v2.1.0, published 2026-10-25 UTC. Release and platform evidence are tracked in
-[plan 0080](plans/0080-release-2.1.0.md); prior v1.3.0 evidence remains in
+The current stable release is v2.2.0, published 2026-11-28 UTC. Release and platform evidence are tracked in
+[plan 0087](plans/0087-release-2.2.0.md); prior v1.3.0 evidence remains in
 [plan 0057](plans/0057-release-1.3.0.md). Ordinary CI runs validate development
 packages; explicit main-branch release runs publish only after every check passes.
 No signing keys, OpenPaint update feed or automatic in-app installer exists.

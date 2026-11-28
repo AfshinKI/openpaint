@@ -1,6 +1,6 @@
 # Release prerequisite: Qt 6.12.1 maintenance update
 
-Status: local validation passed; hosted review pending
+Status: merged in PR #92; release evidence in plan 0087
 
 The 2026-11-28 pre-release dependency review found Qt 6.12.1, published November 24,
 with security fixes in qtbase, qtdeclarative and qtsvg, all used by OpenPaint.
@@ -19,3 +19,10 @@ and repository checks pass. Existing staged libarchive headers and system runtim
 were supplied explicitly; no system dependency was installed or replaced.
 Full source-download verification and macOS/Linux package/lifecycle checks remain
 hosted CI gates. Next: protected PR review and validation of the integrated release.
+
+## Integrated release status
+
+Included in protected [PR #92](https://github.com/AfshinKI/openpaint/pull/92),
+with passing Linux/macOS native, package and lifecycle CI. Earlier pending-review
+notes above describe the feature checkpoint. [Release plan 0087](0087-release-2.2.0.md)
+records final validation and distinguishes remaining manual platform limits.

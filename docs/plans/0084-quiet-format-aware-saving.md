@@ -1,6 +1,6 @@
 # Feature: quiet format-aware saving
 
-Status: local validation passed; protected review pending
+Status: merged in PR #92; release evidence in plan 0087
 Feature IDs: F15
 
 ## Behavior and implementation
@@ -27,3 +27,10 @@ extensionless PNG/ORA repeated saves/reopen and all five copy encodings. Formatt
 zero-warning QML lint and repository checks pass. The Open dialog includes All files
 for extensionless documents. Native portal interaction remains a release check.
 Next: protected PR review.
+
+## Integrated release status
+
+Included in protected [PR #92](https://github.com/AfshinKI/openpaint/pull/92),
+with passing Linux/macOS native, package and lifecycle CI. Earlier pending-review
+notes above describe the feature checkpoint. [Release plan 0087](0087-release-2.2.0.md)
+records final validation and distinguishes remaining manual platform limits.

@@ -1,6 +1,6 @@
 # Fix: drawing and sampling at tool tips
 
-Status: local validation passed; protected review pending
+Status: merged in PR #92; release evidence in plan 0087
 Feature IDs: F01
 
 Acceptance: pencil, brush and eyedropper place their action hotspot at the visible
@@ -14,3 +14,10 @@ Qt 6.12.0 Debug build, shell toolCursorsAndIndicators/toolIconCursors at 100%
 and 125%, canvas suite, formatting and repository checks pass. The synthetic
 cursor capture was inspected: detached crosses remain only on other tools.
 Native compositor cursor appearance remains a release desktop check.
+
+## Integrated release status
+
+Included in protected [PR #92](https://github.com/AfshinKI/openpaint/pull/92),
+with passing Linux/macOS native, package and lifecycle CI. Earlier pending-review
+notes above describe the feature checkpoint. [Release plan 0087](0087-release-2.2.0.md)
+records final validation and distinguishes remaining manual platform limits.
