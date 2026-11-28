@@ -156,6 +156,7 @@ void Editor::begin(QPointF point, bool secondaryButton) {
                 fail(tr("A point-based shape can contain at most 4096 points."));
                 return;
             }
+            point = shapeTransform_.inverted().map(point);
             shapePoints_.append(point);
             shapeEnd_ = point;
             refreshShape();
@@ -164,6 +165,8 @@ void Editor::begin(QPointF point, bool secondaryButton) {
         finish();
         if (!document.beginPreview())
             return;
+        shapeTransform_.reset();
+        shapeRotation_ = 0;
         shapeStart_ = shapeEnd_ = point;
         shapePoints_ = {point, point};
         shapeActive_ = true;
@@ -230,6 +233,7 @@ void Editor::extend(QPointF point, bool constrain, qreal snapTolerance) {
     if (shapeActive_) {
         if (!std::isfinite(point.x()) || !std::isfinite(point.y()))
             return;
+        point = shapeTransform_.inverted().map(point);
         if (constrain) {
             const QPointF anchor = openpaint::isPointShape(shapeKind) && shapePoints_.size() >= 2
                                        ? shapePoints_[shapePoints_.size() - 2]
@@ -248,7 +252,8 @@ void Editor::extend(QPointF point, bool constrain, qreal snapTolerance) {
                         QPointF(std::copysign(side, delta.x()), std::copysign(side, delta.y()));
             }
         }
-        setShapeGeometry(shapeStart_.x(), shapeStart_.y(), point.x(), point.y());
+        point = shapeTransform_.map(point);
+        setShapeGeometry(shapeStart().x(), shapeStart().y(), point.x(), point.y());
         return;
     }
     const auto rect = document.extendStroke(point);
@@ -290,8 +295,8 @@ void Editor::setShapeGeometry(qreal x1, qreal y1, qreal x2, qreal y2) {
     for (qreal value : {x1, y1, x2, y2})
         if (!std::isfinite(value) || std::abs(value) > 1000000)
             return;
-    shapeStart_ = {x1, y1};
-    shapeEnd_ = {x2, y2};
+    shapeStart_ = shapeTransform_.inverted().map(QPointF(x1, y1));
+    shapeEnd_ = shapeTransform_.inverted().map(QPointF(x2, y2));
     if (!shapePoints_.isEmpty()) {
         shapePoints_.first() = shapeStart_;
         shapePoints_.last() = shapeEnd_;
@@ -304,7 +309,7 @@ void Editor::refreshShape() {
     const auto patch = openpaint::renderShape(
         document.previewBase(), shapeStart_, shapeEnd_, shapeKind,
         shapeSecondary_ ? secondary : primary, shapeSecondary_ ? primary : secondary, brushSize,
-        shapeOutline, shapeFill, curveBend1, curveBend2, shapePoints_, opacity);
+        shapeOutline, shapeFill, curveBend1, curveBend2, shapePoints_, opacity, shapeTransform_);
     document.updatePreview(patch.image, patch.rect);
     emit pixelsChanged({});
     emit changed();

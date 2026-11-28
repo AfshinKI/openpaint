@@ -218,3 +218,8 @@ Fix for [issue #57](plans/0065-glass-schema-compatibility.md): copied
 glass setup detects optional extension redraw keys before use. v2.1 planning is
 tracked in [the request plan](plans/0064-v2.1-roadmap.md); publication evidence
 is recorded in [the release plan](plans/0080-release-2.1.0.md).
+
+Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
+cancels. A transient C++ affine transform composes rotation/move/resize before
+rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).

@@ -9,7 +9,8 @@
 namespace openpaint {
 ShapePatch renderShape(const QImage& base, QPointF start, QPointF end, int kind,
                        QColor outlineColor, QColor fillColor, int width, bool outline, bool fill,
-                       qreal bend1, qreal bend2, const QList<QPointF>& vertices, int opacity) {
+                       qreal bend1, qreal bend2, const QList<QPointF>& vertices, int opacity,
+                       const QTransform& transform) {
     if (opacity < 0 || opacity > 100 || base.isNull() || kind < 0 || kind >= ShapeCount ||
         width < 1 || width > 128 || !outlineColor.isValid() || !fillColor.isValid() ||
         !std::isfinite(bend1) || !std::isfinite(bend2) || std::abs(bend1) > 200 ||
@@ -154,6 +155,7 @@ ShapePatch renderShape(const QImage& base, QPointF start, QPointF end, int kind,
         break;
     }
     }
+    path = transform.map(path);
     const qreal margin = width / 2.0 + 2;
     const auto rect = path.boundingRect()
                           .adjusted(-margin, -margin, margin, margin)

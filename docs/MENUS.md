@@ -558,3 +558,8 @@ no private email is published. [Acceptance](plans/0067-about-project-details.md)
 v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
+
+Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
+cancels. A transient C++ affine transform composes rotation/move/resize before
+rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).

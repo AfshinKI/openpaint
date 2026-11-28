@@ -15,6 +15,79 @@ class SampleEditor : public Editor {
 class EditorTest : public QObject {
     Q_OBJECT
   private slots:
+    void shapeRotationMoveResizeAndHistory() {
+        Editor editor;
+        editor.setTool(Editor::Tool::Shape);
+        editor.shapeKind = 1;
+        editor.shapeFill = true;
+        editor.secondary = Qt::red;
+        const auto base = editor.image();
+        editor.begin({100, 100}, false);
+        editor.extend({180, 140});
+        editor.endGesture();
+        const auto unrotated = editor.image();
+        const auto center = editor.resizeBounds().center();
+        editor.setShapeRotation(90);
+        QCOMPARE(editor.resizeBounds().center(), center);
+        QCOMPARE(editor.resizeBounds().size(), QSizeF(40, 80));
+        QCOMPARE(editor.image().pixelColor(140, 90), QColor(Qt::red));
+        QCOMPARE(editor.image().pixelColor(110, 120), base.pixelColor(110, 120));
+        const auto rotated = editor.image();
+        editor.setShapeRotation(std::numeric_limits<qreal>::quiet_NaN());
+        QCOMPARE(editor.image(), rotated);
+        editor.setShapeRotation(0);
+        QCOMPARE(editor.image(), unrotated);
+        editor.setShapeRotation(90);
+        editor.moveActiveBounds(220, 180);
+        QCOMPARE(editor.resizeBounds(), QRectF(220, 180, 40, 80));
+        editor.resizeActiveBounds(220, 180, 80, 160);
+        QCOMPARE(editor.resizeBounds(), QRectF(220, 180, 80, 160));
+        QCOMPARE(editor.shapeRotation(), 90.0);
+        const auto result = editor.image();
+        editor.finish();
+        editor.undo();
+        QCOMPARE(editor.image(), base);
+        QVERIFY(!editor.canUndo());
+        editor.redo();
+        QCOMPARE(editor.image(), result);
+        QTemporaryDir dir;
+        const auto url = QUrl::fromLocalFile(dir.filePath("rotated.png"));
+        editor.saveFile(url);
+        QTRY_VERIFY(!editor.busy());
+        QCOMPARE(openpaint::loadPng(url.toLocalFile()).image, result);
+        editor.begin({20, 20}, false);
+        editor.extend({80, 80});
+        editor.endGesture();
+        QCOMPARE(editor.shapeRotation(), 0.0);
+        editor.setShapeRotation(35);
+        editor.cancel();
+        QCOMPARE(editor.image(), result);
+    }
+    void rotateAllShapeTypes() {
+        for (int kind = 0; kind < openpaint::ShapeCount; ++kind) {
+            Editor editor;
+            editor.setTool(Editor::Tool::Shape);
+            editor.shapeKind = kind;
+            editor.shapeFill = true;
+            editor.selectRect(100, 100, 60, 60);
+            const auto base = editor.image();
+            editor.begin({105, 110}, false);
+            editor.extend({180, 140});
+            editor.endGesture();
+            if (openpaint::isPointShape(kind)) {
+                editor.begin({120, 190}, false);
+                editor.endGesture();
+            }
+            editor.setShapeRotation(37);
+            const auto rotated = editor.image();
+            QCOMPARE(rotated.pixelColor(180, 140), base.pixelColor(180, 140));
+            editor.setShapeRotation(397);
+            QCOMPARE(editor.image(), rotated);
+            editor.cancel();
+            QCOMPARE(editor.image(), base);
+        }
+    }
+
     void matchingFillMode() {
         SampleEditor editor;
         QImage fixture(12, 8, QImage::Format_ARGB32_Premultiplied);

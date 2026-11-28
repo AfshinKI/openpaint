@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a drag and keyboard rotation handle beneath active shapes.
+
 ## 2.1.0 — 2026-10-25
 
 - Add contiguous/global matching-color fill modes with consistent original icons.

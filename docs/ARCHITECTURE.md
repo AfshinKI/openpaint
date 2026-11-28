@@ -262,3 +262,8 @@ Reduce Transparency. All access stays on the GUI thread. The shared document,
 commands, persistence and canvas remain C++/Qt; no pixels or edits live in the
 adapter. BlurSupport attaches it only on Cocoa and never offers GNOME commands
 there. Tests with injected desktop probes retain their isolated behavior.
+
+Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
+cancels. A transient C++ affine transform composes rotation/move/resize before
+rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).

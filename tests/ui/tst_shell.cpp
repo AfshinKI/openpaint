@@ -3146,6 +3146,42 @@ class ShellTest : public QObject {
             Q_ARG(QObject*, nullptr)));
         QVERIFY(capture(QStringLiteral("fill-dark-1024.png")));
     }
+    void shapeRotationHandle() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        auto* grip = window->findChild<QQuickItem*>("rotateShapeHandle");
+        QVERIFY(grip);
+        QVERIFY(!grip->isVisible());
+        editor->setTool(Editor::Tool::Shape);
+        editor->shapeKind = 1;
+        editor->begin({200, 160}, false);
+        editor->extend({320, 220});
+        editor->endGesture();
+        QGuiApplication::sync();
+        QVERIFY(grip->isVisible());
+        grip->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(editor->shapeRotation(), 1.0);
+        QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(editor->shapeRotation(), 16.0);
+        editor->setShapeRotation(0);
+        QGuiApplication::sync();
+        const QPoint start =
+            grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
+        const QPoint center =
+            canvas->mapToScene(canvas->fromDocument(editor->resizeBounds().center())).toPoint();
+        const QPoint end = center + QPoint(start.y() - center.y(), 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        QTest::mouseMove(window, end);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QVERIFY(std::abs(editor->shapeRotation() + 90) < 2);
+        QVERIFY(capture("shape-rotation.png"));
+        grip->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!editor->previewActive());
+        QVERIFY(!grip->isVisible());
+        QVERIFY(!editor->dirty());
+    }
     void toolIconCursors() {
         auto* editor = window->findChild<Editor*>("editor");
         auto* canvas = window->findChild<CanvasItem*>("canvas");
