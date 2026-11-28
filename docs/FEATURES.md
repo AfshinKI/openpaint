@@ -218,3 +218,9 @@ Fix for [issue #57](plans/0065-glass-schema-compatibility.md): copied
 glass setup detects optional extension redraw keys before use. v2.1 planning is
 tracked in [the request plan](plans/0064-v2.1-roadmap.md); publication evidence
 is recorded in [the release plan](plans/0080-release-2.1.0.md).
+
+Save As and Export accept extensionless filenames using the selected format,
+without changing the portal-granted path. Extensionless OpenRaster is detected
+by its ZIP signature and retains project save behavior. Routine export/metadata
+notices do not open modals; failures and unsaved-work prompts remain.
+[Plan 0084](plans/0084-quiet-format-aware-saving.md).

@@ -262,3 +262,9 @@ Reduce Transparency. All access stays on the GUI thread. The shared document,
 commands, persistence and canvas remain C++/Qt; no pixels or edits live in the
 adapter. BlurSupport attaches it only on Cocoa and never offers GNOME commands
 there. Tests with injected desktop probes retain their isolated behavior.
+
+Save As and Export accept extensionless filenames using the selected format,
+without changing the portal-granted path. Extensionless OpenRaster is detected
+by its ZIP signature and retains project save behavior. Routine export/metadata
+notices do not open modals; failures and unsaved-work prompts remain.
+[Plan 0084](plans/0084-quiet-format-aware-saving.md).

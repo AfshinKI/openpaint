@@ -558,3 +558,9 @@ no private email is published. [Acceptance](plans/0067-about-project-details.md)
 v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
+
+Save As and Export accept extensionless filenames using the selected format,
+without changing the portal-granted path. Extensionless OpenRaster is detected
+by its ZIP signature and retains project save behavior. Routine export/metadata
+notices do not open modals; failures and unsaved-work prompts remain.
+[Plan 0084](plans/0084-quiet-format-aware-saving.md).

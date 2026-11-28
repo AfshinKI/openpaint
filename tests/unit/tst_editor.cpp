@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/Editor.h"
+#include "io/ImageIo.h"
 #include "tools/Fill.h"
 #include "tools/Shape.h"
 #include <QColorSpace>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <limits>
@@ -15,6 +17,70 @@ class SampleEditor : public Editor {
 class EditorTest : public QObject {
     Q_OBJECT
   private slots:
+    void extensionlessDocumentRoundTrip() {
+        for (int format : {0, 5}) {
+            QTemporaryDir dir;
+            Editor editor;
+            editor.begin({20, 20}, false);
+            editor.finish();
+            if (format == 5)
+                editor.addLayer();
+            const auto expected = editor.image();
+            const auto url = QUrl::fromLocalFile(dir.filePath("drawing"));
+            QSignalSpy errors(&editor, &Editor::errorChanged);
+            editor.saveFile(url, format);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(errors.size(), 0);
+            QVERIFY(!editor.dirty());
+            QCOMPARE(editor.fileUrl(), url);
+            QCOMPARE(editor.needsProject(), format == 5);
+            editor.newDocument();
+            editor.openFile(url);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(errors.size(), 0);
+            QCOMPARE(editor.image(), expected);
+            QCOMPARE(editor.needsProject(), format == 5);
+            QCOMPARE(editor.fileUrl(), url);
+            editor.begin({40, 40}, false);
+            editor.finish();
+            const auto changed = editor.image();
+            editor.saveFile(url);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(errors.size(), 0);
+            QVERIFY(!editor.dirty());
+            editor.newDocument();
+            editor.openFile(url);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(editor.image(), changed);
+        }
+    }
+    void extensionlessExportsAreQuiet() {
+        QTemporaryDir dir;
+        Editor editor;
+        editor.begin({20, 20}, false);
+        editor.finish();
+        const auto original = editor.image();
+        QSignalSpy notices(&editor, &Editor::noticeChanged);
+        QSignalSpy errors(&editor, &Editor::errorChanged);
+        QSignalSpy exports(&editor, &Editor::exported);
+        for (int format = 0; format < 5; ++format) {
+            const auto path = dir.filePath(QString("copy%1").arg(format));
+            editor.exportFile(QUrl::fromLocalFile(path), format, 90, true, true, Qt::white);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(errors.size(), 0);
+            QVERIFY(exports.last().first().toBool());
+            QVERIFY(openpaint::loadImage(path).ok());
+            QVERIFY(editor.dirty());
+            QCOMPARE(editor.image(), original);
+        }
+        QCOMPARE(notices.size(), 0);
+        const auto wrong = QUrl::fromLocalFile(dir.filePath("drawing.jpg"));
+        editor.saveFile(wrong, 0);
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(editor.dirty());
+        QVERIFY(!QFileInfo::exists(wrong.toLocalFile()));
+    }
+
     void matchingFillMode() {
         SampleEditor editor;
         QImage fixture(12, 8, QImage::Format_ARGB32_Premultiplied);
