@@ -175,12 +175,19 @@ bool Editor::pasteImage(const QImage& source) {
     floatingImage_ = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     if (floatingImage_.isNull())
         return false;
-    setTool(Tool::Select);
     floatingOriginalSelection_ = document.selection();
+    setTool(Tool::Select);
     document.setSelection({});
     if (!document.beginPreview()) {
         document.setSelection(floatingOriginalSelection_);
         floatingImage_ = {};
+        return false;
+    }
+    if (!document.expandPreview(image().size().expandedTo(source.size()), secondary)) {
+        document.cancelStroke();
+        document.setSelection(floatingOriginalSelection_);
+        floatingImage_ = {};
+        fail(tr("The pasted image exceeds the canvas or history memory limit."));
         return false;
     }
     floatingActive_ = true;

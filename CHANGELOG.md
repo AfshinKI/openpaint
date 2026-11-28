@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Expand the canvas for larger pasted images, with one-step undo and cancellation.
+
 ## 2.1.0 — 2026-10-25
 
 - Add contiguous/global matching-color fill modes with consistent original icons.

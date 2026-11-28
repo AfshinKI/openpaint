@@ -262,3 +262,7 @@ Reduce Transparency. All access stays on the GUI thread. The shared document,
 commands, persistence and canvas remain C++/Qt; no pixels or edits live in the
 adapter. BlurSupport attaches it only on Cocoa and never offers GNOME commands
 there. Tests with injected desktop probes retain their isolated behavior.
+
+Oversized paste uses a bounded layer-stack snapshot inside the document preview.
+Expansion is provisional until commit; cancellation restores the original stack.
+Commit records canvas growth and pasted pixels in one stack history command.
