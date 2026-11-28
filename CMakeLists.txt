@@ -201,6 +201,7 @@ if(BUILD_TESTING)
         actualFloatingPanelBlur
         fileMenuBackdropBlur)
     add_shell_tests(shell-controls
+        shapeRotationHandle
         brushMainActivation
         ribbonShapeKeyboard
         shapeStyleMenus
