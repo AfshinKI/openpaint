@@ -219,6 +219,10 @@ glass setup detects optional extension redraw keys before use. v2.1 planning is
 tracked in [the request plan](plans/0064-v2.1-roadmap.md); publication evidence
 is recorded in [the release plan](plans/0080-release-2.1.0.md).
 
-
+Oversized paste expansion: implementation and acceptance evidence in
+[plan 0081](plans/0081-paste-canvas-expansion.md).
 
 Tip-aligned pencil/brush/picker cursors: [plan 0082](plans/0082-tool-tip-cursors.md).
+
+Shape outlines support No outline, Solid outline and Dashed outline, including
+live previews and the Shape options dialog. [Plan 0083](plans/0083-dashed-shape-outlines.md).

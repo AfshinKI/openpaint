@@ -60,6 +60,7 @@ class Editor : public QObject {
     Q_PROPERTY(QPointF shapeEnd READ shapeEnd NOTIFY changed)
     Q_PROPERTY(int shapeKind MEMBER shapeKind NOTIFY settingsChanged)
     Q_PROPERTY(bool shapeOutline MEMBER shapeOutline NOTIFY settingsChanged)
+    Q_PROPERTY(bool shapeDashed MEMBER shapeDashed NOTIFY settingsChanged)
     Q_PROPERTY(int curveBend1 MEMBER curveBend1 NOTIFY settingsChanged)
     Q_PROPERTY(int curveBend2 MEMBER curveBend2 NOTIFY settingsChanged)
     Q_PROPERTY(bool shapeFill MEMBER shapeFill NOTIFY settingsChanged)
@@ -294,7 +295,7 @@ class Editor : public QObject {
     bool fillAllMatching = false;
     bool colorSelection = false;
     bool freeFormSelection = false, transparentSelection = false;
-    bool transparentEraser = false, shapeOutline = true, shapeFill = false;
+    bool transparentEraser = false, shapeOutline = true, shapeFill = false, shapeDashed = false;
     int shapeKind = 0, curveBend1 = 30, curveBend2 = -30;
     QString textFamily = QStringLiteral("Sans Serif");
     int textSize = 20, textAlignment = 0;

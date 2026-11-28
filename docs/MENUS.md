@@ -559,8 +559,13 @@ v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
 
-
+Pasting an image larger than the canvas expands the canvas to fit without scaling.
+Expansion and paste form one undo step; Escape restores the original dimensions.
+New background space uses the background/fill color; other layers stay transparent.
 
 Pencil, brush and eyedropper cursors use the visible icon tip as their drawing or
 sampling point, with white contrast edging and no detached crosshair. Other tool
 cursors retain the cross marker. Panning restores the same tool cursor.
+
+Shape outlines support No outline, Solid outline and Dashed outline, including
+live previews and the Shape options dialog. [Plan 0083](plans/0083-dashed-shape-outlines.md).

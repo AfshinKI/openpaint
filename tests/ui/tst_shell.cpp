@@ -3150,6 +3150,22 @@ class ShellTest : public QObject {
             Q_ARG(QObject*, nullptr)));
         QVERIFY(capture(QStringLiteral("fill-dark-1024.png")));
     }
+    void dashedOutlineMenu() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* dashed = window->findChild<QObject*>("dashedOutlineItem");
+        auto* solid = window->findChild<QObject*>("solidOutlineItem");
+        auto* none = window->findChild<QObject*>("noOutlineItem");
+        QVERIFY(dashed && solid && none);
+        QVERIFY(QMetaObject::invokeMethod(dashed, "triggered"));
+        QVERIFY(editor->shapeOutline && editor->shapeDashed);
+        QVERIFY(dashed->property("checked").toBool());
+        QVERIFY(!solid->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(none, "triggered"));
+        QVERIFY(!editor->shapeOutline);
+        QVERIFY(QMetaObject::invokeMethod(solid, "triggered"));
+        QVERIFY(editor->shapeOutline && !editor->shapeDashed);
+        QVERIFY(solid->property("checked").toBool());
+    }
     void toolIconCursors() {
         auto* editor = window->findChild<Editor*>("editor");
         auto* canvas = window->findChild<CanvasItem*>("canvas");

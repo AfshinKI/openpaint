@@ -304,7 +304,7 @@ void Editor::refreshShape() {
     const auto patch = openpaint::renderShape(
         document.previewBase(), shapeStart_, shapeEnd_, shapeKind,
         shapeSecondary_ ? secondary : primary, shapeSecondary_ ? primary : secondary, brushSize,
-        shapeOutline, shapeFill, curveBend1, curveBend2, shapePoints_, opacity);
+        shapeOutline, shapeFill, curveBend1, curveBend2, shapePoints_, opacity, shapeDashed);
     document.updatePreview(patch.image, patch.rect);
     emit pixelsChanged({});
     emit changed();

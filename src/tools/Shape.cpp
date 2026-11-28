@@ -9,7 +9,8 @@
 namespace openpaint {
 ShapePatch renderShape(const QImage& base, QPointF start, QPointF end, int kind,
                        QColor outlineColor, QColor fillColor, int width, bool outline, bool fill,
-                       qreal bend1, qreal bend2, const QList<QPointF>& vertices, int opacity) {
+                       qreal bend1, qreal bend2, const QList<QPointF>& vertices, int opacity,
+                       bool dashed) {
     if (opacity < 0 || opacity > 100 || base.isNull() || kind < 0 || kind >= ShapeCount ||
         width < 1 || width > 128 || !outlineColor.isValid() || !fillColor.isValid() ||
         !std::isfinite(bend1) || !std::isfinite(bend2) || std::abs(bend1) > 200 ||
@@ -165,7 +166,8 @@ ShapePatch renderShape(const QImage& base, QPointF start, QPointF end, int kind,
     QPainter painter(&image);
     painter.translate(-rect.topLeft());
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(outline ? QPen(outlineColor, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)
+    painter.setPen(outline ? QPen(outlineColor, width, dashed ? Qt::DashLine : Qt::SolidLine,
+                                  Qt::RoundCap, Qt::RoundJoin)
                            : QPen(Qt::NoPen));
     painter.setBrush(fill && closed ? QBrush(fillColor) : Qt::NoBrush);
     painter.drawPath(path);
