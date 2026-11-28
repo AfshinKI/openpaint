@@ -2,7 +2,7 @@
   {
     "name": "linuxdeploy-x86_64.AppImage",
     "url": "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage",
-    "sha256": "8aea8da0f7f7039d2a2cecb14657d752a222a5e1d3825caeef186c82f751cdd1",
+    "sha256": "df908b19f1ed1cdafa79508d415aa12d6c56ce4d56d4149aa8c09286718706e5",
     "source": "https://github.com/linuxdeploy/linuxdeploy/tree/07333c6e942c7d71782b66be924c5d867f9dfdfc"
   },
   {
@@ -14,8 +14,8 @@
   {
     "name": "appimagetool-x86_64.AppImage",
     "url": "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage",
-    "sha256": "95cbe7cce9717fce90c484e34052ee7c7f1d7635b33c12525b4776826a7d29b6",
-    "source": "https://github.com/AppImage/appimagetool/tree/854e19e951900cf141245b384d45735942521abe"
+    "sha256": "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03",
+    "source": "https://github.com/AppImage/appimagetool/tree/11d54c9acc7f246df1398050a4b880314ac76862"
   },
   {
     "name": "runtime-x86_64",

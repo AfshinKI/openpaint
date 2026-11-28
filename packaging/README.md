@@ -163,3 +163,10 @@ intermediate and a historical alpha download. Packaging alone does not publish;
 the explicit [release workflow](../docs/RELEASES.md#stable-publishing-automation)
 promotes checked artifacts. User installation belongs in the
 [installation guide](../docs/INSTALL.md).
+
+Packaging tool review (2026-11-28): the linuxdeploy and appimagetool continuous
+assets changed since the previous release. All four downloaded binaries were
+checked against their official GitHub release asset SHA-256 metadata. The manifest
+records the corresponding upstream target commits; linuxdeploy retained its source
+commit, while appimagetool advanced to 11d54c9. Cache and download mismatch
+rejection remain unchanged. Packaging CI must pass before release promotion.
