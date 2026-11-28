@@ -69,7 +69,7 @@ Revisit limits with measurements and a documented decision, not arbitrary remova
 
 Today: Python content checks and native shell builds/tests run on every PR/push,
 with read-only tokens. CI covers GCC 13 Debug, Clang 18 Release and ASan/UBSan with
-Qt 6.12.0, formatting and QML lint. Packaging CI builds AppImage and restricted
+Qt 6.12.1, formatting and QML lint. Packaging CI builds AppImage and restricted
 Flatpak, Ubuntu DEB and Apple silicon DMG review artifacts. Ordinary PR/push
 runs do not publish releases; explicit release dispatch promotes only checked
 artifacts. macOS CI also runs Cocoa/Metal input/render and native glass tests. Dependabot checks workflow dependencies weekly.

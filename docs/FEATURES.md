@@ -7,6 +7,9 @@ layers and OpenRaster shipped in v2; this does not complete the recovery, tiling
 or cross-application acceptance gates of M3. See [release progression](ROADMAP.md#release-progression)
 for changes introduced between the alpha and v2.1.
 
+The v2.2.0 candidate adds the requested editing refinements below;
+[release plan 0087](plans/0087-release-2.2.0.md) records publication gates.
+
 Reference audit date: 2026-10-12. The reference audit is historical; current
 OpenPaint implementation status is recorded below. M1/M2 closure evidence remains
 in [M1 closure](plans/0009-m1-closure.md) and [the alpha plan](plans/0027-alpha-release.md).

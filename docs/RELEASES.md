@@ -1,5 +1,7 @@
 # Releases and in-app updates
 
+v2.2.0 preparation: [release plan](plans/0087-release-2.2.0.md).
+
 v2.1.0 publication evidence: [release plan](plans/0080-release-2.1.0.md).
 
 The current stable release is v2.1.0, published 2026-10-25 UTC. Release and platform evidence are tracked in

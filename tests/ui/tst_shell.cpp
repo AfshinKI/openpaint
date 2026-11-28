@@ -1182,6 +1182,32 @@ class ShellTest : public QObject {
         QVERIFY(editor->dirty());
     }
 
+    void extensionlessSaveDialog() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* options = window->findChild<QObject*>("exportOptions");
+        auto* dialog = window->findChild<QObject*>("saveAsFileDialog");
+        QTemporaryDir dir;
+        QSignalSpy errors(editor, &Editor::errorChanged);
+        for (int format : {0, 5}) {
+            editor->newDocument();
+            editor->begin({20, 20}, false);
+            editor->finish();
+            const auto pixels = editor->image();
+            const auto url = QUrl::fromLocalFile(dir.filePath(QString("drawing%1").arg(format)));
+            QVERIFY(options->setProperty("formatIndex", format));
+            QVERIFY(dialog->setProperty("selectedFile", url));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
+            QTRY_VERIFY(!editor->busy());
+            QCOMPARE(errors.size(), 0);
+            QVERIFY(!editor->dirty());
+            QCOMPARE(editor->needsProject(), format == 5);
+            editor->newDocument();
+            editor->openFile(url);
+            QTRY_VERIFY(!editor->busy());
+            QCOMPARE(editor->image(), pixels);
+            QCOMPARE(editor->needsProject(), format == 5);
+        }
+    }
     void saveAsFormatChoices() {
         auto* editor = window->findChild<Editor*>("editor");
         auto* action = window->findChild<QObject*>("saveAsAction");
@@ -2740,6 +2766,31 @@ class ShellTest : public QObject {
         QTRY_VERIFY(exportOptions->property("visible").toBool());
         QTest::qWait(250);
         QVERIFY(releaseCapture(prefix + "-save-as-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(exportOptions, "close"));
+        QTRY_VERIFY(!exportOptions->property("visible").toBool());
+        editor->setTool(Editor::Tool::Shape);
+        editor->shapeKind = 1;
+        editor->brushSize = 5;
+        editor->primary = QColor("#ffe7ad");
+        editor->shapeDashed = true;
+        editor->begin({420, 220}, false);
+        editor->extend({700, 390});
+        editor->endGesture();
+        editor->setShapeRotation(25);
+        for (const auto& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>(theme + "ThemeAction"),
+                                              "trigger", Q_ARG(QObject*, nullptr)));
+            QTest::qWait(250);
+            QVERIFY(releaseCapture(prefix + "-shape-rotation-" + theme + ".png"));
+            auto* outlineMenu = window->findChild<QObject*>("shapeOutlineMenu");
+            QVERIFY(QMetaObject::invokeMethod(outlineMenu, "open"));
+            QTRY_VERIFY(outlineMenu->property("visible").toBool());
+            QTest::qWait(250);
+            QVERIFY(releaseCapture(prefix + "-shape-outline-" + theme + ".png"));
+            QVERIFY(QMetaObject::invokeMethod(outlineMenu, "close"));
+            QTRY_VERIFY(!outlineMenu->property("visible").toBool());
+        }
+        editor->cancel();
     }
     void fileMenuBackdropBlur_data() {
         QTest::addColumn<bool>("dark");

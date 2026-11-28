@@ -389,7 +389,7 @@ selected color swatches use a bright outer ring without recoloring the swatch.
 The font picker retains its searchable per-family previews.
 
 Pencil, brush, eraser and eyedropper cursors identify the active tool over the canvas,
-with white contrast edges and a small cross marking the exact action point. Right-button/Space/middle-button panning
+with white contrast edges. Pencil, brush and picker use their icon tips; eraser uses a small cross. Right-button/Space/middle-button panning
 uses a hand and restores the tool cursor afterward. Shape controls show a solid
 filled drop when solid fill is active, and a small × on the outline icon when
 outline is off. See [refinement acceptance](plans/0050-appearance-refinements.md).
@@ -498,7 +498,7 @@ secondary-color drawing/sampling on the canvas. Release or grab/focus loss resto
 the tool cursor. Only the viewport moves; artwork and undo history stay unchanged.
 Layer and palette context menus retain their right-click actions.
 
-Text, Fill, Selection and Shape also use tool-icon cursors with the same cross
+Text, Fill, Selection and Shape use tool-icon cursors with a cross
 hotspot. Shape cursors follow the chosen shape. The glyph is offset from the
 cross so it does not obscure the action point; panning retains the hand cursor.
 Adjusting Size or Opacity shows a temporary circle over the visible canvas. Its
@@ -550,8 +550,7 @@ the editable document's saved state. [Acceptance](plans/0068-save-as-image-forma
 
 Save As/Export format options share the glass dialog and menu controls. The
 full-width format list marks the active choice; “Choose location…” advances to
-the system file picker. The concise notice distinguishes saving from exporting
-a copy without changing document state.
+the system file picker. The dialog explains saving versus exporting a copy without changing document state.
 About displays build version, Linux/macOS scope and approved developer
 credit, with explicit website/contact buttons. Contact opens public GitHub Issues;
 no private email is published. [Acceptance](plans/0067-about-project-details.md).

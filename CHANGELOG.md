@@ -1,15 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 — 2026-11-28
 
 - Expand the canvas for larger pasted images, with one-step undo and cancellation.
 - Align pencil, brush and eyedropper action points with their visible cursor tips.
 - Add dashed shape outlines alongside solid and no-outline choices.
-
 - Accept extensionless save/export destinations using the selected format.
 - Remove routine export-success and metadata popups while retaining failure and unsaved-work prompts.
-
 - Add a drag and keyboard rotation handle beneath active shapes.
+
+- Update native packages to Qt 6.12.1 and refresh verified packaging-tool pins.
 
 ## 2.1.0 — 2026-10-25
 

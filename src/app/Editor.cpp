@@ -307,10 +307,11 @@ void Editor::setShapeGeometry(qreal x1, qreal y1, qreal x2, qreal y2) {
 void Editor::refreshShape() {
     if (!shapeActive_)
         return;
-    const auto patch = openpaint::renderShape(
-        document.previewBase(), shapeStart_, shapeEnd_, shapeKind,
-        shapeSecondary_ ? secondary : primary, shapeSecondary_ ? primary : secondary, brushSize,
-        shapeOutline, shapeFill, curveBend1, curveBend2, shapePoints_, opacity, shapeDashed, shapeTransform_);
+    const auto patch = openpaint::renderShape(document.previewBase(), shapeStart_, shapeEnd_,
+                                              shapeKind, shapeSecondary_ ? secondary : primary,
+                                              shapeSecondary_ ? primary : secondary, brushSize,
+                                              shapeOutline, shapeFill, curveBend1, curveBend2,
+                                              shapePoints_, opacity, shapeDashed, shapeTransform_);
     document.updatePreview(patch.image, patch.rect);
     emit pixelsChanged({});
     emit changed();
