@@ -575,3 +575,8 @@ without changing the portal-granted path. Extensionless OpenRaster is detected
 by its ZIP signature and retains project save behavior. Routine export/metadata
 notices do not open modals; failures and unsaved-work prompts remain.
 [Plan 0084](plans/0084-quiet-format-aware-saving.md).
+
+Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
+cancels. A transient C++ affine transform composes rotation/move/resize before
+rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).
