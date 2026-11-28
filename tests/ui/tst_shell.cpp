@@ -3165,6 +3165,7 @@ class ShellTest : public QObject {
         QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
         QCOMPARE(editor->shapeRotation(), 16.0);
         editor->setShapeRotation(0);
+        canvas->zoomAt(1.5, canvas->fromDocument(editor->resizeBounds().center()));
         QGuiApplication::sync();
         const QPoint start =
             grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
