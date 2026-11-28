@@ -6,7 +6,7 @@ the host system. Release approval and exact-byte clean-machine tests follow the
 
 ## AppImage (x86_64)
 
-Build on Ubuntu 24.04 with the [Qt 6.12.0 toolchain](../docs/BUILD.md), Python 3.11+,
+Build on Ubuntu 24.04 with the [Qt 6.12.1 toolchain](../docs/BUILD.md), Python 3.11+,
 CMake 3.28+, Ninja, GCC 13, the native build dependencies and OpenGL development
 libraries. Install the runtime prerequisites listed in the `appimage` CI job,
 including D-Bus, EGL, font and Wayland libraries even in a headless build container.
@@ -14,7 +14,7 @@ Enable signed Ubuntu `deb-src` indexes for the installed packages before
 collecting corresponding sources. The CI workflow is an executable example.
 
 ```sh
-python3 tools/package_appimage.py --qt build/qt/6.12.0/gcc_64 --collect-system-sources
+python3 tools/package_appimage.py --qt build/qt/6.12.1/gcc_64 --collect-system-sources
 ```
 
 Use a fresh `--work` directory for every run. `--suffix dev` is the default;
@@ -130,7 +130,7 @@ Use the same pinned Ubuntu container and Qt toolchain as AppImage, plus `dpkg-de
 and `binutils`. Build with a fresh working directory:
 
 ```sh
-python3 tools/package_appimage.py --qt build/qt/6.12.0/gcc_64 --work build/deb --kind system --collect-system-sources
+python3 tools/package_appimage.py --qt build/qt/6.12.1/gcc_64 --work build/deb --kind system --collect-system-sources
 ```
 
 The public directory contains the DEB, matching source/notices archive and checksums.
@@ -163,3 +163,10 @@ intermediate and a historical alpha download. Packaging alone does not publish;
 the explicit [release workflow](../docs/RELEASES.md#stable-publishing-automation)
 promotes checked artifacts. User installation belongs in the
 [installation guide](../docs/INSTALL.md).
+
+Packaging tool review (2026-11-28): the linuxdeploy and appimagetool continuous
+assets changed since the previous release. All four downloaded binaries were
+checked against their official GitHub release asset SHA-256 metadata. The manifest
+records the corresponding upstream target commits; linuxdeploy retained its source
+commit, while appimagetool advanced to 11d54c9. Cache and download mismatch
+rejection remain unchanged. Packaging CI must pass before release promotion.

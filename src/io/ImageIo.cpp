@@ -191,7 +191,7 @@ QByteArray exportCodec(ExportFormat format) {
 }
 bool exportSuffix(const QString& path, ExportFormat format) {
     const auto suffix = QFileInfo(path).suffix().toLower();
-    return suffix == QString::fromLatin1(exportCodec(format)) ||
+    return suffix.isEmpty() || suffix == QString::fromLatin1(exportCodec(format)) ||
            (format == ExportFormat::Jpeg && suffix == "jpg");
 }
 ImageResult exportImage(const QString& path, const QImage& image, const ExportOptions& options,

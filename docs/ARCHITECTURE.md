@@ -8,7 +8,7 @@ See [decision 0001](decisions/0001-native-stack.md) for alternatives and tradeof
 | Area | Decision |
 | --- | --- |
 | Desktop application | C++20, Qt 6, Qt Quick Controls and QML |
-| Initial compatibility floor | Qt 6.8; CI pins Qt 6.12.0; packaged runtimes are recorded separately |
+| Initial compatibility floor | Qt 6.8; CI pins Qt 6.12.1; packaged runtimes are recorded separately |
 | Build | CMake 3.28+, Ninja, checked-in CMake presets |
 | Document/raster engine | C++ with Qt Core/Gui; QImage-backed raster storage |
 | View | QML controls around a C++ canvas item |
@@ -262,3 +262,18 @@ Reduce Transparency. All access stays on the GUI thread. The shared document,
 commands, persistence and canvas remain C++/Qt; no pixels or edits live in the
 adapter. BlurSupport attaches it only on Cocoa and never offers GNOME commands
 there. Tests with injected desktop probes retain their isolated behavior.
+
+Oversized paste uses a bounded layer-stack snapshot inside the document preview.
+Expansion is provisional until commit; cancellation restores the original stack.
+Commit records canvas growth and pasted pixels in one stack history command.
+
+Save As and Export accept extensionless filenames using the selected format,
+without changing the portal-granted path. Extensionless OpenRaster is detected
+by its ZIP signature and retains project save behavior. Routine export/metadata
+notices do not open modals; failures and unsaved-work prompts remain.
+[Plan 0084](plans/0084-quiet-format-aware-saving.md).
+
+Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
+cancels. A transient C++ affine transform composes rotation/move/resize before
+rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).

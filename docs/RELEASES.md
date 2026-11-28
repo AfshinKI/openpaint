@@ -1,5 +1,7 @@
 # Releases and in-app updates
 
+v2.2.0 preparation: [release plan](plans/0087-release-2.2.0.md).
+
 v2.1.0 publication evidence: [release plan](plans/0080-release-2.1.0.md).
 
 The current stable release is v2.1.0, published 2026-10-25 UTC. Release and platform evidence are tracked in
@@ -20,7 +22,7 @@ No signing keys, OpenPaint update feed or automatic in-app installer exists.
 | DMG | Apple silicon/macOS 14.4+; v2 validation in [plan 0062](plans/0062-macos-v2-release.md) | Manual app replacement; ad-hoc signed, not notarized |
 | RPM | Deferred; Flatpak available for other distributions | Distribution/package manager |
 
-The native release toolchain is pinned to Qt 6.12.0; [plan 0023](plans/0023-maintained-qt.md)
+The native release toolchain is pinned to Qt 6.12.1; [plan 0023](plans/0023-maintained-qt.md)
 records the migration. Flatpak uses its maintained KDE runtime with exact commits
 recorded per artifact.
 
@@ -278,7 +280,7 @@ Release evidence: [v2](plans/0062-macos-v2-release.md),
 
 ## v2 macOS release lane
 
-The `macos-15` Apple silicon runner builds Qt 6.12.0 for macOS 14.4+, runs the
+The `macos-15` Apple silicon runner builds Qt 6.12.1 for macOS 14.4+, runs the
 editor suite and native Cocoa workflows, then audits a self-contained application
 bundle and creates `OpenPaint-<version>-macos-arm64.dmg`. Release promotion now
 requires this job alongside all existing Linux gates. The public release contains

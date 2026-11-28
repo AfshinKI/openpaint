@@ -1,14 +1,12 @@
 ## New in {VERSION}
 
-- Top and left pixel rulers, plus optional canvas alignment Smart guides; both remember your preference.
-- Save As exposes image formats and adds monochrome 1-bit BMP; OpenRaster retains editable layers.
-- Pencil, fill and shapes gain opacity controls and a temporary canvas size/color preview.
-- Fill connected areas or replace matching colors across the active layer, with improved antialiased edges.
-- Drag a rectangle with the Zoom tool, choose a zoom preset, or use the synchronized slider.
-- More consistent ribbon controls, original icons, precise tool cursors and floating shape actions.
-- Skip a specific update notification, and find project/developer/contact details in About.
-- Fix canvas background extension, Fit clearance and Linux glass setup with newer extension schemas.
-- Fresh light/dark release-build screenshots at 40% glass surface opacity.
+- Pasting a larger image expands the canvas without scaling, with one-step undo and cancellation.
+- Pencil, brush and color picker draw or sample at the visible cursor tip.
+- Choose solid or dashed shape outlines and rotate active shapes using the new grip below them.
+- Save As and Export accept filenames without extensions using the selected format.
+- Routine export-success and metadata popups are removed; failures and unsaved-work protection remain.
+- Native packages use Qt 6.12.1 with refreshed, verified packaging-tool pins.
+- Fresh light/dark release-build screenshots show glass at 40% surface opacity and the new controls.
 
 ## Downloads
 

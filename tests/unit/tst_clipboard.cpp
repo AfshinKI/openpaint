@@ -323,6 +323,41 @@ class ClipboardTest : public QObject {
         editor.redo();
         QCOMPARE(editor.image(), moved);
     }
+    void pasteExpandsCanvasAndHistory() {
+        for (const QSize size : {QSize(30, 10), QSize(10, 30), QSize(30, 30), QSize(5, 5)}) {
+            ClipboardEditor editor;
+            QImage base(20, 20, QImage::Format_ARGB32_Premultiplied);
+            base.fill(Qt::blue);
+            editor.reset(base);
+            base = editor.image();
+            editor.selectRect(2, 2, 3, 3);
+            const auto selection = editor.selection();
+            QImage source(size, base.format());
+            source.fill(Qt::red);
+            QVERIFY(editor.pasteImage(source));
+            QCOMPARE(editor.imageSize(), base.size().expandedTo(size));
+            QCOMPARE(editor.image().pixelColor(size.width() - 1, size.height() - 1),
+                     QColor(Qt::red));
+            editor.cancel();
+            QCOMPARE(editor.image(), base);
+            QCOMPARE(editor.selection(), selection);
+            QVERIFY(!editor.canUndo());
+            QVERIFY(!editor.dirty());
+            QVERIFY(editor.pasteImage(source));
+            const auto pasted = editor.image();
+            editor.finish();
+            editor.undo();
+            QCOMPARE(editor.image(), base);
+            QVERIFY(!editor.canUndo());
+            QVERIFY(!editor.dirty());
+            editor.redo();
+            QCOMPARE(editor.image(), pasted);
+            QTemporaryDir dir;
+            editor.saveFile(QUrl::fromLocalFile(dir.filePath("expanded.png")));
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(openpaint::loadPng(dir.filePath("expanded.png")).image, pasted);
+        }
+    }
     void pasteClippingAndFileCommit() {
         ClipboardEditor editor;
         editor.setTool(Editor::Tool::Select);

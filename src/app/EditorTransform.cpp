@@ -9,12 +9,27 @@ QRectF Editor::resizeBounds() const {
     if (textActive_)
         return textRect_;
     if (shapeActive_) {
-        const auto box = QPolygonF(shapePoints_).boundingRect();
+        const auto box = shapeTransform_.mapRect(QPolygonF(shapePoints_).boundingRect());
         return {box.topLeft(), QSizeF(std::max(1.0, box.width()), std::max(1.0, box.height()))};
     }
     if (floatingActive_)
         return {floatingPosition_, floatingImage_.size()};
     return hasSelection() ? QRectF(selectionRect()) : QRectF();
+}
+void Editor::setShapeRotation(qreal degrees) {
+    if (!shapeActive_ || busy() || !std::isfinite(degrees) || std::abs(degrees) > 1000000)
+        return;
+    const qreal normalized = std::remainder(degrees, 360.0);
+    if (qFuzzyCompare(normalized + 360, shapeRotation_ + 360))
+        return;
+    const auto center = shapeTransform_.map(QPolygonF(shapePoints_).boundingRect().center());
+    QTransform rotation;
+    rotation.translate(center.x(), center.y());
+    rotation.rotate(normalized - shapeRotation_);
+    rotation.translate(-center.x(), -center.y());
+    shapeTransform_ *= rotation;
+    shapeRotation_ = normalized;
+    refreshShape();
 }
 void Editor::setSmartGuides(bool enabled) {
     if (smartGuides_ == enabled)
@@ -76,10 +91,7 @@ void Editor::moveActiveBounds(int x, int y, qreal tolerance) {
             setTextBounds(x, y, textRect_.width(), textRect_.height());
         } else {
             const QPointF delta = QPointF(x, y) - before.topLeft();
-            shapeStart_ += delta;
-            shapeEnd_ += delta;
-            for (auto& point : shapePoints_)
-                point += delta;
+            shapeTransform_ *= QTransform::fromTranslate(delta.x(), delta.y());
             refreshShape();
         }
     } else {
@@ -118,14 +130,11 @@ void Editor::resizeActiveBounds(int x, int y, int width, int height) {
     if (textActive_) {
         setTextBounds(x, y, width, height);
     } else if (shapeActive_) {
-        const auto map = [&](QPointF p) {
-            return QPointF(x + (p.x() - before.x()) * width / before.width(),
-                           y + (p.y() - before.y()) * height / before.height());
-        };
-        shapeStart_ = map(shapeStart_);
-        shapeEnd_ = map(shapeEnd_);
-        for (auto& point : shapePoints_)
-            point = map(point);
+        QTransform adjustment;
+        adjustment.translate(x, y);
+        adjustment.scale(width / before.width(), height / before.height());
+        adjustment.translate(-before.x(), -before.y());
+        shapeTransform_ *= adjustment;
         refreshShape();
     } else {
         startTransform(openpaint::TransformKind::ResizeSkew, {{width, height}, 0, 0, true});

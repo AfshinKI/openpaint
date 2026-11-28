@@ -489,7 +489,11 @@ class ShellTest : public QObject {
             const auto glyph = canvas->cursor().pixmap().toImage();
             QVERIFY(glyph != previous);
             previous = glyph;
-            QCOMPARE(canvas->cursor().hotSpot(), QPoint(5, 5));
+            const QPoint expectedTip =
+                tool == Editor::Tool::Pencil                                       ? QPoint(12, 28)
+                : tool == Editor::Tool::Brush || tool == Editor::Tool::ColorPicker ? QPoint(13, 28)
+                                                                                   : QPoint(5, 5);
+            QCOMPARE(canvas->cursor().hotSpot(), expectedTip);
             painter.drawPixmap(column++ * 32, 6, canvas->cursor().pixmap());
             canvas->forceActiveFocus();
             QTest::keyPress(window, Qt::Key_Space);
@@ -1178,6 +1182,32 @@ class ShellTest : public QObject {
         QVERIFY(editor->dirty());
     }
 
+    void extensionlessSaveDialog() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* options = window->findChild<QObject*>("exportOptions");
+        auto* dialog = window->findChild<QObject*>("saveAsFileDialog");
+        QTemporaryDir dir;
+        QSignalSpy errors(editor, &Editor::errorChanged);
+        for (int format : {0, 5}) {
+            editor->newDocument();
+            editor->begin({20, 20}, false);
+            editor->finish();
+            const auto pixels = editor->image();
+            const auto url = QUrl::fromLocalFile(dir.filePath(QString("drawing%1").arg(format)));
+            QVERIFY(options->setProperty("formatIndex", format));
+            QVERIFY(dialog->setProperty("selectedFile", url));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
+            QTRY_VERIFY(!editor->busy());
+            QCOMPARE(errors.size(), 0);
+            QVERIFY(!editor->dirty());
+            QCOMPARE(editor->needsProject(), format == 5);
+            editor->newDocument();
+            editor->openFile(url);
+            QTRY_VERIFY(!editor->busy());
+            QCOMPARE(editor->image(), pixels);
+            QCOMPARE(editor->needsProject(), format == 5);
+        }
+    }
     void saveAsFormatChoices() {
         auto* editor = window->findChild<Editor*>("editor");
         auto* action = window->findChild<QObject*>("saveAsAction");
@@ -2204,32 +2234,28 @@ class ShellTest : public QObject {
         QCOMPARE(original.write("original"), 8);
         original.close();
         const auto url = QUrl::fromLocalFile(path);
-        editor->begin({40, 40}, false);
-        editor->extend({90, 90});
-        editor->finish();
-        const auto artwork = editor->image();
         QSignalSpy saved(editor, &Editor::saved);
         QSignalSpy exported(editor, &Editor::exported);
         for (auto* dialog : {save, exportFile}) {
+            editor->begin(dialog == save ? QPointF(40, 40) : QPointF(60, 60), false);
+            editor->finish();
+            const auto artwork = editor->image();
+            QVERIFY(editor->dirty());
             QVERIFY(dialog->setProperty("selectedFile", url));
             QCOMPARE(dialog->property("selectedFile").toUrl(), url);
             QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
-            QTRY_VERIFY(error->property("visible").toBool());
-            QVERIFY(!editor->busy());
-            QVERIFY(editor->dirty());
-            QVERIFY(editor->fileUrl().isEmpty());
+            QTRY_VERIFY(!editor->busy());
+            QVERIFY(!error->property("visible").toBool());
+            QCOMPARE(editor->dirty(), dialog == exportFile);
+            QCOMPARE(editor->fileUrl(), url);
             QCOMPARE(editor->image(), artwork);
             QVERIFY(!QFile::exists(path + ".png"));
-            QVERIFY(original.open(QIODevice::ReadOnly));
-            QCOMPARE(original.readAll(), QByteArray("original"));
-            original.close();
-            QVERIFY(QMetaObject::invokeMethod(error, "accept"));
-            QTRY_VERIFY(!error->property("visible").toBool());
+            QCOMPARE(openpaint::loadPng(path).image, artwork);
         }
         QCOMPARE(saved.size(), 1);
-        QCOMPARE(saved.first().first().toBool(), false);
+        QVERIFY(saved.first().first().toBool());
         QCOMPARE(exported.size(), 1);
-        QCOMPARE(exported.first().first().toBool(), false);
+        QVERIFY(exported.first().first().toBool());
     }
 
     void nativePortalWorkflow() {
@@ -2736,6 +2762,31 @@ class ShellTest : public QObject {
         QTRY_VERIFY(exportOptions->property("visible").toBool());
         QTest::qWait(250);
         QVERIFY(releaseCapture(prefix + "-save-as-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(exportOptions, "close"));
+        QTRY_VERIFY(!exportOptions->property("visible").toBool());
+        editor->setTool(Editor::Tool::Shape);
+        editor->setProperty("shapeKind", 1);
+        editor->setProperty("brushSize", 5);
+        editor->setProperty("primary", QColor("#ffe7ad"));
+        editor->setProperty("shapeDashed", true);
+        editor->begin({420, 220}, false);
+        editor->extend({700, 390});
+        editor->endGesture();
+        editor->setShapeRotation(25);
+        for (const auto& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>(theme + "ThemeAction"),
+                                              "trigger", Q_ARG(QObject*, nullptr)));
+            QTest::qWait(250);
+            QVERIFY(releaseCapture(prefix + "-shape-rotation-" + theme + ".png"));
+            auto* outlineMenu = window->findChild<QObject*>("shapeOutlineMenu");
+            QVERIFY(QMetaObject::invokeMethod(outlineMenu, "open"));
+            QTRY_VERIFY(outlineMenu->property("visible").toBool());
+            QTest::qWait(250);
+            QVERIFY(releaseCapture(prefix + "-shape-outline-" + theme + ".png"));
+            QVERIFY(QMetaObject::invokeMethod(outlineMenu, "close"));
+            QTRY_VERIFY(!outlineMenu->property("visible").toBool());
+        }
+        editor->cancel();
     }
     void fileMenuBackdropBlur_data() {
         QTest::addColumn<bool>("dark");
@@ -3146,6 +3197,60 @@ class ShellTest : public QObject {
             Q_ARG(QObject*, nullptr)));
         QVERIFY(capture(QStringLiteral("fill-dark-1024.png")));
     }
+    void dashedOutlineMenu() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* dashed = window->findChild<QObject*>("dashedOutlineItem");
+        auto* solid = window->findChild<QObject*>("solidOutlineItem");
+        auto* none = window->findChild<QObject*>("noOutlineItem");
+        QVERIFY(dashed && solid && none);
+        QVERIFY(QMetaObject::invokeMethod(dashed, "triggered"));
+        QVERIFY(editor->shapeOutline && editor->shapeDashed);
+        QVERIFY(dashed->property("checked").toBool());
+        QVERIFY(!solid->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(none, "triggered"));
+        QVERIFY(!editor->shapeOutline);
+        QVERIFY(QMetaObject::invokeMethod(solid, "triggered"));
+        QVERIFY(editor->shapeOutline && !editor->shapeDashed);
+        QVERIFY(solid->property("checked").toBool());
+    }
+
+    void shapeRotationHandle() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        auto* grip = window->findChild<QQuickItem*>("rotateShapeHandle");
+        QVERIFY(grip);
+        QVERIFY(!grip->isVisible());
+        editor->setTool(Editor::Tool::Shape);
+        editor->shapeKind = 1;
+        editor->begin({200, 160}, false);
+        editor->extend({320, 220});
+        editor->endGesture();
+        QGuiApplication::sync();
+        QVERIFY(grip->isVisible());
+        grip->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(editor->shapeRotation(), 1.0);
+        QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(editor->shapeRotation(), 16.0);
+        editor->setShapeRotation(0);
+        canvas->zoomAt(1.5, canvas->fromDocument(editor->resizeBounds().center()));
+        QGuiApplication::sync();
+        const QPoint start =
+            grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
+        const QPoint center =
+            canvas->mapToScene(canvas->fromDocument(editor->resizeBounds().center())).toPoint();
+        const QPoint end = center + QPoint(start.y() - center.y(), 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        QTest::mouseMove(window, end);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QVERIFY(std::abs(editor->shapeRotation() + 90) < 2);
+        QVERIFY(capture("shape-rotation.png"));
+        grip->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!editor->previewActive());
+        QVERIFY(!grip->isVisible());
+        QVERIFY(!editor->dirty());
+    }
     void toolIconCursors() {
         auto* editor = window->findChild<Editor*>("editor");
         auto* canvas = window->findChild<CanvasItem*>("canvas");
@@ -3154,7 +3259,11 @@ class ShellTest : public QObject {
                           Editor::Tool::Text, Editor::Tool::Shape, Editor::Tool::Zoom}) {
             editor->setTool(tool);
             QVERIFY(!canvas->cursor().pixmap().isNull());
-            QCOMPARE(canvas->cursor().hotSpot(), QPoint(5, 5));
+            const QPoint expectedTip =
+                tool == Editor::Tool::Pencil                                       ? QPoint(12, 28)
+                : tool == Editor::Tool::Brush || tool == Editor::Tool::ColorPicker ? QPoint(13, 28)
+                                                                                   : QPoint(5, 5);
+            QCOMPARE(canvas->cursor().hotSpot(), expectedTip);
         }
         for (int kind = 0; kind < 20; ++kind) {
             editor->setProperty("shapeKind", kind);

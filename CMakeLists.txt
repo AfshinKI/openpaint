@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(OpenPaint VERSION 2.1.0 LANGUAGES CXX)
+project(OpenPaint VERSION 2.2.0 LANGUAGES CXX)
 if(APPLE)
     enable_language(OBJCXX)
     set(CMAKE_OBJCXX_STANDARD 20)
@@ -169,6 +169,7 @@ if(BUILD_TESTING)
         rulersWorkflow
         zoomSliderWorkflow
         saveAsFormatChoices
+        extensionlessSaveDialog
         exportDialogWorkflow
         resizeDialogWorkflow
         ribbonActionMemory
@@ -191,6 +192,7 @@ if(BUILD_TESTING)
         unsavedCancelAndSaveClose
         failedSavePreventsClose
         fileDialogCancel
+        saveDialogsPreserveAuthorizedFilename
         nativePortalWorkflow
         keyboardFileWorkflow
         topRightControls
@@ -201,6 +203,8 @@ if(BUILD_TESTING)
         actualFloatingPanelBlur
         fileMenuBackdropBlur)
     add_shell_tests(shell-controls
+        shapeRotationHandle
+        dashedOutlineMenu
         brushMainActivation
         ribbonShapeKeyboard
         shapeStyleMenus

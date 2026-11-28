@@ -80,6 +80,7 @@ class Document {
     bool commitStroke();
     void cancelStroke();
     bool beginPreview();
+    bool expandPreview(QSize size, QColor background);
     bool updatePreview(const QImage& patch, QRect rect);
     const QImage& previewBase() const {
         return active_ ? original_ : raster();
@@ -118,6 +119,7 @@ class Document {
     }
     bool changeLayers(Layers layers, int active);
     Layers layers_;
+    Layers previewLayers_;
     int activeLayer_ = 0;
     quint64 nextLayerId_ = 1;
     QImage original_, opacityRaster_;

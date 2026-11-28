@@ -7,6 +7,9 @@ layers and OpenRaster shipped in v2; this does not complete the recovery, tiling
 or cross-application acceptance gates of M3. See [release progression](ROADMAP.md#release-progression)
 for changes introduced between the alpha and v2.1.
 
+The v2.2.0 candidate adds the requested editing refinements below;
+[release plan 0087](plans/0087-release-2.2.0.md) records publication gates.
+
 Reference audit date: 2026-10-12. The reference audit is historical; current
 OpenPaint implementation status is recorded below. M1/M2 closure evidence remains
 in [M1 closure](plans/0009-m1-closure.md) and [the alpha plan](plans/0027-alpha-release.md).
@@ -218,3 +221,22 @@ Fix for [issue #57](plans/0065-glass-schema-compatibility.md): copied
 glass setup detects optional extension redraw keys before use. v2.1 planning is
 tracked in [the request plan](plans/0064-v2.1-roadmap.md); publication evidence
 is recorded in [the release plan](plans/0080-release-2.1.0.md).
+
+Oversized paste expansion: implementation and acceptance evidence in
+[plan 0081](plans/0081-paste-canvas-expansion.md).
+
+Tip-aligned pencil/brush/picker cursors: [plan 0082](plans/0082-tool-tip-cursors.md).
+
+Shape outlines support No outline, Solid outline and Dashed outline, including
+live previews and the Shape options dialog. [Plan 0083](plans/0083-dashed-shape-outlines.md).
+
+Save As and Export accept extensionless filenames using the selected format,
+without changing the portal-granted path. Extensionless OpenRaster is detected
+by its ZIP signature and retains project save behavior. Routine export/metadata
+notices do not open modals; failures and unsaved-work prompts remain.
+[Plan 0084](plans/0084-quiet-format-aware-saving.md).
+
+Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
+cancels. A transient C++ affine transform composes rotation/move/resize before
+rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).

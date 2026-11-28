@@ -9,12 +9,15 @@
   <developer id="io.github.afshinki"><name>OpenPaint contributors</name></developer>
   <description>
     <p>A Linux paint editor with brushes, shapes, text, selections and undoable image transformations. Open PNG, JPEG, BMP and WebP images and export copies with explicit transparency and quality choices.</p>
-    <p>Core editing works offline without accounts or telemetry. This early version has no layers or crash recovery.</p>
+    <p>Core editing works offline without accounts or telemetry. Raster layers and OpenRaster projects are supported; crash recovery remains planned.</p>
   </description>
   <launchable type="desktop-id">io.github.AfshinKI.OpenPaint.desktop</launchable>
   <url type="homepage">https://github.com/AfshinKI/openpaint</url>
   <url type="bugtracker">https://github.com/AfshinKI/openpaint/issues</url>
   <releases>
+    <release version="2.2.0" date="2026-11-28" type="stable">
+      <description><p>Automatic canvas expansion for larger pasted images, tip-aligned tool cursors, dashed shape outlines, shape rotation handles, extensionless format-aware saves and fewer routine popups. Native packages use Qt 6.12.1.</p></description>
+    </release>
     <release version="2.1.0" date="2026-10-25" type="stable">
       <description><p>Pixel rulers, optional smart guides, expanded Save As formats, drawing opacity, matching-color fill, region zoom and refined controls. Improved canvas background extension and glass setup.</p></description>
     </release>

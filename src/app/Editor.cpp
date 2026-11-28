@@ -5,6 +5,7 @@
 #include "tools/Shape.h"
 #include "tools/Text.h"
 #include <QClipboard>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QInputMethod>
@@ -156,6 +157,7 @@ void Editor::begin(QPointF point, bool secondaryButton) {
                 fail(tr("A point-based shape can contain at most 4096 points."));
                 return;
             }
+            point = shapeTransform_.inverted().map(point);
             shapePoints_.append(point);
             shapeEnd_ = point;
             refreshShape();
@@ -164,6 +166,8 @@ void Editor::begin(QPointF point, bool secondaryButton) {
         finish();
         if (!document.beginPreview())
             return;
+        shapeTransform_.reset();
+        shapeRotation_ = 0;
         shapeStart_ = shapeEnd_ = point;
         shapePoints_ = {point, point};
         shapeActive_ = true;
@@ -230,6 +234,7 @@ void Editor::extend(QPointF point, bool constrain, qreal snapTolerance) {
     if (shapeActive_) {
         if (!std::isfinite(point.x()) || !std::isfinite(point.y()))
             return;
+        point = shapeTransform_.inverted().map(point);
         if (constrain) {
             const QPointF anchor = openpaint::isPointShape(shapeKind) && shapePoints_.size() >= 2
                                        ? shapePoints_[shapePoints_.size() - 2]
@@ -248,7 +253,8 @@ void Editor::extend(QPointF point, bool constrain, qreal snapTolerance) {
                         QPointF(std::copysign(side, delta.x()), std::copysign(side, delta.y()));
             }
         }
-        setShapeGeometry(shapeStart_.x(), shapeStart_.y(), point.x(), point.y());
+        point = shapeTransform_.map(point);
+        setShapeGeometry(shapeStart().x(), shapeStart().y(), point.x(), point.y());
         return;
     }
     const auto rect = document.extendStroke(point);
@@ -290,8 +296,8 @@ void Editor::setShapeGeometry(qreal x1, qreal y1, qreal x2, qreal y2) {
     for (qreal value : {x1, y1, x2, y2})
         if (!std::isfinite(value) || std::abs(value) > 1000000)
             return;
-    shapeStart_ = {x1, y1};
-    shapeEnd_ = {x2, y2};
+    shapeStart_ = shapeTransform_.inverted().map(QPointF(x1, y1));
+    shapeEnd_ = shapeTransform_.inverted().map(QPointF(x2, y2));
     if (!shapePoints_.isEmpty()) {
         shapePoints_.first() = shapeStart_;
         shapePoints_.last() = shapeEnd_;
@@ -301,10 +307,11 @@ void Editor::setShapeGeometry(qreal x1, qreal y1, qreal x2, qreal y2) {
 void Editor::refreshShape() {
     if (!shapeActive_)
         return;
-    const auto patch = openpaint::renderShape(
-        document.previewBase(), shapeStart_, shapeEnd_, shapeKind,
-        shapeSecondary_ ? secondary : primary, shapeSecondary_ ? primary : secondary, brushSize,
-        shapeOutline, shapeFill, curveBend1, curveBend2, shapePoints_, opacity);
+    const auto patch = openpaint::renderShape(document.previewBase(), shapeStart_, shapeEnd_,
+                                              shapeKind, shapeSecondary_ ? secondary : primary,
+                                              shapeSecondary_ ? primary : secondary, brushSize,
+                                              shapeOutline, shapeFill, curveBend1, curveBend2,
+                                              shapePoints_, opacity, shapeDashed, shapeTransform_);
     document.updatePreview(patch.image, patch.rect);
     emit pixelsChanged({});
     emit changed();
@@ -676,8 +683,7 @@ Editor::Editor(QObject* parent) : QObject(parent) {
         busy_ = loading_ = pasting_ = clipboardBusy_ = exporting_ = false;
         if (result.ok()) {
             if (wasExporting) {
-                notice_ = tr("Exported a copy. Use Save to preserve your working drawing.");
-                emit noticeChanged();
+                // Successful copy exports leave the working drawing's save state intact.
             } else if (wasPasting) {
                 if (!cancellation_ || !cancellation_->load())
                     pasteImage(result.image);
@@ -686,9 +692,10 @@ Editor::Editor(QObject* parent) : QObject(parent) {
                     document.resetLayers(result.layers);
                 else
                     document.reset(result.image);
-                fileUrl_ = result.format == "ora" ||
-                                   (result.format == "png" && operationUrl_.toLocalFile().endsWith(
-                                                                  ".png", Qt::CaseInsensitive))
+                backingProject_ = result.format == "ora";
+                const auto suffix = QFileInfo(operationUrl_.toLocalFile()).suffix().toLower();
+                fileUrl_ = backingProject_ ||
+                                   (result.format == "png" && (suffix.isEmpty() || suffix == "png"))
                                ? operationUrl_
                                : QUrl();
                 layersInitialized_ = result.format == "ora";
@@ -702,6 +709,7 @@ Editor::Editor(QObject* parent) : QObject(parent) {
             } else if (!wasLoading) {
                 document.markSaved(savingRevision_);
                 fileUrl_ = operationUrl_;
+                backingProject_ = savingProject_;
             }
         } else if (!result.cancelled) {
             fail(result.error);
@@ -729,6 +737,7 @@ void Editor::newDocument() {
     image.fill(Qt::white);
     document.reset(image);
     fileUrl_ = QUrl();
+    backingProject_ = false;
     sourceName_.clear();
     layersInitialized_ = false;
     emit documentSessionChanged();
@@ -749,23 +758,32 @@ void Editor::openFile(const QUrl& url) {
     cancellation_ = std::make_shared<std::atomic_bool>(false);
     emit changed();
     watcher_.setFuture(QtConcurrent::run([path = url.toLocalFile(), token = cancellation_] {
-        return path.endsWith(".ora", Qt::CaseInsensitive) ? openpaint::loadOra(path, token)
-                                                          : openpaint::loadImage(path, token);
+        QFile file(path);
+        const bool zip =
+            file.open(QIODevice::ReadOnly) && file.peek(4) == QByteArray("PK\x03\x04", 4);
+        return path.endsWith(".ora", Qt::CaseInsensitive) || zip
+                   ? openpaint::loadOra(path, token)
+                   : openpaint::loadImage(path, token);
     }));
 }
-void Editor::saveFile(const QUrl& url) {
+void Editor::saveFile(const QUrl& url, int format) {
     if (busy_)
         return;
     finish();
-    const bool project = url.toLocalFile().endsWith(".ora", Qt::CaseInsensitive);
-    if (!url.isLocalFile() || (!project && (needsProject() || !url.toLocalFile().endsWith(
-                                                                  ".png", Qt::CaseInsensitive)))) {
-        fail(needsProject() ? tr("Save this drawing as an .ora project to preserve its layers. Use "
-                                 "Export copy for PNG.")
-                            : tr("Choose a local filename ending in .png or .ora."));
+    const auto suffix = QFileInfo(url.toLocalFile()).suffix().toLower();
+    const bool project =
+        format == 5 || (format == -1 && (suffix == "ora" || (suffix.isEmpty() && needsProject())));
+    if (!url.isLocalFile() || (format != -1 && format != 0 && format != 5) ||
+        (!suffix.isEmpty() && suffix != (project ? "ora" : "png")) ||
+        (!project && needsProject())) {
+        fail(needsProject() ? tr("Save this drawing as an OpenRaster project to preserve its "
+                                 "layers. Use Export copy for PNG.")
+                            : tr("Choose a local filename matching the selected format, or omit "
+                                 "its extension."));
         emit saved(false);
         return;
     }
+    savingProject_ = project;
     operationUrl_ = url;
     savingRevision_ = document.revision();
     const QImage snapshot = project ? QImage() : image();

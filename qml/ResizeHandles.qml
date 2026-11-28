@@ -139,6 +139,78 @@ Item {
         ToolTip.visible: activeFocus || moveArea.containsMouse
         ToolTip.text: qsTr("Drag to move · Ctrl bypasses smart guides · arrow keys nudge")
     }
+    Rectangle {
+        id: rotateGrip
+        objectName: "rotateShapeHandle"
+        visible: handles.editor.shapeActive
+        x: Math.max(0, Math.min(handles.width - width, handles.canvas.origin.x + (handles.bounds.x + handles.bounds.width / 2) * handles.canvas.zoom - width / 2))
+        y: Math.max(0, Math.min(handles.height - height, handles.canvas.origin.y + (handles.bounds.y + handles.bounds.height) * handles.canvas.zoom + 10))
+        width: 36
+        height: 24
+        radius: 3
+        color: Theme.panel
+        border.color: activeFocus ? Theme.accent : Theme.secondaryText
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Rotate shape")
+        property point pivot
+        property real startPointerAngle: 0
+        property real startRotation: 0
+        function angle(point) {
+            return Math.atan2(point.y - pivot.y, point.x - pivot.x) * 180 / Math.PI;
+        }
+        Keys.onEscapePressed: {
+            handles.editor.cancel();
+            handles.canvas.forceActiveFocus();
+        }
+        Keys.onReturnPressed: handles.editor.finish()
+        Keys.onEnterPressed: handles.editor.finish()
+        Keys.onPressed: event => {
+            if (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right)
+                return;
+            const step = event.modifiers & Qt.ShiftModifier ? 15 : 1;
+            handles.editor.shapeRotation += event.key === Qt.Key_Left ? -step : step;
+            event.accepted = true;
+        }
+        Label {
+            anchors.centerIn: parent
+            text: "↻"
+            color: Theme.text
+            font.pixelSize: 20
+        }
+        MouseArea {
+            id: rotateArea
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            preventStealing: true
+            onPressed: mouse => {
+                rotateGrip.forceActiveFocus();
+                const bounds = handles.activeBounds;
+                rotateGrip.pivot = Qt.point(handles.canvas.origin.x + (bounds.x + bounds.width / 2) * handles.canvas.zoom, handles.canvas.origin.y + (bounds.y + bounds.height / 2) * handles.canvas.zoom);
+                rotateGrip.startRotation = handles.editor.shapeRotation;
+                rotateGrip.startPointerAngle = rotateGrip.angle(mapToItem(handles.canvas, mouse.x, mouse.y));
+            }
+            function rotate(mouse) {
+                const point = mapToItem(handles.canvas, mouse.x, mouse.y);
+                if (Math.hypot(point.x - rotateGrip.pivot.x, point.y - rotateGrip.pivot.y) < 2)
+                    return;
+                let degrees = rotateGrip.startRotation + rotateGrip.angle(point) - rotateGrip.startPointerAngle;
+                if (mouse.modifiers & Qt.ShiftModifier)
+                    degrees = Math.round(degrees / 15) * 15;
+                handles.editor.shapeRotation = degrees;
+            }
+            onPositionChanged: mouse => {
+                if (pressed)
+                    rotate(mouse);
+            }
+            onReleased: mouse => rotate(mouse)
+            onCanceled: handles.editor.shapeRotation = rotateGrip.startRotation
+        }
+        ToolTip.visible: activeFocus || rotateArea.containsMouse
+        ToolTip.text: qsTr("Drag to rotate · Shift snaps to 15° · arrow keys adjust · Enter applies")
+    }
     Repeater {
         model: 8
         delegate: Item {

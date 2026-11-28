@@ -312,7 +312,7 @@ use mirrored original curved-arrow icons; hover and keyboard focus remain visibl
 
 The full-shape popup button is removed from the ribbon because all shapes are
 visible in the gallery. Separate icon-and-chevron controls open Outline and Fill
-menus. Outline offers None/Solid outline; Fill offers None/Solid fill. These
+menus. Outline offers None/Solid/Dashed outline; Fill offers None/Solid fill. These
 reflect the supported renderer styles and update active shape previews.
 
 Outline and Fill choices are exclusive: activating the already selected entry
@@ -321,10 +321,11 @@ including Selection and Brushes.
 
 ## Save/export filename safety
 
-Save requires a `.png` filename; Export requires the selected format's extension.
-The dialogs preserve the exact filename authorized by the desktop portal. They do
-not append extensions after selection. A missing/wrong extension shows an error
-and preserves the current drawing and saved state; choose again with the extension.
+Save and Export accept either the selected format's extension or no extension.
+The dialogs preserve the exact filename authorized by the desktop portal and do
+not append extensions after selection. An explicit mismatched extension reports
+failure and preserves the drawing and saved state. Extensionless destinations
+use the selected encoding, including OpenRaster projects.
 
 Updates checks automatically on startup and opening, respecting cooldowns, with a compact status and View releases/Get update action. There is no check button or checkbox. A newer stable release produces a dismissible in-app notice; it never interrupts or restarts editing. Flatpak retains manual browser links.
 
@@ -389,7 +390,7 @@ selected color swatches use a bright outer ring without recoloring the swatch.
 The font picker retains its searchable per-family previews.
 
 Pencil, brush, eraser and eyedropper cursors identify the active tool over the canvas,
-with white contrast edges and a small cross marking the exact action point. Right-button/Space/middle-button panning
+with white contrast edges. Pencil, brush and picker use their icon tips; eraser uses a small cross. Right-button/Space/middle-button panning
 uses a hand and restores the tool cursor afterward. Shape controls show a solid
 filled drop when solid fill is active, and a small × on the outline icon when
 outline is off. See [refinement acceptance](plans/0050-appearance-refinements.md).
@@ -498,7 +499,7 @@ secondary-color drawing/sampling on the canvas. Release or grab/focus loss resto
 the tool cursor. Only the viewport moves; artwork and undo history stay unchanged.
 Layer and palette context menus retain their right-click actions.
 
-Text, Fill, Selection and Shape also use tool-icon cursors with the same cross
+Text, Fill, Selection and Shape use tool-icon cursors with a cross
 hotspot. Shape cursors follow the chosen shape. The glyph is offset from the
 cross so it does not obscure the action point; panning retains the hand cursor.
 Adjusting Size or Opacity shows a temporary circle over the visible canvas. Its
@@ -550,11 +551,32 @@ the editable document's saved state. [Acceptance](plans/0068-save-as-image-forma
 
 Save As/Export format options share the glass dialog and menu controls. The
 full-width format list marks the active choice; “Choose location…” advances to
-the system file picker. The concise notice distinguishes saving from exporting
-a copy without changing document state.
+the system file picker. The dialog explains saving versus exporting a copy without changing document state.
 About displays build version, Linux/macOS scope and approved developer
 credit, with explicit website/contact buttons. Contact opens public GitHub Issues;
 no private email is published. [Acceptance](plans/0067-about-project-details.md).
 v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
+
+Pasting an image larger than the canvas expands the canvas to fit without scaling.
+Expansion and paste form one undo step; Escape restores the original dimensions.
+New background space uses the background/fill color; other layers stay transparent.
+
+Pencil, brush and eyedropper cursors use the visible icon tip as their drawing or
+sampling point, with white contrast edging and no detached crosshair. Other tool
+cursors retain the cross marker. Panning restores the same tool cursor.
+
+Shape outlines support No outline, Solid outline and Dashed outline, including
+live previews and the Shape options dialog. [Plan 0083](plans/0083-dashed-shape-outlines.md).
+
+Save As and Export accept extensionless filenames using the selected format,
+without changing the portal-granted path. Extensionless OpenRaster is detected
+by its ZIP signature and retains project save behavior. Routine export/metadata
+notices do not open modals; failures and unsaved-work prompts remain.
+[Plan 0084](plans/0084-quiet-format-aware-saving.md).
+
+Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
+cancels. A transient C++ affine transform composes rotation/move/resize before
+rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).

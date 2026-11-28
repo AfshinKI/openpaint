@@ -336,9 +336,6 @@ ApplicationWindow {
     }
     Connections {
         target: editor
-        function onNoticeChanged() {
-            noticeDialog.open();
-        }
         function onErrorChanged() {
             errorDialog.open();
         }
@@ -1567,7 +1564,7 @@ ApplicationWindow {
                             implicitWidth: 48
                             implicitHeight: 32
                             enabled: !editor.textActive && !editor.busy
-                            Accessible.name: editor.shapeOutline ? qsTr("Shape outline: solid") : qsTr("Shape outline: off")
+                            Accessible.name: !editor.shapeOutline ? qsTr("Shape outline: off") : editor.shapeDashed ? qsTr("Shape outline: dashed") : qsTr("Shape outline: solid")
                             ToolTip.text: Accessible.name
                             onClicked: outlineMenu.open()
                             PaintMenu {
@@ -1589,8 +1586,22 @@ ApplicationWindow {
                                     symbol: "shape-outline"
                                     text: qsTr("Solid outline")
                                     checkable: true
-                                    checked: editor.shapeOutline
-                                    onTriggered: editor.shapeOutline = true
+                                    checked: editor.shapeOutline && !editor.shapeDashed
+                                    onTriggered: {
+                                        editor.shapeDashed = false;
+                                        editor.shapeOutline = true;
+                                    }
+                                }
+                                PaintMenuItem {
+                                    objectName: "dashedOutlineItem"
+                                    autoExclusive: true
+                                    text: qsTr("Dashed outline")
+                                    checkable: true
+                                    checked: editor.shapeOutline && editor.shapeDashed
+                                    onTriggered: {
+                                        editor.shapeDashed = true;
+                                        editor.shapeOutline = true;
+                                    }
                                 }
                             }
                         }
@@ -2174,7 +2185,7 @@ ApplicationWindow {
         objectName: "openDialog"
         title: qsTr("Open image")
         fileMode: FileDialog.OpenFile
-        nameFilters: [qsTr("Images and projects (*.ora *.png *.jpg *.jpeg *.bmp *.webp)"), qsTr("OpenRaster projects (*.ora)"), qsTr("PNG images (*.png)"), qsTr("JPEG images (*.jpg *.jpeg)"), qsTr("BMP images (*.bmp)"), qsTr("WebP images (*.webp)")]
+        nameFilters: [qsTr("Images and projects (*.ora *.png *.jpg *.jpeg *.bmp *.webp)"), qsTr("OpenRaster projects (*.ora)"), qsTr("PNG images (*.png)"), qsTr("JPEG images (*.jpg *.jpeg)"), qsTr("BMP images (*.bmp)"), qsTr("WebP images (*.webp)"), qsTr("All files (*)")]
         onAccepted: editor.openFile(selectedFile)
     }
     FileDialog {
@@ -2182,7 +2193,7 @@ ApplicationWindow {
         objectName: "exportFileDialog"
         title: qsTr("Export copy (.%1)").arg(exportOptions.suffix)
         fileMode: FileDialog.SaveFile
-        // Preserve the exact portal grant; C++ validates the required extension.
+        // Keep the exact portal grant; the selected format also accepts no extension.
         defaultSuffix: ""
         nameFilters: [exportOptions.fileFilter]
         onAccepted: editor.exportFile(selectedFile, exportOptions.formatIndex, exportOptions.quality, exportOptions.lossless, exportOptions.flatten, exportOptions.backgroundColor)
@@ -2194,7 +2205,7 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         defaultSuffix: ""
         nameFilters: [exportOptions.fileFilter]
-        onAccepted: editor.saveFile(selectedFile)
+        onAccepted: editor.saveFile(selectedFile, exportOptions.formatIndex)
     }
     FileDialog {
         id: saveDialog
@@ -2204,7 +2215,7 @@ ApplicationWindow {
         // Appending a suffix after portal selection writes outside its file grant.
         defaultSuffix: ""
         nameFilters: editor.needsProject ? [qsTr("OpenRaster projects (*.ora)")] : [qsTr("PNG images (*.png)"), qsTr("OpenRaster projects (*.ora)")]
-        onAccepted: editor.saveFile(selectedFile)
+        onAccepted: editor.saveFile(selectedFile, editor.needsProject || selectedNameFilter.index === 1 ? 5 : 0)
         onRejected: window.pendingAction = ""
     }
     PaintDialog {
@@ -2218,20 +2229,6 @@ ApplicationWindow {
         Label {
             width: parent.width
             text: editor.error
-            wrapMode: Text.WordWrap
-            color: Theme.text
-        }
-    }
-    PaintDialog {
-        id: noticeDialog
-        title: qsTr("PNG metadata")
-        anchors.centerIn: parent
-        width: Math.min(window.width - 64, 480)
-        modal: true
-        standardButtons: Dialog.Ok
-        Label {
-            width: parent.width
-            text: editor.notice
             wrapMode: Text.WordWrap
             color: Theme.text
         }

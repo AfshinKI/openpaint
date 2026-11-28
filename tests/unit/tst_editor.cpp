@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/Editor.h"
+#include "io/ImageIo.h"
 #include "tools/Fill.h"
 #include "tools/Shape.h"
 #include <QColorSpace>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <limits>
@@ -15,6 +17,180 @@ class SampleEditor : public Editor {
 class EditorTest : public QObject {
     Q_OBJECT
   private slots:
+    void dashedShapePreviewHistory() {
+        Editor editor;
+        const auto base = editor.image();
+        editor.setTool(Editor::Tool::Shape);
+        editor.shapeKind = 0;
+        editor.brushSize = 2;
+        editor.begin({20, 30}, false);
+        editor.extend({200, 30});
+        editor.endGesture();
+        const auto solid = editor.image();
+        editor.setProperty("shapeDashed", true);
+        const auto dashed = editor.image();
+        QVERIFY(dashed != solid);
+        int gaps = 0, strokes = 0;
+        for (int x = 25; x < 195; ++x) {
+            if (dashed.pixel(x, 30) == base.pixel(x, 30))
+                ++gaps;
+            else
+                ++strokes;
+            QVERIFY(solid.pixel(x, 30) != base.pixel(x, 30));
+        }
+        QVERIFY(gaps > 10);
+        QVERIFY(strokes > 10);
+        editor.setProperty("shapeDashed", false);
+        QCOMPARE(editor.image(), solid);
+        editor.setProperty("shapeDashed", true);
+        QCOMPARE(editor.image(), dashed);
+        editor.finish();
+        editor.undo();
+        QCOMPARE(editor.image(), base);
+        editor.redo();
+        QCOMPARE(editor.image(), dashed);
+    }
+
+    void extensionlessDocumentRoundTrip() {
+        for (int format : {0, 5}) {
+            QTemporaryDir dir;
+            Editor editor;
+            editor.begin({20, 20}, false);
+            editor.finish();
+            if (format == 5)
+                editor.addLayer();
+            const auto expected = editor.image();
+            const auto url = QUrl::fromLocalFile(dir.filePath("drawing"));
+            QSignalSpy errors(&editor, &Editor::errorChanged);
+            editor.saveFile(url, format);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(errors.size(), 0);
+            QVERIFY(!editor.dirty());
+            QCOMPARE(editor.fileUrl(), url);
+            QCOMPARE(editor.needsProject(), format == 5);
+            editor.newDocument();
+            editor.openFile(url);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(errors.size(), 0);
+            QCOMPARE(editor.image(), expected);
+            QCOMPARE(editor.needsProject(), format == 5);
+            QCOMPARE(editor.fileUrl(), url);
+            editor.begin({40, 40}, false);
+            editor.finish();
+            const auto changed = editor.image();
+            editor.saveFile(url);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(errors.size(), 0);
+            QVERIFY(!editor.dirty());
+            editor.newDocument();
+            editor.openFile(url);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(editor.image(), changed);
+        }
+    }
+    void extensionlessExportsAreQuiet() {
+        QTemporaryDir dir;
+        Editor editor;
+        editor.begin({20, 20}, false);
+        editor.finish();
+        const auto original = editor.image();
+        QSignalSpy notices(&editor, &Editor::noticeChanged);
+        QSignalSpy errors(&editor, &Editor::errorChanged);
+        QSignalSpy exports(&editor, &Editor::exported);
+        for (int format = 0; format < 5; ++format) {
+            const auto path = dir.filePath(QString("copy%1").arg(format));
+            editor.exportFile(QUrl::fromLocalFile(path), format, 90, true, true, Qt::white);
+            QTRY_VERIFY(!editor.busy());
+            QCOMPARE(errors.size(), 0);
+            QVERIFY(exports.last().first().toBool());
+            QVERIFY(openpaint::loadImage(path).ok());
+            QVERIFY(editor.dirty());
+            QCOMPARE(editor.image(), original);
+        }
+        QCOMPARE(notices.size(), 0);
+        const auto wrong = QUrl::fromLocalFile(dir.filePath("drawing.jpg"));
+        editor.saveFile(wrong, 0);
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(editor.dirty());
+        QVERIFY(!QFileInfo::exists(wrong.toLocalFile()));
+    }
+
+    void shapeRotationMoveResizeAndHistory() {
+        Editor editor;
+        editor.setTool(Editor::Tool::Shape);
+        editor.shapeKind = 1;
+        editor.shapeFill = true;
+        editor.secondary = Qt::red;
+        const auto base = editor.image();
+        editor.begin({100, 100}, false);
+        editor.extend({180, 140});
+        editor.endGesture();
+        const auto unrotated = editor.image();
+        const auto center = editor.resizeBounds().center();
+        editor.setShapeRotation(90);
+        QCOMPARE(editor.resizeBounds().center(), center);
+        QCOMPARE(editor.resizeBounds().size(), QSizeF(40, 80));
+        QCOMPARE(editor.image().pixelColor(140, 90), QColor(Qt::red));
+        QCOMPARE(editor.image().pixelColor(110, 120), base.pixelColor(110, 120));
+        const auto rotated = editor.image();
+        editor.setShapeRotation(std::numeric_limits<qreal>::quiet_NaN());
+        QCOMPARE(editor.image(), rotated);
+        editor.setShapeRotation(0);
+        QCOMPARE(editor.image(), unrotated);
+        editor.setShapeRotation(90);
+        editor.moveActiveBounds(220, 180);
+        QCOMPARE(editor.resizeBounds(), QRectF(220, 180, 40, 80));
+        editor.resizeActiveBounds(220, 180, 80, 160);
+        QCOMPARE(editor.resizeBounds(), QRectF(220, 180, 80, 160));
+        QCOMPARE(editor.shapeRotation(), 90.0);
+        const auto result = editor.image();
+        editor.finish();
+        editor.undo();
+        QCOMPARE(editor.image(), base);
+        QVERIFY(!editor.canUndo());
+        editor.redo();
+        QCOMPARE(editor.image(), result);
+        QTemporaryDir dir;
+        const auto url = QUrl::fromLocalFile(dir.filePath("rotated.png"));
+        editor.saveFile(url);
+        QTRY_VERIFY(!editor.busy());
+        QCOMPARE(openpaint::loadPng(url.toLocalFile()).image, result);
+        editor.begin({20, 20}, false);
+        editor.extend({80, 80});
+        editor.endGesture();
+        QCOMPARE(editor.shapeRotation(), 0.0);
+        editor.setShapeRotation(35);
+        editor.cancel();
+        QCOMPARE(editor.image(), result);
+    }
+    void rotateAllShapeTypes() {
+        for (int kind = 0; kind < openpaint::ShapeCount; ++kind) {
+            Editor editor;
+            editor.setTool(Editor::Tool::Shape);
+            editor.shapeKind = kind;
+            editor.shapeFill = true;
+            editor.selectRect(100, 100, 60, 60);
+            const auto base = editor.image();
+            editor.begin({105, 110}, false);
+            editor.extend({180, 140});
+            editor.endGesture();
+            if (openpaint::isPointShape(kind)) {
+                editor.begin({120, 190}, false);
+                editor.endGesture();
+            }
+            const auto originalPreview = editor.image();
+            editor.setShapeRotation(37);
+            const auto rotated = editor.image();
+            QCOMPARE(rotated.pixelColor(180, 140), base.pixelColor(180, 140));
+            editor.setShapeRotation(397);
+            QCOMPARE(editor.image(), rotated);
+            editor.setShapeRotation(0);
+            QCOMPARE(editor.image(), originalPreview);
+            editor.cancel();
+            QCOMPARE(editor.image(), base);
+        }
+    }
+
     void matchingFillMode() {
         SampleEditor editor;
         QImage fixture(12, 8, QImage::Format_ARGB32_Premultiplied);

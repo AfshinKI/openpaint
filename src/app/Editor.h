@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QPolygon>
 #include <QQuickTextDocument>
+#include <QTransform>
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -60,6 +61,7 @@ class Editor : public QObject {
     Q_PROPERTY(QPointF shapeEnd READ shapeEnd NOTIFY changed)
     Q_PROPERTY(int shapeKind MEMBER shapeKind NOTIFY settingsChanged)
     Q_PROPERTY(bool shapeOutline MEMBER shapeOutline NOTIFY settingsChanged)
+    Q_PROPERTY(bool shapeDashed MEMBER shapeDashed NOTIFY settingsChanged)
     Q_PROPERTY(int curveBend1 MEMBER curveBend1 NOTIFY settingsChanged)
     Q_PROPERTY(int curveBend2 MEMBER curveBend2 NOTIFY settingsChanged)
     Q_PROPERTY(bool shapeFill MEMBER shapeFill NOTIFY settingsChanged)
@@ -80,6 +82,8 @@ class Editor : public QObject {
     Q_PROPERTY(
         QColor selectedColor READ selectedColor WRITE setSelectedColor NOTIFY settingsChanged)
     Q_PROPERTY(QRectF resizeBounds READ resizeBounds NOTIFY changed)
+    Q_PROPERTY(bool shapeActive READ shapeActive NOTIFY changed)
+    Q_PROPERTY(qreal shapeRotation READ shapeRotation WRITE setShapeRotation NOTIFY changed)
     Q_PROPERTY(QColor primary MEMBER primary NOTIFY settingsChanged)
     Q_PROPERTY(QColor secondary MEMBER secondary NOTIFY settingsChanged)
     Q_PROPERTY(int brushSize MEMBER brushSize NOTIFY settingsChanged)
@@ -99,8 +103,7 @@ class Editor : public QObject {
         return !busy() && !interactionActive() && !selecting_;
     }
     bool needsProject() const {
-        return document.needsProject() ||
-               fileUrl_.toLocalFile().endsWith(".ora", Qt::CaseInsensitive);
+        return document.needsProject() || backingProject_;
     }
     bool sampleMerged = false;
     Q_INVOKABLE bool enableLayers();
@@ -139,6 +142,13 @@ class Editor : public QObject {
     }
     Q_INVOKABLE void transformImage(int kind);
     QRectF resizeBounds() const;
+    bool shapeActive() const {
+        return shapeActive_;
+    }
+    qreal shapeRotation() const {
+        return shapeActive_ ? shapeRotation_ : 0;
+    }
+    void setShapeRotation(qreal degrees);
     Q_INVOKABLE void resizeCanvas(int x, int y, int width, int height);
     bool smartGuides() const {
         return smartGuides_;
@@ -178,7 +188,7 @@ class Editor : public QObject {
     }
     Q_INVOKABLE void newDocument();
     Q_INVOKABLE void openFile(const QUrl& url);
-    Q_INVOKABLE void saveFile(const QUrl& url);
+    Q_INVOKABLE void saveFile(const QUrl& url, int format = -1);
     Q_INVOKABLE void cancelIo();
     bool dirty() const {
         return document.dirty() || document.active();
@@ -278,10 +288,10 @@ class Editor : public QObject {
         return shapeActive_ || textActive_ || floatingActive_;
     }
     QPointF shapeStart() const {
-        return shapeStart_;
+        return shapeTransform_.map(shapeStart_);
     }
     QPointF shapeEnd() const {
-        return shapeEnd_;
+        return shapeTransform_.map(shapeEnd_);
     }
     Q_INVOKABLE void setShapeGeometry(qreal x1, qreal y1, qreal x2, qreal y2);
     Q_INVOKABLE void commitPreview();
@@ -294,7 +304,7 @@ class Editor : public QObject {
     bool fillAllMatching = false;
     bool colorSelection = false;
     bool freeFormSelection = false, transparentSelection = false;
-    bool transparentEraser = false, shapeOutline = true, shapeFill = false;
+    bool transparentEraser = false, shapeOutline = true, shapeFill = false, shapeDashed = false;
     int shapeKind = 0, curveBend1 = 30, curveBend2 = -30;
     QString textFamily = QStringLiteral("Sans Serif");
     int textSize = 20, textAlignment = 0;
@@ -365,6 +375,8 @@ class Editor : public QObject {
     int pendingTextPosition_ = 0;
     QPointF shapeStart_, shapeEnd_;
     QList<QPointF> shapePoints_;
+    QTransform shapeTransform_;
+    qreal shapeRotation_ = 0;
     bool shapeActive_ = false, shapeSecondary_ = false, shapeInputBlocked_ = false;
     Tool tool_ = Tool::Pencil;
     bool exporting_ = false;
@@ -376,6 +388,7 @@ class Editor : public QObject {
     QFutureWatcher<openpaint::ImageResult> watcher_;
     openpaint::Cancellation cancellation_;
     QUrl operationUrl_;
+    bool backingProject_ = false, savingProject_ = false;
     quint64 savingRevision_ = 0;
 
   protected:
