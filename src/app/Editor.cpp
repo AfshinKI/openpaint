@@ -5,6 +5,7 @@
 #include "tools/Shape.h"
 #include "tools/Text.h"
 #include <QClipboard>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QInputMethod>
@@ -676,8 +677,7 @@ Editor::Editor(QObject* parent) : QObject(parent) {
         busy_ = loading_ = pasting_ = clipboardBusy_ = exporting_ = false;
         if (result.ok()) {
             if (wasExporting) {
-                notice_ = tr("Exported a copy. Use Save to preserve your working drawing.");
-                emit noticeChanged();
+                // Successful copy exports leave the working drawing's save state intact.
             } else if (wasPasting) {
                 if (!cancellation_ || !cancellation_->load())
                     pasteImage(result.image);
@@ -686,9 +686,10 @@ Editor::Editor(QObject* parent) : QObject(parent) {
                     document.resetLayers(result.layers);
                 else
                     document.reset(result.image);
-                fileUrl_ = result.format == "ora" ||
-                                   (result.format == "png" && operationUrl_.toLocalFile().endsWith(
-                                                                  ".png", Qt::CaseInsensitive))
+                backingProject_ = result.format == "ora";
+                const auto suffix = QFileInfo(operationUrl_.toLocalFile()).suffix().toLower();
+                fileUrl_ = backingProject_ ||
+                                   (result.format == "png" && (suffix.isEmpty() || suffix == "png"))
                                ? operationUrl_
                                : QUrl();
                 layersInitialized_ = result.format == "ora";
@@ -702,6 +703,7 @@ Editor::Editor(QObject* parent) : QObject(parent) {
             } else if (!wasLoading) {
                 document.markSaved(savingRevision_);
                 fileUrl_ = operationUrl_;
+                backingProject_ = savingProject_;
             }
         } else if (!result.cancelled) {
             fail(result.error);
@@ -729,6 +731,7 @@ void Editor::newDocument() {
     image.fill(Qt::white);
     document.reset(image);
     fileUrl_ = QUrl();
+    backingProject_ = false;
     sourceName_.clear();
     layersInitialized_ = false;
     emit documentSessionChanged();
@@ -749,23 +752,32 @@ void Editor::openFile(const QUrl& url) {
     cancellation_ = std::make_shared<std::atomic_bool>(false);
     emit changed();
     watcher_.setFuture(QtConcurrent::run([path = url.toLocalFile(), token = cancellation_] {
-        return path.endsWith(".ora", Qt::CaseInsensitive) ? openpaint::loadOra(path, token)
-                                                          : openpaint::loadImage(path, token);
+        QFile file(path);
+        const bool zip =
+            file.open(QIODevice::ReadOnly) && file.peek(4) == QByteArray("PK\x03\x04", 4);
+        return path.endsWith(".ora", Qt::CaseInsensitive) || zip
+                   ? openpaint::loadOra(path, token)
+                   : openpaint::loadImage(path, token);
     }));
 }
-void Editor::saveFile(const QUrl& url) {
+void Editor::saveFile(const QUrl& url, int format) {
     if (busy_)
         return;
     finish();
-    const bool project = url.toLocalFile().endsWith(".ora", Qt::CaseInsensitive);
-    if (!url.isLocalFile() || (!project && (needsProject() || !url.toLocalFile().endsWith(
-                                                                  ".png", Qt::CaseInsensitive)))) {
-        fail(needsProject() ? tr("Save this drawing as an .ora project to preserve its layers. Use "
-                                 "Export copy for PNG.")
-                            : tr("Choose a local filename ending in .png or .ora."));
+    const auto suffix = QFileInfo(url.toLocalFile()).suffix().toLower();
+    const bool project =
+        format == 5 || (format == -1 && (suffix == "ora" || (suffix.isEmpty() && needsProject())));
+    if (!url.isLocalFile() || (format != -1 && format != 0 && format != 5) ||
+        (!suffix.isEmpty() && suffix != (project ? "ora" : "png")) ||
+        (!project && needsProject())) {
+        fail(needsProject() ? tr("Save this drawing as an OpenRaster project to preserve its "
+                                 "layers. Use Export copy for PNG.")
+                            : tr("Choose a local filename matching the selected format, or omit "
+                                 "its extension."));
         emit saved(false);
         return;
     }
+    savingProject_ = project;
     operationUrl_ = url;
     savingRevision_ = document.revision();
     const QImage snapshot = project ? QImage() : image();

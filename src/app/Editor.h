@@ -100,8 +100,7 @@ class Editor : public QObject {
         return !busy() && !interactionActive() && !selecting_;
     }
     bool needsProject() const {
-        return document.needsProject() ||
-               fileUrl_.toLocalFile().endsWith(".ora", Qt::CaseInsensitive);
+        return document.needsProject() || backingProject_;
     }
     bool sampleMerged = false;
     Q_INVOKABLE bool enableLayers();
@@ -179,7 +178,7 @@ class Editor : public QObject {
     }
     Q_INVOKABLE void newDocument();
     Q_INVOKABLE void openFile(const QUrl& url);
-    Q_INVOKABLE void saveFile(const QUrl& url);
+    Q_INVOKABLE void saveFile(const QUrl& url, int format = -1);
     Q_INVOKABLE void cancelIo();
     bool dirty() const {
         return document.dirty() || document.active();
@@ -377,6 +376,7 @@ class Editor : public QObject {
     QFutureWatcher<openpaint::ImageResult> watcher_;
     openpaint::Cancellation cancellation_;
     QUrl operationUrl_;
+    bool backingProject_ = false, savingProject_ = false;
     quint64 savingRevision_ = 0;
 
   protected:

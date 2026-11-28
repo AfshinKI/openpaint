@@ -6,6 +6,9 @@
 - Align pencil, brush and eyedropper action points with their visible cursor tips.
 - Add dashed shape outlines alongside solid and no-outline choices.
 
+- Accept extensionless save/export destinations using the selected format.
+- Remove routine export-success and metadata popups while retaining failure and unsaved-work prompts.
+
 ## 2.1.0 — 2026-10-25
 
 - Add contiguous/global matching-color fill modes with consistent original icons.

@@ -569,3 +569,9 @@ cursors retain the cross marker. Panning restores the same tool cursor.
 
 Shape outlines support No outline, Solid outline and Dashed outline, including
 live previews and the Shape options dialog. [Plan 0083](plans/0083-dashed-shape-outlines.md).
+
+Save As and Export accept extensionless filenames using the selected format,
+without changing the portal-granted path. Extensionless OpenRaster is detected
+by its ZIP signature and retains project save behavior. Routine export/metadata
+notices do not open modals; failures and unsaved-work prompts remain.
+[Plan 0084](plans/0084-quiet-format-aware-saving.md).

@@ -266,3 +266,9 @@ there. Tests with injected desktop probes retain their isolated behavior.
 Oversized paste uses a bounded layer-stack snapshot inside the document preview.
 Expansion is provisional until commit; cancellation restores the original stack.
 Commit records canvas growth and pasted pixels in one stack history command.
+
+Save As and Export accept extensionless filenames using the selected format,
+without changing the portal-granted path. Extensionless OpenRaster is detected
+by its ZIP signature and retains project save behavior. Routine export/metadata
+notices do not open modals; failures and unsaved-work prompts remain.
+[Plan 0084](plans/0084-quiet-format-aware-saving.md).
