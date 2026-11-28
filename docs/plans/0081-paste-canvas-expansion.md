@@ -1,6 +1,6 @@
 # Feature: expand the canvas for pasted images
 
-Status: local validation passed; protected review pending
+Status: merged in PR #92; release evidence in plan 0087
 Feature IDs: F12, F13
 Target: next minor release
 
@@ -38,3 +38,10 @@ desktop inspection remain pending.
 Next: protected PR review/merge.
 Other requested slices: tip cursors; dashed outlines; quiet format-aware saves;
 shape rotation handle; release preparation with fresh captures and gated packages.
+
+## Integrated release status
+
+Included in protected [PR #92](https://github.com/AfshinKI/openpaint/pull/92),
+with passing Linux/macOS native, package and lifecycle CI. Earlier pending-review
+notes above describe the feature checkpoint. [Release plan 0087](0087-release-2.2.0.md)
+records final validation and distinguishes remaining manual platform limits.

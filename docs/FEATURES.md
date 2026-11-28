@@ -1,13 +1,13 @@
 # Feature checklist and reference audit
 
-Current release: [v2.1.0](https://github.com/AfshinKI/openpaint/releases/tag/v2.1.0),
-published 2026-10-25 UTC from merged PR #82. [Plan 0080](plans/0080-release-2.1.0.md)
+Current release: [v2.2.0](https://github.com/AfshinKI/openpaint/releases/tag/v2.2.0),
+published 2026-11-28 UTC from merged PR #92. [Plan 0087](plans/0087-release-2.2.0.md)
 records release validation, public assets and remaining platform limits. Raster
 layers and OpenRaster shipped in v2; this does not complete the recovery, tiling
 or cross-application acceptance gates of M3. See [release progression](ROADMAP.md#release-progression)
-for changes introduced between the alpha and v2.1.
+for changes introduced between the alpha and v2.2.
 
-The v2.2.0 candidate adds the requested editing refinements below;
+v2.2.0 adds the requested editing refinements below;
 [release plan 0087](plans/0087-release-2.2.0.md) records publication gates.
 
 Reference audit date: 2026-10-12. The reference audit is historical; current

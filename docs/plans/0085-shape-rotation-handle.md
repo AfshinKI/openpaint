@@ -1,6 +1,6 @@
 # Feature: rotate active shapes with a handle
 
-Status: local validation passed; protected review pending
+Status: merged in PR #92; release evidence in plan 0087
 Feature IDs: F05
 
 ## Behavior
@@ -38,3 +38,10 @@ Next: protected PR review.
 
 Native X11/OpenGL rotation interaction also passed at 125% desktop scale in a
 temporary test window with isolated settings; no live document/settings changed.
+
+## Integrated release status
+
+Included in protected [PR #92](https://github.com/AfshinKI/openpaint/pull/92),
+with passing Linux/macOS native, package and lifecycle CI. Earlier pending-review
+notes above describe the feature checkpoint. [Release plan 0087](0087-release-2.2.0.md)
+records final validation and distinguishes remaining manual platform limits.
