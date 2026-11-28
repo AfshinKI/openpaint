@@ -56,7 +56,7 @@ void CanvasItem::updateToolCursor() {
         return;
     }
     QString symbol;
-    const QPoint hotSpot(5, 5);
+    QPoint hotSpot(5, 5);
     if (editor_) {
         switch (editor_->tool()) {
         case Editor::Tool::Pencil:
@@ -96,6 +96,12 @@ void CanvasItem::updateToolCursor() {
         setCursor(Qt::CrossCursor);
         return;
     }
+    const bool tipCursor = symbol == "pencil" || symbol == "eyedropper" || symbol == "brush";
+    // Original 24px SVG tips mapped into the 20px glyph at (10, 10).
+    if (symbol == "pencil")
+        hotSpot = {12, 28};
+    else if (tipCursor)
+        hotSpot = {13, 28};
     const qreal scale = window() ? window()->devicePixelRatio() : 1;
     const QString key = symbol + QString::number(scale);
     // Native cursors are created and cached only on the GUI thread.
@@ -144,7 +150,7 @@ void CanvasItem::updateToolCursor() {
                 for (int y = 9; y <= 11; ++y)
                     painter.drawPixmap(x, y, halo);
             painter.drawPixmap(10, 10, glyph);
-            {
+            if (!tipCursor) {
                 // The cross marks the exact action point; the glyph stays out of its way.
                 painter.setPen(QPen(Qt::white, 3));
                 painter.drawLine(hotSpot + QPoint(-3, 0), hotSpot + QPoint(3, 0));

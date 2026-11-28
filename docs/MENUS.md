@@ -558,3 +558,7 @@ no private email is published. [Acceptance](plans/0067-about-project-details.md)
 v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
+
+Pencil, brush and eyedropper cursors use the visible icon tip as their drawing or
+sampling point, with white contrast edging and no detached crosshair. Other tool
+cursors retain the cross marker. Panning restores the same tool cursor.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Align pencil, brush and eyedropper action points with their visible cursor tips.
+
 ## 2.1.0 — 2026-10-25
 
 - Add contiguous/global matching-color fill modes with consistent original icons.

@@ -489,7 +489,11 @@ class ShellTest : public QObject {
             const auto glyph = canvas->cursor().pixmap().toImage();
             QVERIFY(glyph != previous);
             previous = glyph;
-            QCOMPARE(canvas->cursor().hotSpot(), QPoint(5, 5));
+            const QPoint expectedTip =
+                tool == Editor::Tool::Pencil                                       ? QPoint(12, 28)
+                : tool == Editor::Tool::Brush || tool == Editor::Tool::ColorPicker ? QPoint(13, 28)
+                                                                                   : QPoint(5, 5);
+            QCOMPARE(canvas->cursor().hotSpot(), expectedTip);
             painter.drawPixmap(column++ * 32, 6, canvas->cursor().pixmap());
             canvas->forceActiveFocus();
             QTest::keyPress(window, Qt::Key_Space);
@@ -3154,7 +3158,11 @@ class ShellTest : public QObject {
                           Editor::Tool::Text, Editor::Tool::Shape, Editor::Tool::Zoom}) {
             editor->setTool(tool);
             QVERIFY(!canvas->cursor().pixmap().isNull());
-            QCOMPARE(canvas->cursor().hotSpot(), QPoint(5, 5));
+            const QPoint expectedTip =
+                tool == Editor::Tool::Pencil                                       ? QPoint(12, 28)
+                : tool == Editor::Tool::Brush || tool == Editor::Tool::ColorPicker ? QPoint(13, 28)
+                                                                                   : QPoint(5, 5);
+            QCOMPARE(canvas->cursor().hotSpot(), expectedTip);
         }
         for (int kind = 0; kind < 20; ++kind) {
             editor->setProperty("shapeKind", kind);
