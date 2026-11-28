@@ -131,8 +131,8 @@ def main() -> None:
     args = parser.parse_args()
     work = args.work.resolve()
     qt = args.qt.resolve()
-    if subprocess.check_output([str(qt / 'bin/qmake'), '-query', 'QT_VERSION'], text=True).strip() != '6.12.0':
-        raise ValueError('This recipe requires Qt 6.12.0')
+    if subprocess.check_output([str(qt / 'bin/qmake'), '-query', 'QT_VERSION'], text=True).strip() != '6.12.1':
+        raise ValueError('This recipe requires Qt 6.12.1')
     if (work / 'AppDir').exists():
         raise ValueError('Use a fresh work directory; refusing to mix package builds')
     work.mkdir(parents=True, exist_ok=True)
@@ -195,7 +195,7 @@ def main() -> None:
         private_prefixes.append(str(ROOT).encode())
     files = audit(appdir, private_prefixes)
     commit = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
-    inventory = {'version': version, 'source_commit': commit, 'architecture': 'x86_64', 'qt': '6.12.0', 'icu': '73.2',
+    inventory = {'version': version, 'source_commit': commit, 'architecture': 'x86_64', 'qt': '6.12.1', 'icu': '73.2',
                  'tools': tools, 'upstreamSources': sources, 'notices': notices, 'systemPackages': packages,
                  'systemSourcesIncluded': args.collect_system_sources, 'files': files}
     (work / 'dependency-inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
@@ -208,7 +208,7 @@ def main() -> None:
             if source.is_file():
                 archive.add(source, arcname=source.name, filter=public_tar_info)
         archive.add(work / 'dependency-inventory.json', arcname='dependency-inventory.json', filter=public_tar_info)
-    components = [{'type': 'framework', 'name': 'Qt', 'version': '6.12.0'},
+    components = [{'type': 'framework', 'name': 'Qt', 'version': '6.12.1'},
                   {'type': 'library', 'name': 'ICU', 'version': '73.2'},
                   {'type': 'library', 'name': 'AppImage type2-runtime',
                    'version': tools[-1]['source'].rsplit('/', 1)[-1],

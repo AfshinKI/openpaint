@@ -84,10 +84,10 @@ jobs:
         run: |
           python3 -m venv build/tooling
           build/tooling/bin/python -m pip install -r tools/requirements-dev.txt
-          build/tooling/bin/python -m aqt install-qt linux desktop 6.12.0 linux_gcc_64 \
+          build/tooling/bin/python -m aqt install-qt linux desktop 6.12.1 linux_gcc_64 \
             --outputdir build/qt --modules qtimageformats --archives icu qtbase qtdeclarative qtsvg qttools qtwayland qtimageformats
           echo "$GITHUB_WORKSPACE/build/tooling/bin" >> "$GITHUB_PATH"
-          echo "CMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/qt/6.12.0/gcc_64" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/qt/6.12.1/gcc_64" >> "$GITHUB_ENV"
       - name: Configure and build
         run: |
           cmake --preset "${{ matrix.preset }}" -DOPENPAINT_VERSION_SUFFIX="$VERSION_SUFFIX"
@@ -145,7 +145,7 @@ jobs:
         run: |
           python3 -m venv build/tooling
           build/tooling/bin/python -m pip install -r tools/requirements-dev.txt
-          build/tooling/bin/python -m aqt install-qt linux desktop 6.12.0 linux_gcc_64 \
+          build/tooling/bin/python -m aqt install-qt linux desktop 6.12.1 linux_gcc_64 \
             --outputdir build/qt --modules qtimageformats --archives icu qtbase qtdeclarative qtsvg qttools qtwayland qtimageformats
       - name: Build portable package, source bundle and inventory
         run: |
@@ -153,7 +153,7 @@ jobs:
           git rev-parse --verify HEAD
           desktop-file-validate packaging/io.github.AfshinKI.OpenPaint.desktop
           appstreamcli validate --no-net packaging/io.github.AfshinKI.OpenPaint.metainfo.xml
-          python3 tools/package_appimage.py --qt build/qt/6.12.0/gcc_64 --collect-system-sources --kind "${{ matrix.kind }}" --suffix "$VERSION_SUFFIX"
+          python3 tools/package_appimage.py --qt build/qt/6.12.1/gcc_64 --collect-system-sources --kind "${{ matrix.kind }}" --suffix "$VERSION_SUFFIX"
           QT_QPA_PLATFORM=offscreen APPIMAGE_EXTRACT_AND_RUN=1 build/appimage/*.AppImage --version
           if test '${{ matrix.kind }}' = portable; then
             mkdir -p build/portable-smoke
@@ -259,9 +259,9 @@ jobs:
         run: |
           python3 -m venv build/tooling
           build/tooling/bin/python -m pip install -r tools/requirements-dev.txt cmake==3.30.5 ninja==1.11.1.1
-          build/tooling/bin/python -m aqt install-qt mac desktop 6.12.0 clang_64 --outputdir build/qt --modules qtimageformats --archives qtbase qtdeclarative qtsvg qttools qtimageformats
+          build/tooling/bin/python -m aqt install-qt mac desktop 6.12.1 clang_64 --outputdir build/qt --modules qtimageformats --archives qtbase qtdeclarative qtsvg qttools qtimageformats
           echo "$GITHUB_WORKSPACE/build/tooling/bin" >> "$GITHUB_PATH"
-          echo "CMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/qt/6.12.0/macos" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/qt/6.12.1/macos" >> "$GITHUB_ENV"
       - name: Build macOS application
         id: mac-build
         run: |
