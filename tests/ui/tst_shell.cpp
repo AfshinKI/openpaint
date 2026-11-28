@@ -2769,10 +2769,10 @@ class ShellTest : public QObject {
         QVERIFY(QMetaObject::invokeMethod(exportOptions, "close"));
         QTRY_VERIFY(!exportOptions->property("visible").toBool());
         editor->setTool(Editor::Tool::Shape);
-        editor->shapeKind = 1;
-        editor->brushSize = 5;
-        editor->primary = QColor("#ffe7ad");
-        editor->shapeDashed = true;
+        editor->setProperty("shapeKind", 1);
+        editor->setProperty("brushSize", 5);
+        editor->setProperty("primary", QColor("#ffe7ad"));
+        editor->setProperty("shapeDashed", true);
         editor->begin({420, 220}, false);
         editor->extend({700, 390});
         editor->endGesture();
