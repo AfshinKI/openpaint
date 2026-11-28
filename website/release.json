@@ -1,15 +1,19 @@
 {
-  "version": "2.1.0",
-  "application_source": "ee9ac38bf34ebd19f5b4b1afe77d20a3b0d93b3f",
-  "capture_method": "Qt 6.12.0 Release build; websiteReleasePreview isolated QML harness on X11/OpenGL; original four-layer landscape and staged gradient; glass enabled at 40% surface opacity",
+  "version": "2.2.0",
+  "application_source": "2a415cd2f9cefc814485477546c50b50b4671e9b",
+  "capture_method": "Qt 6.12.1 Release build; websiteReleasePreview isolated QML harness on X11/OpenGL; original four-layer landscape and staged gradient; glass enabled at 40% surface opacity",
   "screenshots": [
-    "openpaint-2.1.0-light.png",
-    "openpaint-2.1.0-dark.png",
-    "openpaint-2.1.0-colors-dark.png",
-    "openpaint-2.1.0-resize-light.png",
-    "openpaint-2.1.0-fill-modes-light.png",
-    "openpaint-2.1.0-zoom-presets-light.png",
-    "openpaint-2.1.0-save-as-light.png"
+    "openpaint-2.2.0-colors-dark.png",
+    "openpaint-2.2.0-dark.png",
+    "openpaint-2.2.0-fill-modes-light.png",
+    "openpaint-2.2.0-light.png",
+    "openpaint-2.2.0-resize-light.png",
+    "openpaint-2.2.0-save-as-light.png",
+    "openpaint-2.2.0-shape-outline-dark.png",
+    "openpaint-2.2.0-shape-outline-light.png",
+    "openpaint-2.2.0-shape-rotation-dark.png",
+    "openpaint-2.2.0-shape-rotation-light.png",
+    "openpaint-2.2.0-zoom-presets-light.png"
   ],
   "surface_opacity_percent": 40,
   "capture_size": [

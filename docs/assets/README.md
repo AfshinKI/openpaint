@@ -177,3 +177,19 @@ remain unchanged. Reproduce with `OPENPAINT_RELEASE_GLASS=1` and
 
 The website external-link SVG is original project artwork, drawn as paths rather
 than a Unicode arrow so mobile emoji fonts cannot change its appearance.
+
+## v2.2.0 website and README captures
+
+Eleven `openpaint-2.2.0-*.png` images were freshly captured on 2026-11-28
+from application source `2a415cd2f9cefc814485477546c50b50b4671e9b`, Qt 6.12.1
+Release, using `websiteReleasePreview` on isolated X11/OpenGL at 100% scale.
+Both themes use glass at **40% surface opacity**. All eleven images were visually
+inspected, including the new rotation grip and checked dashed-outline controls.
+The original four-layer landscape and staged gradient are GPL-3.0-or-later
+project artwork. User artwork and settings were not touched.
+
+These are actual release-build QML harness captures, not installed-executable or
+desktop-compositor certification. The 1449 × 1008 app client captures preserve
+UI pixels with a 22px antialiased transparent outer-corner mask. Reproduce using
+`OPENPAINT_RELEASE_GLASS=1`, `OPENPAINT_CAPTURE_DIR`, and the Release shell-test
+`websiteReleasePreview` function with X11/OpenGL. Historical captures are unchanged.

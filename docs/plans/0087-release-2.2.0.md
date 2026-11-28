@@ -16,10 +16,10 @@ Feature acceptance and local evidence are in plans 0081–0086.
 ## Acceptance and progress
 
 - [x] Preserve the tested feature implementations and regression coverage.
-- [ ] Integrated Qt 6.12.1 Release build, full tests, format/lint and tooling checks.
-- [ ] Native X11 interaction and file save/reopen validation with isolated settings.
-- [ ] Fresh light/dark 40% glass screenshots and changed shape controls inspected.
-- [ ] README, website, metadata and release notes match the candidate.
+- [x] Integrated Qt 6.12.1 Release build, full tests, format/lint and tooling checks.
+- [x] Native X11 interaction and file save/reopen validation with isolated settings.
+- [x] Fresh light/dark 40% glass screenshots and changed shape controls inspected.
+- [x] README, website, metadata and release notes match the candidate.
 - [ ] Protected release PR passes Linux/macOS/package/lifecycle CI and merges.
 - [ ] Explicit main release workflow publishes the same verified build artifacts.
 - [ ] Six public assets, checksums, source identity and deployed website verified.
@@ -34,5 +34,20 @@ must remain untouched by isolated capture/test processes.
 
 ## Next step
 
-Build the integrated candidate, capture the release UI, and submit for protected
-review. Only publish after every required gate succeeds.
+Submit the consolidated candidate for protected review. Publish only after every
+required gate succeeds, then verify release assets and the deployed page.
+
+## Local evidence
+
+Qt 6.12.1 Release: all 20 CTest entries passed (80.68 seconds), all 77
+unsharded offscreen shell cases passed, and format/QML lint passed. All 44 Python
+tooling tests passed. Native X11/OpenGL targeted capture, cursor, rotation and
+exact-path Save As tests passed (7 cases). The final line-center correction
+passed the editor regression suite, including all 20 shapes rotated back to zero.
+Fresh final captures passed and were visually inspected. Native portal dialog
+automation was not run locally; granted-path behavior was tested through the
+controller and QML. Hosted package/platform validation remains pending.
+
+The staged website passed desktop and 390 × 844 responsive visual review, with
+no horizontal overflow or broken images. FAQ expansion works with Enter.
+`tools/build_site.py`, repository checks and `git diff --check` passed.
