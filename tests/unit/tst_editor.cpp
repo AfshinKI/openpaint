@@ -178,11 +178,14 @@ class EditorTest : public QObject {
                 editor.begin({120, 190}, false);
                 editor.endGesture();
             }
+            const auto originalPreview = editor.image();
             editor.setShapeRotation(37);
             const auto rotated = editor.image();
             QCOMPARE(rotated.pixelColor(180, 140), base.pixelColor(180, 140));
             editor.setShapeRotation(397);
             QCOMPARE(editor.image(), rotated);
+            editor.setShapeRotation(0);
+            QCOMPARE(editor.image(), originalPreview);
             editor.cancel();
             QCOMPARE(editor.image(), base);
         }

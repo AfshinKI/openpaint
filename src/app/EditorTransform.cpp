@@ -22,7 +22,7 @@ void Editor::setShapeRotation(qreal degrees) {
     const qreal normalized = std::remainder(degrees, 360.0);
     if (qFuzzyCompare(normalized + 360, shapeRotation_ + 360))
         return;
-    const auto center = resizeBounds().center();
+    const auto center = shapeTransform_.map(QPolygonF(shapePoints_).boundingRect().center());
     QTransform rotation;
     rotation.translate(center.x(), center.y());
     rotation.rotate(normalized - shapeRotation_);

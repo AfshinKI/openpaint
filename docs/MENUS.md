@@ -312,7 +312,7 @@ use mirrored original curved-arrow icons; hover and keyboard focus remain visibl
 
 The full-shape popup button is removed from the ribbon because all shapes are
 visible in the gallery. Separate icon-and-chevron controls open Outline and Fill
-menus. Outline offers None/Solid outline; Fill offers None/Solid fill. These
+menus. Outline offers None/Solid/Dashed outline; Fill offers None/Solid fill. These
 reflect the supported renderer styles and update active shape previews.
 
 Outline and Fill choices are exclusive: activating the already selected entry
@@ -321,10 +321,11 @@ including Selection and Brushes.
 
 ## Save/export filename safety
 
-Save requires a `.png` filename; Export requires the selected format's extension.
-The dialogs preserve the exact filename authorized by the desktop portal. They do
-not append extensions after selection. A missing/wrong extension shows an error
-and preserves the current drawing and saved state; choose again with the extension.
+Save and Export accept either the selected format's extension or no extension.
+The dialogs preserve the exact filename authorized by the desktop portal and do
+not append extensions after selection. An explicit mismatched extension reports
+failure and preserves the drawing and saved state. Extensionless destinations
+use the selected encoding, including OpenRaster projects.
 
 Updates checks automatically on startup and opening, respecting cooldowns, with a compact status and View releases/Get update action. There is no check button or checkbox. A newer stable release produces a dismissible in-app notice; it never interrupts or restarts editing. Flatpak retains manual browser links.
 
