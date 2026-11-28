@@ -35,3 +35,6 @@ selection clipping, rotate/move/resize, cancellation, one-step history and PNG s
 Formatting, zero-warning QML lint and repository checks pass. The synthetic light
 UI capture was inspected; themed release captures and native desktop checks remain.
 Next: protected PR review.
+
+Native X11/OpenGL rotation interaction also passed at 125% desktop scale in a
+temporary test window with isolated settings; no live document/settings changed.
