@@ -218,3 +218,6 @@ Fix for [issue #57](plans/0065-glass-schema-compatibility.md): copied
 glass setup detects optional extension redraw keys before use. v2.1 planning is
 tracked in [the request plan](plans/0064-v2.1-roadmap.md); publication evidence
 is recorded in [the release plan](plans/0080-release-2.1.0.md).
+
+Shape outlines support No outline, Solid outline and Dashed outline, including
+live previews and the Shape options dialog. [Plan 0083](plans/0083-dashed-shape-outlines.md).

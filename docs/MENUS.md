@@ -558,3 +558,6 @@ no private email is published. [Acceptance](plans/0067-about-project-details.md)
 v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
+
+Shape outlines support No outline, Solid outline and Dashed outline, including
+live previews and the Shape options dialog. [Plan 0083](plans/0083-dashed-shape-outlines.md).

@@ -6,6 +6,26 @@ using openpaint::Document;
 class DocumentTest : public QObject {
     Q_OBJECT
   private slots:
+    void dashedOutlineFillAndOpacity() {
+        Document doc({100, 100});
+        const auto base = doc.image();
+        auto render = [&](bool outline, bool dashed, int opacity) {
+            return openpaint::renderShape(base, {10, 10}, {80, 80}, 1, Qt::black, Qt::red, 2,
+                                          outline, true, 30, -30, {}, opacity, dashed);
+        };
+        const auto solid = render(true, false, 100);
+        const auto dashed = render(true, true, 100);
+        QVERIFY(solid.image != dashed.image);
+        QCOMPARE(dashed.image.pixelColor(40 - dashed.rect.x(), 40 - dashed.rect.y()),
+                 QColor(Qt::red));
+        QCOMPARE(render(false, true, 100).image, render(false, false, 100).image);
+        const auto half = render(true, true, 50);
+        QCOMPARE(half.image.pixelColor(40 - half.rect.x(), 40 - half.rect.y()),
+                 QColor(255, 128, 128));
+        const auto zero = render(true, true, 0);
+        QCOMPARE(zero.image, base.copy(zero.rect));
+    }
+
     void pencilAndFillOpacity() {
         for (bool transparent : {false, true}) {
             for (int opacity : {0, 50, 100}) {

@@ -15,6 +15,40 @@ class SampleEditor : public Editor {
 class EditorTest : public QObject {
     Q_OBJECT
   private slots:
+    void dashedShapePreviewHistory() {
+        Editor editor;
+        const auto base = editor.image();
+        editor.setTool(Editor::Tool::Shape);
+        editor.shapeKind = 0;
+        editor.brushSize = 2;
+        editor.begin({20, 30}, false);
+        editor.extend({200, 30});
+        editor.endGesture();
+        const auto solid = editor.image();
+        editor.setProperty("shapeDashed", true);
+        const auto dashed = editor.image();
+        QVERIFY(dashed != solid);
+        int gaps = 0, strokes = 0;
+        for (int x = 25; x < 195; ++x) {
+            if (dashed.pixel(x, 30) == base.pixel(x, 30))
+                ++gaps;
+            else
+                ++strokes;
+            QVERIFY(solid.pixel(x, 30) != base.pixel(x, 30));
+        }
+        QVERIFY(gaps > 10);
+        QVERIFY(strokes > 10);
+        editor.setProperty("shapeDashed", false);
+        QCOMPARE(editor.image(), solid);
+        editor.setProperty("shapeDashed", true);
+        QCOMPARE(editor.image(), dashed);
+        editor.finish();
+        editor.undo();
+        QCOMPARE(editor.image(), base);
+        editor.redo();
+        QCOMPARE(editor.image(), dashed);
+    }
+
     void matchingFillMode() {
         SampleEditor editor;
         QImage fixture(12, 8, QImage::Format_ARGB32_Premultiplied);

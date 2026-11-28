@@ -108,6 +108,13 @@ PaintDialog {
             onToggled: dialog.editor.shapeOutline = checked
         }
         PaintCheckBox {
+            objectName: "shapeDashedOption"
+            text: qsTr("Dashed outline")
+            enabled: dialog.editor.shapeOutline
+            checked: dialog.editor.shapeDashed
+            onToggled: dialog.editor.shapeDashed = checked
+        }
+        PaintCheckBox {
             text: qsTr("Fill")
             enabled: dialog.editor.shapeKind !== 19 && dialog.editor.shapeKind !== 14 && dialog.editor.shapeKind !== 0
             checked: dialog.editor.shapeFill

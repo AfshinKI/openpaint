@@ -1567,7 +1567,7 @@ ApplicationWindow {
                             implicitWidth: 48
                             implicitHeight: 32
                             enabled: !editor.textActive && !editor.busy
-                            Accessible.name: editor.shapeOutline ? qsTr("Shape outline: solid") : qsTr("Shape outline: off")
+                            Accessible.name: !editor.shapeOutline ? qsTr("Shape outline: off") : editor.shapeDashed ? qsTr("Shape outline: dashed") : qsTr("Shape outline: solid")
                             ToolTip.text: Accessible.name
                             onClicked: outlineMenu.open()
                             PaintMenu {
@@ -1589,8 +1589,22 @@ ApplicationWindow {
                                     symbol: "shape-outline"
                                     text: qsTr("Solid outline")
                                     checkable: true
-                                    checked: editor.shapeOutline
-                                    onTriggered: editor.shapeOutline = true
+                                    checked: editor.shapeOutline && !editor.shapeDashed
+                                    onTriggered: {
+                                        editor.shapeDashed = false;
+                                        editor.shapeOutline = true;
+                                    }
+                                }
+                                PaintMenuItem {
+                                    objectName: "dashedOutlineItem"
+                                    autoExclusive: true
+                                    text: qsTr("Dashed outline")
+                                    checkable: true
+                                    checked: editor.shapeOutline && editor.shapeDashed
+                                    onTriggered: {
+                                        editor.shapeDashed = true;
+                                        editor.shapeOutline = true;
+                                    }
                                 }
                             }
                         }

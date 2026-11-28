@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add dashed shape outlines alongside solid and no-outline choices.
+
 ## 2.1.0 — 2026-10-25
 
 - Add contiguous/global matching-color fill modes with consistent original icons.
