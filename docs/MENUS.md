@@ -558,3 +558,7 @@ no private email is published. [Acceptance](plans/0067-about-project-details.md)
 v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
+
+Pasting an image larger than the canvas expands the canvas to fit without scaling.
+Expansion and paste form one undo step; Escape restores the original dimensions.
+New background space uses the background/fill color; other layers stay transparent.

@@ -6,6 +6,32 @@ using openpaint::Document;
 class DocumentTest : public QObject {
     Q_OBJECT
   private slots:
+    void expandedPreviewLayersAndLimits() {
+        openpaint::Document doc({10, 10});
+        QVERIFY(doc.addLayer());
+        const auto before = doc.layers();
+        const auto revision = doc.revision();
+        QVERIFY(doc.beginPreview());
+        QVERIFY(doc.expandPreview({20, 15}, QColor(20, 80, 150, 120)));
+        QImage expected(1, 1, doc.image().format());
+        expected.fill(QColor(20, 80, 150, 120));
+        QCOMPARE(doc.layers()[0].pixels.pixel(19, 14), expected.pixel(0, 0));
+        QCOMPARE(doc.layers()[1].pixels.pixelColor(19, 14).alpha(), 0);
+        QCOMPARE(doc.layers()[0].pixels.copy(0, 0, 10, 10), before[0].pixels);
+        QVERIFY(doc.commitStroke());
+        QVERIFY(doc.undo());
+        QCOMPARE(doc.revision(), revision);
+        QCOMPARE(doc.image().size(), QSize(10, 10));
+        QVERIFY(doc.redo());
+        QCOMPARE(doc.image().size(), QSize(20, 15));
+        openpaint::Document limited({10, 10}, 2000);
+        QVERIFY(limited.beginPreview());
+        QVERIFY(!limited.expandPreview({30, 30}, Qt::white));
+        QCOMPARE(limited.image().size(), QSize(10, 10));
+        limited.cancelStroke();
+        QVERIFY(!limited.canUndo());
+    }
+
     void pencilAndFillOpacity() {
         for (bool transparent : {false, true}) {
             for (int opacity : {0, 50, 100}) {
