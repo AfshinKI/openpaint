@@ -192,6 +192,7 @@ if(BUILD_TESTING)
         unsavedCancelAndSaveClose
         failedSavePreventsClose
         fileDialogCancel
+        saveDialogsPreserveAuthorizedFilename
         nativePortalWorkflow
         keyboardFileWorkflow
         topRightControls

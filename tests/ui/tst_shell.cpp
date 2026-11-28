@@ -2234,32 +2234,28 @@ class ShellTest : public QObject {
         QCOMPARE(original.write("original"), 8);
         original.close();
         const auto url = QUrl::fromLocalFile(path);
-        editor->begin({40, 40}, false);
-        editor->extend({90, 90});
-        editor->finish();
-        const auto artwork = editor->image();
         QSignalSpy saved(editor, &Editor::saved);
         QSignalSpy exported(editor, &Editor::exported);
         for (auto* dialog : {save, exportFile}) {
+            editor->begin(dialog == save ? QPointF(40, 40) : QPointF(60, 60), false);
+            editor->finish();
+            const auto artwork = editor->image();
+            QVERIFY(editor->dirty());
             QVERIFY(dialog->setProperty("selectedFile", url));
             QCOMPARE(dialog->property("selectedFile").toUrl(), url);
             QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
-            QTRY_VERIFY(error->property("visible").toBool());
-            QVERIFY(!editor->busy());
-            QVERIFY(editor->dirty());
-            QVERIFY(editor->fileUrl().isEmpty());
+            QTRY_VERIFY(!editor->busy());
+            QVERIFY(!error->property("visible").toBool());
+            QCOMPARE(editor->dirty(), dialog == exportFile);
+            QCOMPARE(editor->fileUrl(), url);
             QCOMPARE(editor->image(), artwork);
             QVERIFY(!QFile::exists(path + ".png"));
-            QVERIFY(original.open(QIODevice::ReadOnly));
-            QCOMPARE(original.readAll(), QByteArray("original"));
-            original.close();
-            QVERIFY(QMetaObject::invokeMethod(error, "accept"));
-            QTRY_VERIFY(!error->property("visible").toBool());
+            QCOMPARE(openpaint::loadPng(path).image, artwork);
         }
         QCOMPARE(saved.size(), 1);
-        QCOMPARE(saved.first().first().toBool(), false);
+        QVERIFY(saved.first().first().toBool());
         QCOMPARE(exported.size(), 1);
-        QCOMPARE(exported.first().first().toBool(), false);
+        QVERIFY(exported.first().first().toBool());
     }
 
     void nativePortalWorkflow() {
