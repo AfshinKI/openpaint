@@ -4,11 +4,11 @@ The v2 editor supports drawing tools, selections, transforms, raster layers,
 OpenRaster projects, image import/export, undo/redo and System/Light/Dark themes. Packaged downloads are described in [INSTALL.md](INSTALL.md). This guide builds
 from source and does not install the app system-wide.
 
-## Tested baseline
+## Build baseline
 
-Ubuntu 24.04 x86_64; GCC 13.3.0; Qt 6.12.0; CMake 3.30.0; Ninja 1.12.1;
+Ubuntu 24.04 x86_64; GCC 13.3.0; Qt 6.12.1 (maintenance validation: [plan 0086](plans/0086-qt-maintenance-update.md)); CMake 3.30.0; Ninja 1.12.1;
 Python 3.12.3. CMake requires 3.28+, Python tooling requires 3.11+, and the Qt API
-floor is 6.8. CI also builds with Ubuntu's Clang 18 package. Qt 6.12.0 is a pinned
+floor is 6.8. CI also builds with Ubuntu's Clang 18 package. Qt 6.12.1 is a pinned
 native toolchain. Historical M1/early M2 evidence used Qt 6.8.3; see
 [the migration plan](plans/0023-maintained-qt.md). Recheck available security/patch
 updates when preparing a binary release.
@@ -34,10 +34,10 @@ Install development tools and Qt in the ignored build directory:
 ```sh
 python3 -m venv build/tooling
 build/tooling/bin/python -m pip install -r tools/requirements-dev.txt
-build/tooling/bin/python -m aqt install-qt linux desktop 6.12.0 linux_gcc_64 \
+build/tooling/bin/python -m aqt install-qt linux desktop 6.12.1 linux_gcc_64 \
   --outputdir build/qt --modules qtimageformats --archives icu qtbase qtdeclarative qtsvg qttools qtwayland qtimageformats
 export PATH="$PWD/build/tooling/bin:$PATH"
-export CMAKE_PREFIX_PATH="$PWD/build/qt/6.12.0/gcc_64"
+export CMAKE_PREFIX_PATH="$PWD/build/qt/6.12.1/gcc_64"
 ```
 
 When changing Qt versions in an existing build tree, use `cmake --fresh --preset dev`
@@ -78,7 +78,7 @@ To apply the pinned formatters:
 
 ```sh
 clang-format -i src/app/main.cpp tests/ui/tst_shell.cpp
-build/qt/6.12.0/gcc_64/bin/qmlformat -i qml/Main.qml qml/Theme.qml
+build/qt/6.12.1/gcc_64/bin/qmlformat -i qml/Main.qml qml/Theme.qml
 ```
 
 `release` and `asan` presets use separate directories and the same configure/build/
@@ -213,7 +213,7 @@ flattened images. The build now also requires `libarchive-dev`. See
 ## macOS release build
 
 Use an Apple silicon Mac with Xcode 16 or newer and macOS 14.4+. The CI runner
-installs Qt 6.12.0 (`aqt install-qt mac desktop 6.12.0 clang_64`) with qtbase,
+installs Qt 6.12.1 (`aqt install-qt mac desktop 6.12.1 clang_64`) with qtbase,
 qtdeclarative, qtsvg, qttools and qtimageformats. Install development tooling from
 `tools/requirements-dev.txt`, CMake 3.30.5, Ninja and Homebrew libarchive headers.
 The package links Apple's system libarchive, not the Homebrew runtime.
