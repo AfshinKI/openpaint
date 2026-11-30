@@ -149,3 +149,27 @@ artwork, image paths, color palette, installation identifier or credentials.
 Load and Remove operate on that local store. Presets are never sent with update
 checks and require no network access. Removing a preset removes that entry from
 the application preference store.
+
+## v3 automatic update installation
+
+Recognized user-owned Linux portable and Windows per-user/portable installations
+download eligible newer stable releases automatically. Requests contact GitHub's
+release API and HTTPS artifact hosts `github.com`,
+`release-assets.githubusercontent.com` or `objects.githubusercontent.com`. Hosts
+receive ordinary connection metadata, the requested version/platform asset URL
+and a fixed OpenPaint User-Agent. No artwork, file paths, credentials or installation
+identifier is sent. Publisher signing is not configured; SHA-256 verifies downloaded
+bytes against metadata obtained through GitHub HTTPS.
+
+Downloads are private temporary files. Validated runtimes are stored beside the
+recognized installation and become active on the next launch. Running artwork is
+never saved, discarded, uploaded or restarted by the updater. Previous versions,
+local failed-version/skip choices and transient startup-health markers stay local.
+Users can cancel a download; failed/cancelled installation is retried only through
+Retry or when a newer release becomes available. In-use versions are retained.
+
+Windows automatic installation uses no elevated process or setup executable.
+The manual per-user installer and running editor use local named mutexes to
+prevent replacing/removing files while an editor is open. Linux package-managed
+installations and macOS retain their existing manual/package-manager installation
+workflow. See [update acceptance and limits](plans/0092-v3-automatic-updates.md).

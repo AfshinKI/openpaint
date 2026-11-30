@@ -14,8 +14,9 @@ and reviews still apply. No release is claimed until all gates pass.
 Requested: icon previews for solid/dash/dot/dash-dot/dash-dot-dot outlines;
 better brushes; linear/radial gradients; layer blend modes, organization and
 protection; native printing; measured large-document improvements; grid and
-navigator; signed automatic updates; background removal; TIFF/ICO/SVG raster
-import/PDF export and exact monochrome output.
+navigator; automatic updates; background removal; TIFF/ICO/SVG raster
+import/PDF export and exact monochrome output; Windows installer and portable ZIP.
+The later maintainer decision below waives publisher signing for this release.
 
 ## Behavior
 
@@ -23,16 +24,18 @@ Pixel edits remain local C++ undoable commands. New image formats are bounded,
 metadata-sanitized imports or atomic export copies. True monochrome export uses
 one-bit samples and thresholding without dithering or antialiased gray pixels.
 Printing and viewport controls do not dirty the document. Offline editing stays
-available. Automatic updates must authenticate metadata and artifact bytes,
-respect package ownership, and resolve unsaved documents before restart.
+available. Automatic updates validate HTTPS metadata and artifact integrity,
+respect package ownership, and activate on a later launch without closing artwork.
+No independent publisher-authentication claim is made.
 
 ## Implementation
 
 - Drawing engine and controls: [0091](0091-v3-drawing-tools.md).
 - Layer model, controls and persistence: [0089](0089-v3-layers.md).
 - Formats and printing: [0090](0090-v3-formats-print.md).
-- Canvas navigation and performance; signed delivery and background removal.
-- Signing configuration and model choice are explicit integration dependencies.
+- Canvas navigation, shared-raster history accounting and background removal.
+- Automatic installation: [0092](0092-v3-automatic-updates.md).
+- Windows installer, portable ZIP and native launcher: [0093](0093-windows-packages.md).
 
 ## Acceptance cases
 
@@ -45,19 +48,22 @@ respect package ownership, and resolve unsaved documents before restart.
 - [ ] TIFF/ICO/SVG/PDF and binary monochrome have generated-fixture round trips.
 - [ ] Large-document improvements have measured evidence without raising unsafe limits.
 - [ ] Background removal is local, cancellable and undoable; limits are disclosed.
-- [ ] Signed-update adversarial/failure tests pass, including unsaved work and rollback.
+- [ ] Automatic-update adversarial/failure tests pass, including unsaved work and rollback.
 - [ ] Full build/tests, formatting/lint, packaging and protected CI pass.
 - [ ] Release UI captures, website, README, public downloads and upgrade verified.
 
 ## Validation and evidence
 
-Pending implementation. No v3 binaries or website assets have been published.
+Linux implementation evidence is recorded below and in the component plans.
+Native platform and installed-artifact acceptance remain in progress.
+No v3 binaries or website assets have been published.
 
 ## Progress and handoff
 
-Branch created from fetched origin/main. Parallel feature implementation started.
-Next: integrate and verify each area, then prepare the single review PR. Version
-and public release claims remain v2.2 until release acceptance is established.
+Branch created from fetched origin/main; draft PR #94 holds the combined work.
+Next: finish native packaging/update validation, prepare v3 release captures and
+metadata, and submit the completed PR for maintainer review. Public release
+claims remain v2.2 until release acceptance is established.
 
 ### Maintainer decisions
 

@@ -30,20 +30,30 @@ OpenPaint attributes for locks. Unsupported group composition is rejected.
 
 ## Acceptance cases
 
-- [ ] Blend output matches known colors and opacity, including transparent layers.
-- [ ] Blend and group changes undo/redo and ORA save/reopen preserve output.
-- [ ] Pixel/position locks prevent every relevant mutation; undo still works.
-- [ ] Alpha lock preserves coverage across strokes, fills, deletion and previews.
-- [ ] Group move and visibility are single commands; layer membership stays contiguous.
-- [ ] Malformed blend/group/lock data is rejected without changing an open image.
-- [ ] Failure/cancel preserves the original file and document.
+- [x] Blend output matches known colors and opacity, including transparent layers.
+- [x] Blend and group changes undo/redo and ORA save/reopen preserve output.
+- [x] Pixel/position locks prevent tested mutation paths; undo still works.
+- [x] Alpha lock preserves coverage across strokes, fills, deletion and previews.
+- [x] Group move and visibility are single commands; layer membership stays contiguous.
+- [x] Malformed blend/group/lock data is rejected without changing an open image.
+- [x] Failure/cancel preserves the original file and document.
 
 ## Validation and evidence
 
-Pending targeted layers, document, transform and UI tests.
+The local Qt 6.12.1 Debug CTest run passed all 24 registered suites, including
+layers, document, transform and editor lifecycle tests (83.25 seconds).
+The properties UI was exercised in `layersWorkflow` and its generated-artwork
+capture was visually inspected. This is Linux development evidence; native
+Windows/macOS and cross-application OpenRaster acceptance remain separate gates.
+
+`LayersTest::sharedHistoryBudget` retained 100 layer renames on two 1024×1024
+rasters using 8,440,956 history bytes, below its 9 MiB acceptance bound. The old
+per-command accounting charged the shared rasters repeatedly. Undo/redo and
+eviction remain tested; image/layer memory limits have not been increased.
 
 ## Progress and handoff
 
-- [ ] Engine and persistence implementation.
-- [ ] Accessible property and group controls.
-- [ ] Tests and integration verification.
+- [x] Engine and persistence implementation.
+- [x] Accessible property and group controls.
+- [x] Linux tests and integration verification.
+- [ ] Native platform and cross-application acceptance.

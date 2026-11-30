@@ -740,13 +740,14 @@ Editor::Editor(QObject* parent) : QObject(parent) {
         busy_ = filling_ = false;
         if (!cancellation_->load()) {
             if (result.failed)
-                fail(tr("Fill could not be completed within the image limits."));
+                fail(tr("The edit could not be completed within the image limits."));
             else if (!result.rect.isEmpty()) {
                 if (document.applyPatch(result.image, result.rect, fillRevision_))
                     emit pixelsChanged(result.rect);
                 else
-                    fail(tr("Fill was not applied because the document changed or undo memory was "
-                            "exceeded."));
+                    fail(tr(
+                        "The edit was not applied because the document changed or undo memory was "
+                        "exceeded."));
             }
         }
         emit changed();

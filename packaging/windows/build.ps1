@@ -10,7 +10,7 @@ if (-not $vs) { throw 'Visual Studio 2022 C++ tools are required' }
 $devshell = Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1'
 & $devshell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
 python -m venv build/tooling
-& build/tooling/Scripts/python.exe -m pip install -r tools/requirements-dev.txt cmake==3.30.5 ninja==1.11.1.1
+& build/tooling/Scripts/python.exe -m pip install -r packaging/windows/requirements.txt
 $env:PATH = "$root/build/tooling/Scripts;" + $env:PATH
 & build/tooling/Scripts/python.exe -m aqt install-qt windows desktop 6.12.1 win64_msvc2022_64 --outputdir build/qt --modules qtimageformats --archives qtbase qtdeclarative qtsvg qttools qtimageformats
 $qt = "$root/build/qt/6.12.1/msvc2022_64"

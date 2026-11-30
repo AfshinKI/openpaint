@@ -308,11 +308,14 @@ length and SHA-256 checks, private bounded extraction and next-launch activation
 These integrity checks do not authenticate a publisher independently of GitHub.
 The signed M5 design above remains future work and must not be claimed as shipped.
 
-Only recognized, user-owned portable installations use that backend. Flatpak and
-system files remain package-manager owned. Windows/macOS auto-install support
-must be independently implemented and tested before advertising it. Windows
-installer and portable ZIP work is tracked in the v3 plan; Linux test results are
-not Windows evidence. No version is published merely because a recipe exists.
+Recognized user-owned Linux portable installations and the new Windows per-user/
+portable layout use versioned update directories. Flatpak and Linux system files
+remain package-manager owned; macOS self-installation remains unimplemented.
+The Windows native launcher and ZIP backend are implemented in the v3 branch,
+with native CI/package acceptance still required before advertising support.
+Linux parser tests are not Windows execution evidence. See
+[automatic-update acceptance](plans/0092-v3-automatic-updates.md). No version is
+published merely because a recipe or backend exists.
 
 The combined v3 PR must remain unmerged until the maintainer explicitly approves
 it after review. Do not dispatch stable publishing or refresh public download

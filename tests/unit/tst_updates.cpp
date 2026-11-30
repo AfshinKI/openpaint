@@ -8,6 +8,8 @@
 #include <QNetworkReply>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <archive.h>
+#include <archive_entry.h>
 #include <cstring>
 
 struct Response {
@@ -86,6 +88,101 @@ class FakeNetwork : public QNetworkAccessManager {
 class UpdatesTest : public QObject {
     Q_OBJECT
   private slots:
+    void automaticDownloadStagesForNextLaunch() {
+#if !defined(Q_OS_LINUX) && !defined(Q_OS_WIN)
+        QSKIP("Automatic installers currently target Linux portable and Windows packages.");
+#endif
+        QTemporaryDir directory;
+#ifdef Q_OS_WIN
+        const QByteArray installedMarker(
+            R"({"schema":1,"version":"3.0.0","architecture":"x64","platform":"windows"})");
+        const QByteArray candidateMarker(
+            R"({"schema":1,"version":"999.0.0","architecture":"x64","platform":"windows"})");
+        const QString prefix("OpenPaint-999.0.0-windows-x64"), name(prefix + "-portable.zip"),
+            executable("app/openpaint.exe");
+#else
+        const QByteArray installedMarker(
+            R"({"schema":1,"version":"3.0.0","architecture":"x86_64"})");
+        const QByteArray candidateMarker(
+            R"({"schema":1,"version":"999.0.0","architecture":"x86_64"})");
+        const QString prefix("OpenPaint-999.0.0-linux-x86_64"), name(prefix + ".tar.gz"),
+            executable("usr/bin/openpaint");
+#endif
+        QFile marker(directory.filePath("openpaint-portable.json"));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QCOMPARE(marker.write(installedMarker), installedMarker.size());
+        marker.close();
+        QByteArray archiveBytes(64 * 1024, '\0');
+        size_t written = 0;
+        auto* writer = archive_write_new();
+#ifdef Q_OS_WIN
+        QCOMPARE(archive_write_set_format_zip(writer), ARCHIVE_OK);
+#else
+        QCOMPARE(archive_write_set_format_pax_restricted(writer), ARCHIVE_OK);
+        QCOMPARE(archive_write_add_filter_gzip(writer), ARCHIVE_OK);
+#endif
+        QCOMPARE(archive_write_open_memory(writer, archiveBytes.data(), size_t(archiveBytes.size()),
+                                           &written),
+                 ARCHIVE_OK);
+        const QList<QPair<QString, QByteArray>> files{{"openpaint-portable.json", candidateMarker},
+                                                      {executable, "synthetic executable fixture"}};
+        for (const auto& file : files) {
+            auto* entry = archive_entry_new();
+            archive_entry_set_pathname(entry, (prefix + '/' + file.first).toUtf8().constData());
+            archive_entry_set_filetype(entry, AE_IFREG);
+            archive_entry_set_perm(entry, file.first == executable ? 0755 : 0644);
+            archive_entry_set_size(entry, file.second.size());
+            QCOMPARE(archive_write_header(writer, entry), ARCHIVE_OK);
+            QCOMPARE(
+                archive_write_data(writer, file.second.constData(), size_t(file.second.size())),
+                file.second.size());
+            archive_entry_free(entry);
+        }
+        QCOMPARE(archive_write_close(writer), ARCHIVE_OK);
+        archive_write_free(writer);
+        archiveBytes.resize(qsizetype(written));
+        const QJsonObject asset{
+            {"name", name},
+            {"state", "uploaded"},
+            {"size", archiveBytes.size()},
+            {"digest",
+             "sha256:" +
+                 QString::fromLatin1(
+                     QCryptographicHash::hash(archiveBytes, QCryptographicHash::Sha256).toHex())},
+            {"browser_download_url",
+             "https://github.com/AfshinKI/openpaint/releases/download/v999.0.0/" + name}};
+        Response metadata;
+        metadata.body = QJsonDocument(QJsonObject{{"tag_name", "v999.0.0"},
+                                                  {"draft", false},
+                                                  {"prerelease", false},
+                                                  {"assets", QJsonArray{asset}}})
+                            .toJson();
+        Response redirect;
+        redirect.body.clear();
+        redirect.status = 302;
+        redirect.redirect = QUrl("https://release-assets.githubusercontent.com/generated-fixture");
+        Response download;
+        download.body = archiveBytes;
+        download.headers = {{"Content-Length", QByteArray::number(archiveBytes.size())}};
+        FakeNetwork network;
+        network.queued = {metadata, redirect, download};
+        qint64 now = 1700000000;
+        UpdateService service(
+            &network, directory.filePath("settings.ini"), [&] { return now; }, nullptr,
+            directory.path());
+        service.check();
+        QTRY_VERIFY(service.readyToLaunch());
+        QVERIFY(!service.busy());
+        QCOMPARE(network.requests.size(), 3);
+        QVERIFY(QFile::exists(directory.filePath(".openpaint-updates/current")));
+        QVERIFY(!service.skipVersion()); // Installed candidates cannot be represented as skipped.
+        now += 61;
+        network.next = metadata;
+        service.check();
+        QTRY_VERIFY(!service.busy());
+        QVERIFY(service.readyToLaunch());
+        QCOMPARE(network.requests.size(), 4); // Already-staged release is never downloaded twice.
+    }
     void portableDownloadFailures_data() {
         QTest::addColumn<QString>("kind");
         for (const auto kind : {"truncated", "oversized", "checksum", "redirect",
@@ -93,17 +190,25 @@ class UpdatesTest : public QObject {
             QTest::newRow(kind) << QString::fromLatin1(kind);
     }
     void portableDownloadFailures() {
-#ifndef Q_OS_LINUX
-        QSKIP("The portable automatic installer is a Linux backend.");
+#if !defined(Q_OS_LINUX) && !defined(Q_OS_WIN)
+        QSKIP("Automatic installers currently target Linux portable and Windows packages.");
 #endif
         QFETCH(QString, kind);
         QTemporaryDir directory;
         QFile marker(directory.filePath("openpaint-portable.json"));
         QVERIFY(marker.open(QIODevice::WriteOnly));
+#ifdef Q_OS_WIN
+        marker.write(R"({"schema":1,"version":"3.0.0","architecture":"x64","platform":"windows"})");
+#else
         marker.write(R"({"schema":1,"version":"3.0.0","architecture":"x86_64"})");
+#endif
         marker.close();
         const QByteArray expected("a small synthetic download");
+#ifdef Q_OS_WIN
+        const QString name("OpenPaint-999.0.0-windows-x64-portable.zip");
+#else
         const QString name("OpenPaint-999.0.0-linux-x86_64.tar.gz");
+#endif
         const QJsonObject asset{
             {"name", name},
             {"state", "uploaded"},

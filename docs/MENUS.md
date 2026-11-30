@@ -587,8 +587,10 @@ Outline menus show original line-pattern icons for Solid, Dashed, Dotted,
 Dash-dot and Dash-dot-dot. The selected icon appears on the ribbon; No outline
 remains available. Shape Options uses the same pattern inventory.
 
-Brushes → Brush settings opens hardness (0–100%), spacing (1–200% of diameter)
-and flow (0–100%) controls and quick presets. Settings affect subsequent strokes;
+Brushes → Brush settings opens hardness (0–100%), spacing (1–200% of diameter),
+flow (0–100%) and stabilization controls, quick presets and named preset Save,
+Load and Remove actions. Up to 32 named presets retain brush settings locally.
+Settings affect subsequent strokes;
 existing artwork is unchanged. Stroke opacity remains the whole-stroke ceiling.
 
 Edit → Gradient offers Linear and Radial. Drag from the first color to the second

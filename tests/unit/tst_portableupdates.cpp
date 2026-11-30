@@ -138,8 +138,8 @@ class PortableUpdatesTest : public QObject {
     }
     void unsafeArchives_data() {
         QTest::addColumn<QString>("kind");
-        for (const auto kind : {"traversal", "absolute-link", "escape-link", "duplicate", "device",
-                                "incomplete", "missing-executable"})
+        for (const auto kind : {"traversal", "absolute-link", "escape-link", "reserved-lease",
+                                "duplicate", "device", "incomplete", "missing-executable"})
             QTest::newRow(kind) << QString::fromLatin1(kind);
     }
     void unsafeArchives() {
@@ -154,6 +154,8 @@ class PortableUpdatesTest : public QObject {
             extra.append({"usr/lib/link", {}, "/etc/passwd", AE_IFLNK});
         if (kind == "escape-link")
             extra.append({"usr/lib/link", {}, "../../../outside", AE_IFLNK});
+        if (kind == "reserved-lease")
+            extra.append({".use.lock", {}, "usr/bin/openpaint", AE_IFLNK});
         if (kind == "duplicate")
             extra.append({"usr/bin/openpaint", "bad", {}, AE_IFREG});
         if (kind == "device")

@@ -8,8 +8,8 @@ Milestone: v3 requested scope
 
 A Windows x64 Qt desktop build with a per-user installer and portable ZIP, both
 containing the same audited application/runtime bytes. Linux and macOS outputs
-remain required. Windows automatic update installation is a separate open backend
-requirement; initial packaging does not claim it exists. No installer or executable
+remain required. The Windows automatic update backend and native bootstrapper are
+implemented in this PR, with native validation pending. No installer or executable
 is Authenticode-signed in this lane; no credentials are stored in the repository.
 
 ## Behavior
@@ -19,6 +19,14 @@ and includes uninstall support. It requires no elevation, changes no association
 downloads nothing and never terminates the editor or restarts Windows. Users save
 and close OpenPaint before upgrading. The ZIP runs after extraction with no install
 step. Application settings still use Qt's user configuration location.
+
+The package root contains a native launcher and installation metadata; editor/Qt
+runtime files live in `app/`. Updates select a versioned runtime beneath
+`.openpaint-updates/`, retaining the original runtime for rollback. The launcher
+forwards Unicode arguments and waits for the child, including `--version`. Manual
+reinstall resets update selection after successful installation. Setup/uninstall
+hold a maintenance mutex, refuse active editors and reject reparse points in the
+runtime/update trees. Uninstall removes generated update slots, not saved artwork.
 
 ## Implementation
 
@@ -40,6 +48,7 @@ Reference documentation: [Qt deployment](https://doc.qt.io/qt-6/windows-deployme
 - [ ] Audits find required Qt/QML, TIFF/ICO/WebP, print support, libarchive/zlib and CRT.
 - [ ] ZIP launches from an extracted directory with development paths removed.
 - [ ] Per-user install, same-version reinstall and uninstall complete without deleting user artwork.
+- [ ] Installer and uninstaller refuse active editors, concurrent maintenance and update-folder junctions.
 - [x] Release staging rejects missing/tampered Windows artifacts or mismatched source provenance.
 - [ ] Windows desktop draw/save/reopen, print and native file-dialog evidence is recorded.
 - [ ] Windows automatic update backend is implemented and validated before claiming v3 automatic updates on Windows.
@@ -49,6 +58,11 @@ Reference documentation: [Qt deployment](https://doc.qt.io/qt-6/windows-deployme
 No Windows host is attached to this local task. Python tooling tests can run here;
 MSVC/installer/native application validation must run in the added Windows CI lane.
 No build or installer result is claimed until its recorded run passes.
+Native CTest coverage includes `windows-launcher-arguments`,
+`windows-launcher-lifecycle` and `windows-updates`. The generated probe lifecycle
+checks argument/exit forwarding, first-frame health acknowledgement, rollback and
+version leases without launching a real artwork document. Package lifecycle smoke
+also runs the real deployed editor with SDK search paths removed.
 
 ## Progress and handoff
 
@@ -60,10 +74,16 @@ Local validation: four Windows packaging tests and four release staging/publicat
 tests passed, including required runtime inventory, ZIP layout, injected version
 rejection, debug/path/link rejection and missing/tampered Windows artifacts.
 Repository checks and YAML/Python/JSON syntax checks passed. Windows native jobs
-have not run yet. Dependencies use a release-only v143 triplet with path mapping
+have not reached compilation yet. Dependencies use a release-only v143 triplet with path mapping
 and filename-only PDB references; these checks must pass on the actual CI build.
 
 Initial PR #94 run 46329013297 reached the Windows runner but failed before
 compilation because nested cmd.exe quoting broke the Visual Studio path.
-The build now invokes Microsoft's documented Launch-VsDevShell.ps1 directly;
-a rerun is required. This was infrastructure setup, not native application evidence.
+The build now invokes Microsoft's documented Launch-VsDevShell.ps1 directly.
+Run 46329690657 passed that setup, then aqt 3.3.0 failed to resolve the new
+Windows compiler-specific Qt repositories. Windows tooling now pins upstream
+aqt commit `4c759852b1108cc801d8e24979136b895b5155d4`, which includes the
+[merged compatibility fix](https://github.com/miurahr/aqtinstall/pull/1000).
+An isolated local metadata query using that exact commit successfully listed
+Qt 6.12.1 MSVC 2022 archives and the imageformats module. Native build/package
+validation still requires the next CI run; setup success is not application evidence.

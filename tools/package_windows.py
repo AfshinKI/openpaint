@@ -2,6 +2,8 @@
 """Stage, audit and test Windows x64 ZIP/installer candidates; never publish."""
 from __future__ import annotations
 import argparse
+import ctypes
+from ctypes import wintypes
 import json
 import os
 from pathlib import Path
@@ -21,7 +23,9 @@ REQUIRED = ['openpaint.exe', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Qml.dll', 'Qt6Quic
             'Qt6Widgets.dll', 'Qt6PrintSupport.dll', 'Qt6Svg.dll', 'Qt6Network.dll',
             'platforms/qwindows.dll', 'imageformats/qtiff.dll', 'imageformats/qico.dll',
             'imageformats/qwebp.dll', 'printsupport/windowsprintersupport.dll',
+            'tls/qschannelbackend.dll',
             'vcruntime140.dll', 'msvcp140.dll', 'zlib1.dll']
+REQUIRED = ['openpaint.exe', 'openpaint-portable.json'] + ['app/' + name for name in REQUIRED]
 
 
 def validate_version(version):
@@ -36,9 +40,9 @@ def audit(stage, private_prefixes=()):
     for required in REQUIRED:
         if required.lower() not in files:
             raise ValueError('Missing Windows runtime component: ' + required)
-    if not any(name in files for name in ('archive.dll', 'libarchive.dll')):
+    if not any(name in files for name in ('app/archive.dll', 'app/libarchive.dll')):
         raise ValueError('Missing Windows libarchive runtime')
-    if not any(name.startswith('qml/qtquick/') for name in files):
+    if not any(name.startswith('app/qml/qtquick/') for name in files):
         raise ValueError('Missing deployed QtQuick QML modules')
     for path in sorted(stage.rglob('*')):
         if path.is_symlink():
@@ -100,7 +104,8 @@ def smoke(executable, version):
             else:
                 raise ValueError('Windows deployed editor exited during startup')
         finally:
-            process.terminate()
+            subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             process.wait(timeout=10)
         output.seek(0)
         messages = output.read().decode(errors='replace').lower()
@@ -116,12 +121,53 @@ def lifecycle(installer, portable, version):
         artwork = root / 'generated-artwork.bin'
         artwork.write_bytes(b'generated fixture retained outside installation')
         command = [str(installer), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/DIR=' + str(install)]
-        for _ in range(2):
+        for attempt in range(2):
             subprocess.run(command, check=True, timeout=120)
             smoke(install / 'openpaint.exe', version)
+            updates = install / '.openpaint-updates'
+            if attempt == 0:
+                updates.mkdir(exist_ok=True)
+                for name in ('current', 'previous', 'failed-version'):
+                    (updates / name).write_text('v0.0.1-0123456789abcdef\n')
+            elif any((updates / name).exists() for name in ('current', 'previous', 'failed-version')):
+                raise ValueError('Manual reinstall did not reset update pointers')
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+        kernel.CreateMutexW.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        before = digest(install / 'app/openpaint.exe')
+        for mutex in ('Local\\OpenPaint.Editor', 'Local\\OpenPaint.Installing'):
+            handle = kernel.CreateMutexW(None, False, mutex)
+            if not handle:
+                raise ValueError('Cannot create synthetic maintenance guard')
+            try:
+                refused = subprocess.run(command, timeout=60)
+                refused_uninstall = subprocess.run([str(install / 'unins000.exe'), '/VERYSILENT',
+                    '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=60)
+                if refused.returncode == 0 or refused_uninstall.returncode == 0 or digest(install / 'app/openpaint.exe') != before:
+                    raise ValueError('Installer/uninstaller ignored a maintenance guard')
+            finally:
+                kernel.CloseHandle(handle)
+        outside = root / 'outside-update-fixture'
+        outside.mkdir()
+        (outside / 'keep.bin').write_bytes(b'outside fixture')
+        updates = install / '.openpaint-updates'
+        shutil.rmtree(updates, ignore_errors=True)
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(updates), str(outside)], check=True)
+        try:
+            refused = subprocess.run(command, timeout=60)
+            refused_uninstall = subprocess.run([str(install / 'unins000.exe'), '/VERYSILENT',
+                '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=60)
+            if refused.returncode == 0 or refused_uninstall.returncode == 0 or (outside / 'keep.bin').read_bytes() != b'outside fixture':
+                raise ValueError('Installer followed an update-directory junction')
+        finally:
+            os.rmdir(updates)  # Remove the generated junction itself, never its target.
+        generated = install / '.openpaint-updates/generated-slot'
+        generated.mkdir(parents=True, exist_ok=True)
+        (generated / 'fixture.bin').write_bytes(b'generated update fixture')
         subprocess.run([str(install / 'unins000.exe'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'],
                        check=True, timeout=120)
-        if (install / 'openpaint.exe').exists() or artwork.read_bytes() != b'generated fixture retained outside installation':
+        if (install / 'openpaint.exe').exists() or (install / '.openpaint-updates').exists() or artwork.read_bytes() != b'generated fixture retained outside installation':
             raise ValueError('Windows uninstall lifecycle failed')
         with zipfile.ZipFile(portable) as archive:
             archive.extractall(root / 'portable')  # Archive just created and audited in this process.
@@ -145,23 +191,30 @@ def main():
     public = work / 'public'
     public.mkdir(parents=True, exist_ok=False)
     stage.mkdir()
-    shutil.copyfile(args.build / 'openpaint.exe', stage / 'openpaint.exe')
+    runtime = stage / 'app'
+    runtime.mkdir()
+    shutil.copyfile(args.build / 'openpaint_launcher.exe', stage / 'openpaint.exe')
+    shutil.copyfile(args.build / 'openpaint.exe', runtime / 'openpaint.exe')
+    (stage / 'openpaint-portable.json').write_text(json.dumps(
+        {'schema': 1, 'version': args.version, 'architecture': 'x64', 'platform': 'windows'}) + '\n')
     for dll in (args.installed / 'x64-windows/bin').glob('*.dll'):
-        shutil.copy2(dll, stage / dll.name)
-    for kind in ('imageformats', 'printsupport'):
-        destination = stage / kind
+        shutil.copy2(dll, runtime / dll.name)
+    for kind in ('imageformats', 'printsupport', 'tls'):
+        destination = runtime / kind
         destination.mkdir()
         for plugin in (args.qt / 'plugins' / kind).glob('*.dll'):
-            if not plugin.stem.endswith('d'):
+            debug_variant = plugin.stem.endswith('d') and plugin.with_name(plugin.stem[:-1] + '.dll').exists()
+            if not debug_variant and plugin.stem not in ('qopensslbackend', 'qopensslbackendd'):
                 shutil.copy2(plugin, destination / plugin.name)
     subprocess.run([str(args.qt / 'bin/windeployqt.exe'), '--release', '--no-compiler-runtime',
-                    '--qmldir', str(ROOT / 'qml'), '--dir', str(stage),
-                    str(stage / 'openpaint.exe')], check=True)
+                    '--qmldir', str(ROOT / 'qml'), '--dir', str(runtime),
+                    str(runtime / 'openpaint.exe')], check=True)
+    (runtime / 'tls/qopensslbackend.dll').unlink(missing_ok=True)
     redist = Path(os.environ['VCToolsRedistDir']) / 'x64/Microsoft.VC143.CRT'
     if not redist.is_dir():
         raise ValueError('Designated Visual C++ redistributable CRT directory is unavailable')
     for dll in redist.glob('*.dll'):
-        shutil.copy2(dll, stage / dll.name)
+        shutil.copy2(dll, runtime / dll.name)
     for name in ('LICENSE', 'README.md', 'CHANGELOG.md'):
         shutil.copyfile(ROOT / name, stage / name)
     shutil.copyfile(ROOT / 'packaging/windows/README.txt', stage / 'WINDOWS-README.txt')
@@ -193,7 +246,8 @@ def main():
     subprocess.run(['git', '-C', str(ROOT), 'archive', '--format=tar',
                     '--output=' + str(source_dir / 'openpaint-source.tar'), 'HEAD'], check=True)
     audit_imports(stage, shutil.which('dumpbin.exe') or 'dumpbin.exe')
-    prefixes = [str(ROOT).encode(), str(ROOT).encode('utf-16le')]
+    prefixes = [path.encode(encoding) for path in (str(ROOT), ROOT.as_posix())
+                for encoding in ('utf-8', 'utf-16le')]
     records = audit(stage, prefixes)
     smoke(stage / 'openpaint.exe', args.version)
     portable = public / (stage.name + '-portable.zip')

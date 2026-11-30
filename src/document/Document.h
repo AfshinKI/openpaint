@@ -23,7 +23,7 @@ struct Layer {
     qreal opacity = 1.0;
     BlendMode blendMode = BlendMode::Normal;
     bool pixelsLocked = false, positionLocked = false, alphaLocked = false;
-    QString group;
+    QString group = {};
     bool groupVisible = true;
 };
 using Layers = std::vector<Layer>;

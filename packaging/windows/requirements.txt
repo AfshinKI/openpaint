@@ -1,0 +1,7 @@
+# aqt 3.3.0 cannot resolve Qt 6.11+ Windows compiler-specific repositories.
+# Pin upstream's merged compatibility fix until an official release contains it.
+# https://github.com/miurahr/aqtinstall/pull/1000
+aqtinstall @ git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+clang-format==18.1.8
+cmake==3.30.5
+ninja==1.11.1.1

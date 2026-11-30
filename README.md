@@ -49,6 +49,14 @@ See the [installation guide](docs/INSTALL.md) for requirements, checksums and up
 Crash recovery, printing, AI tools and automatic update installation are not included.
 macOS uses native glass; Linux glass depends on desktop support.
 
+## v3 development
+
+The [v3 implementation plan](docs/plans/0088-version-3.md) tracks new drawing and
+layer controls, printing/formats, canvas navigation, lightweight background
+removal, automatic update installation and Windows installer/portable packages.
+These changes are under review in [draft PR #94](https://github.com/AfshinKI/openpaint/pull/94);
+v3 has not been released. The screenshots and downloads above remain v2.2.0.
+
 [Website source and publishing](website/README.md) ·
 [Build from source](docs/BUILD.md) · [Contribute](CONTRIBUTING.md) ·
 [Roadmap](docs/ROADMAP.md) · [GPL-3.0-or-later](LICENSE)

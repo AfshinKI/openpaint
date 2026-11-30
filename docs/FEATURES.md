@@ -247,7 +247,8 @@ The maintainer requested the combined [v3 plan](plans/0088-version-3.md).
 The published release remains v2.2.0. Current branch work adds:
 
 - Five icon-preview outline patterns: solid, dash, dot, dash-dot and dash-dot-dot.
-- Brush hardness, stamp spacing and flow controls with quick presets.
+- Brush hardness, stamp spacing, flow and stabilization controls; quick presets
+  and up to 32 locally saved named brush-setting presets.
 - Linear/radial foreground-to-background gradients: drag direction/radius, then
   render on a cancellable worker and commit one undoable edit.
 - Normal, Multiply, Screen, Overlay, Darken and Lighten layer compositing;
@@ -260,10 +261,11 @@ The published release remains v2.2.0. Current branch work adds:
   and thresholded one-bit PNG alongside monochrome BMP.
 - Lightweight plain-background removal using dominant perimeter color and
   border-connected tolerance matching; no model, networking or semantic AI.
-- Automatic portable Linux update staging for next launch, with HTTPS/digest
+- Automatic Linux portable and Windows per-user/portable update staging for next launch, with HTTPS/digest
   checks and rollback. Signing was waived by the maintainer; platform/package
   ownership and implementation limits are tracked in the update plan.
-- Windows installer and portable ZIP packaging are being added and need Windows CI.
+- Windows installer and portable ZIP packaging, with a native launcher and
+  version leases. Native Windows CI and installed-package acceptance are pending.
 
 These are development scope statements, not release/platform certification.
 The final PR must remain unmerged until explicit maintainer approval.

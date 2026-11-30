@@ -87,6 +87,7 @@ ApplicationWindow {
     }
     PaintDialog {
         id: backgroundOptions
+        objectName: "backgroundOptions"
         title: qsTr("Remove plain background")
         anchors.centerIn: parent
         modal: true
@@ -1432,12 +1433,18 @@ ApplicationWindow {
                                 PaintMenuItem {
                                     text: qsTr("Linear gradient")
                                     symbol: "gradient"
-                                    onTriggered: { editor.gradientRadial = false; editor.tool = Editor.Gradient; }
+                                    onTriggered: {
+                                        editor.gradientRadial = false;
+                                        editor.tool = Editor.Gradient;
+                                    }
                                 }
                                 PaintMenuItem {
                                     text: qsTr("Radial gradient")
                                     symbol: "gradient"
-                                    onTriggered: { editor.gradientRadial = true; editor.tool = Editor.Gradient; }
+                                    onTriggered: {
+                                        editor.gradientRadial = true;
+                                        editor.tool = Editor.Gradient;
+                                    }
                                 }
                             }
                         }

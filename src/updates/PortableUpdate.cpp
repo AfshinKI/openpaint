@@ -231,6 +231,9 @@ PortableStageResult PortableUpdate::stage(const QString& archiveFile, const Port
             continue;
         }
         const QString relative = normalized.mid(prefix.size() + 1);
+        if (relative.section('/', 0, 0) == ".use.lock" ||
+            relative.section('/', 0, 0) == ".openpaint-updates")
+            return fail("The update archive contains reserved updater state.");
         if (paths.contains(relative) || !safeParents(staging.path(), relative) ||
             archive_entry_hardlink(entry))
             return fail("The update archive contains conflicting paths or hard links.");

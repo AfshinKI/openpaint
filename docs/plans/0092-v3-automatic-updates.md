@@ -7,10 +7,12 @@ Milestone: v3
 ## User outcome and scope
 
 The maintainer requests automatic updates starting with v3 and explicitly waived
-publisher signing for this release. A user-owned Linux x86_64 portable installation
-downloads a newer stable portable package automatically and activates it on the
-next launch. No running editor is restarted. System packages, Flatpak, AppImage
-and macOS retain their existing installation ownership and manual instructions.
+publisher signing for this release. User-owned Linux x86_64 portable installations
+and Windows x64 portable/per-user installations download newer stable packages
+automatically and activate them on the next launch. No running editor is restarted.
+Linux system packages, Flatpak, AppImage and macOS retain their existing installation
+ownership and manual instructions. Windows native validation remains pending;
+implementation does not establish a released or certified Windows update path.
 
 ## Behavior and trust
 
@@ -27,6 +29,22 @@ available. The launcher retains the previous version and restores it when a new
 process exits before the first-window-frame health handshake. No save, discard or
 close operation is triggered by downloading or staging an update.
 
+Failed downloads, failed staging and failed startups pause automatic retries for
+that version. Updates offers an explicit Retry action; a newer release is eligible
+normally. Current and previous versions are retained. Cleanup removes older versions
+only when no running process holds their version lease. Retained slots have a 4 GiB
+budget, with a maximum 2 GiB expanded candidate and 512 MiB download. Excess usage
+refuses staging rather than deleting an in-use runtime.
+
+Windows ZIP paths additionally reject alternate data streams, reserved device
+names, trailing dots/spaces, case aliases and every link/reparse point. The root
+must be owned by the current Windows user, with no write grants to other ordinary
+users. A native launcher holds directory handles and a version lease while the
+editor runs, preserves arguments/standard streams, and never terminates an editor
+because startup is slow. Windows installer and application mutexes serialize
+manual install/uninstall against running instances. Qt/library files are installed
+in versioned directories, never overwritten while an editor uses them.
+
 ## Acceptance cases
 
 - [ ] Missing/invalid digest, size, platform or release URL refuses download.
@@ -38,25 +56,52 @@ close operation is triggered by downloading or staging an update.
   is locked; the old binary remains intact.
 - [ ] Launch failure restores the previous selection; a first-frame acknowledgement
   retains the new selection. Existing artwork is never restarted or discarded.
-- [ ] Installed-package build kinds never enter portable self-update code.
+- [ ] Linux package-managed build kinds never enter portable self-update code;
+  Windows setup authorizes only its per-user, versioned installation layout.
 - [ ] Real public-package upgrade and clean installation are recorded before release.
 
 ## Implementation
 
 Extend UpdateService's existing bounded release checks with streaming download and
-worker-side PortableUpdate extraction. Keep package selection/extraction independently
-testable. The portable packaging recipe writes a versioned ownership marker and
-ships the stable launcher. Qt Network and system libarchive are existing dependencies.
+worker-side PortableUpdate/WindowsUpdate extraction. Keep package selection/extraction
+independently testable. Packaging writes a versioned ownership marker and ships the
+stable launcher. Windows uses `root/app/` for its baseline runtime and
+`.openpaint-updates/<version>/app/` for staged versions. Linux retains its existing
+`usr/bin` layout. Qt Network and libarchive are existing dependencies. The Linux
+launcher additionally uses the distribution's `flock` utility for version leases.
 
 ## Validation and evidence
 
-Pending implementation tests, packaged lifecycle tests and public upgrade evidence.
+On 2026-11-29, isolated Qt 6.12.1 builds on Ubuntu passed 13 PortableUpdatesTest
+cases and then 27 WindowsUpdatesTest cases (including setup/cleanup). These cover
+asset selection, corruption/size/cancel refusal, archive attacks, activation,
+rollback persistence and version-lease cleanup. The Windows ZIP tests exercise
+the cross-platform parser/extractor on Linux; native Win32 ACL/locking behavior
+still requires the Windows CI lane.
+
+Additional hardening rejects archive-provided `.use.lock`/`.openpaint-updates`
+state and Windows console aliases, superscript COM/LPT device names and existing
+file aliases. The integrated success case
+`UpdatesTest::automaticDownloadStagesForNextLaunch` exercises metadata, an allowed
+HTTPS redirect, streaming, verification/staging and duplicate-download prevention;
+its integrated run is pending alongside the final reserved-state regression case.
+
+The seven `UpdatesTest::portableDownloadFailures` cases passed in the integrated
+Linux build, covering truncated/oversized downloads, checksum mismatch, foreign
+and insecure redirects, TLS failure, cancellation and suppressed repeated retries.
+Those fixtures also target the Windows backend in Windows builds.
+
+Two generated shell fixtures exercised the packaged Linux launcher: a healthy
+candidate retained the current pointer, and an early failing candidate restored
+the previous selection and launched the baseline. Both preserved the original
+executable and cleaned the transient health file. These fixtures do not replace
+real installed-artifact, public-package, low-disk and native-platform upgrade tests.
 Protocol references: [GitHub release assets](https://docs.github.com/en/rest/releases/assets)
 and [Qt redirect policy](https://doc.qt.io/qt-6/qnetworkrequest.html).
 
 ## Progress and handoff
 
 - [x] Scope, trust limitation and acceptance cases defined before implementation.
-- [ ] Downloader, extraction, launcher and UI.
+- [x] Downloader, extraction, launcher and UI implementation.
 - [ ] Automated adversarial/lifecycle checks.
 - [ ] Clean-machine and public-release update checks; no release claim before these pass.

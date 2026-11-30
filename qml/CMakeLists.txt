@@ -4,7 +4,7 @@ qt_add_qml_module(openpaint_ui STATIC
     VERSION 1.0
     DEPENDENCIES QtQuick
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/OpenPaint"
-    SOURCES ../src/updates/PortableUpdate.h ../src/updates/PortableUpdate.cpp ../src/platform/PrintService.h ../src/platform/PrintService.cpp ../src/render/Navigator.h ../src/render/Navigator.cpp ../src/render/LayerThumbnail.h ../src/render/LayerThumbnail.cpp ../src/render/ScreenshotPreview.h ../src/render/ScreenshotPreview.cpp ../src/platform/BlurSupport.h ../src/platform/BlurSupport.cpp ../src/platform/Appearance.h ../src/platform/Appearance.cpp ../src/updates/UpdateService.h ../src/updates/UpdateService.cpp ../src/platform/AppInfo.h ../src/platform/AppInfo.cpp ../src/render/ShapePreview.h ../src/render/ShapePreview.cpp ../src/render/BrushPreview.h ../src/render/BrushPreview.cpp ../src/app/Editor.h ../src/app/Editor.cpp ../src/app/EditorSelection.cpp ../src/app/EditorTransform.cpp
+    SOURCES ../src/updates/WindowsUpdate.h ../src/updates/WindowsUpdate.cpp ../src/updates/PortableUpdate.h ../src/updates/PortableUpdate.cpp ../src/platform/PrintService.h ../src/platform/PrintService.cpp ../src/render/Navigator.h ../src/render/Navigator.cpp ../src/render/LayerThumbnail.h ../src/render/LayerThumbnail.cpp ../src/render/ScreenshotPreview.h ../src/render/ScreenshotPreview.cpp ../src/platform/BlurSupport.h ../src/platform/BlurSupport.cpp ../src/platform/Appearance.h ../src/platform/Appearance.cpp ../src/updates/UpdateService.h ../src/updates/UpdateService.cpp ../src/platform/AppInfo.h ../src/platform/AppInfo.cpp ../src/render/ShapePreview.h ../src/render/ShapePreview.cpp ../src/render/BrushPreview.h ../src/render/BrushPreview.cpp ../src/app/Editor.h ../src/app/Editor.cpp ../src/app/EditorSelection.cpp ../src/app/EditorTransform.cpp
         ../src/render/CanvasItem.h ../src/render/CanvasItem.cpp
         ../src/color/ColorSelection.h ../src/color/ColorSelection.cpp
         ../src/color/ColorPalette.h ../src/color/ColorPalette.cpp
@@ -19,4 +19,8 @@ if(APPLE)
     target_sources(openpaint_ui PRIVATE ../src/platform/MacGlass.mm)
     set_source_files_properties(../src/platform/MacGlass.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(openpaint_ui PRIVATE "-framework AppKit")
+endif()
+
+if(WIN32)
+    target_link_libraries(openpaint_ui PRIVATE advapi32)
 endif()

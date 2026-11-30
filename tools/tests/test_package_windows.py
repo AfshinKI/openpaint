@@ -13,7 +13,7 @@ SPEC.loader.exec_module(PACKAGE)
 
 class WindowsPackageTests(unittest.TestCase):
     def stage(self, root):
-        for name in PACKAGE.REQUIRED + ['archive.dll', 'qml/QtQuick/qmldir']:
+        for name in PACKAGE.REQUIRED + ['app/archive.dll', 'app/qml/QtQuick/qmldir']:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b'generated runtime fixture')
@@ -30,7 +30,7 @@ class WindowsPackageTests(unittest.TestCase):
             self.stage(root)
             records = PACKAGE.audit(root)
             self.assertEqual(len(records), len(PACKAGE.REQUIRED) + 2)
-            for required in PACKAGE.REQUIRED + ['archive.dll', 'qml/QtQuick/qmldir']:
+            for required in PACKAGE.REQUIRED + ['app/archive.dll', 'app/qml/QtQuick/qmldir']:
                 path = root / required
                 saved = path.read_bytes()
                 path.unlink()
@@ -47,7 +47,7 @@ class WindowsPackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Build-only'):
                 PACKAGE.audit(root)
             fixture.unlink()
-            (root / 'archive.dll').write_bytes(b'generated private-prefix fixture')
+            (root / 'app/archive.dll').write_bytes(b'generated private-prefix fixture')
             with self.assertRaisesRegex(ValueError, 'Local build path'):
                 PACKAGE.audit(root, [b'private-prefix'])
             if sys.platform != 'win32':

@@ -3,6 +3,7 @@
 #include "platform/AppInfo.h"
 #include "platform/WindowStartup.h"
 #include "updates/PortableUpdate.h"
+#include "updates/WindowsUpdate.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
@@ -16,6 +17,8 @@
 int main(int argc, char* argv[]) {
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
     QApplication app(argc, argv);
+    if (!WindowsUpdate::initializeProcess())
+        return 1;
     app.styleHints()->setTabFocusBehavior(Qt::TabFocusAllControls);
     QCoreApplication::setApplicationName(QStringLiteral("OpenPaint"));
     QCoreApplication::setApplicationVersion(AppInfo::version());
@@ -56,7 +59,11 @@ int main(int argc, char* argv[]) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
             QObject::connect(
                 window, &QQuickWindow::frameSwapped, &app,
-                [] { PortableUpdate::acknowledgeStartup(); }, Qt::SingleShotConnection);
+                [] {
+                    PortableUpdate::acknowledgeStartup();
+                    WindowsUpdate::acknowledgeStartup();
+                },
+                Qt::SingleShotConnection);
             revealAfterFirstFrame(window);
         }
     }

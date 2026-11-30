@@ -35,6 +35,8 @@ SolidCompression=yes
 WizardStyle=modern
 LicenseFile={#SourceDir}\LICENSE
 UninstallDisplayIcon={app}\openpaint.exe
+AppMutex=Local\OpenPaint.Editor
+SetupMutex=Local\OpenPaint.Setup
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
@@ -45,5 +47,135 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 [Icons]
 Name: "{autoprograms}\OpenPaint"; Filename: "{app}\openpaint.exe"
 
-[Run]
-Filename: "{app}\openpaint.exe"; Description: "Open OpenPaint"; Flags: nowait postinstall skipifsilent unchecked
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\.openpaint-updates"
+
+[Code]
+var
+  MaintenanceMutex: THandle;
+
+function CreateMaintenanceMutex(SecurityAttributes: NativeUInt; InitialOwner: LongInt; Name: String): THandle;
+  external 'CreateMutexW@kernel32.dll stdcall';
+function CloseMaintenanceHandle(Handle: THandle): LongInt;
+  external 'CloseHandle@kernel32.dll stdcall';
+function PathAttributes(Name: String): LongWord;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function BeginMaintenance: Boolean;
+var
+  LastError: LongInt;
+begin
+  Result := False;
+  MaintenanceMutex := CreateMaintenanceMutex(0, 0, 'Local\OpenPaint.Installing');
+  LastError := DLLGetLastError;
+  if (MaintenanceMutex = 0) or (LastError = 183) then begin
+    if MaintenanceMutex <> 0 then CloseMaintenanceHandle(MaintenanceMutex);
+    MaintenanceMutex := 0;
+    SuppressibleMsgBox('Another OpenPaint installation is in progress. Please try again after it finishes.', mbError, MB_OK, IDOK);
+    exit;
+  end;
+  if CheckForMutexes('Local\OpenPaint.Editor') then begin
+    SuppressibleMsgBox('Save your work and close all OpenPaint windows before installing or uninstalling.', mbError, MB_OK, IDOK);
+    exit;
+  end;
+  Result := True;
+end;
+
+function SafeTree(const Path: String; Depth: Integer): Boolean;
+var
+  Attributes: LongWord;
+  Entry: TFindRec;
+  LastError: LongInt;
+begin
+  Result := False;
+  if Depth > 64 then exit;
+  Attributes := PathAttributes(Path);
+  LastError := DLLGetLastError;
+  if Attributes = $FFFFFFFF then begin
+    Result := (LastError = 2) or (LastError = 3);
+    exit;
+  end;
+  if Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then exit;
+  if Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then begin
+    if FindFirst(Path + '\*', Entry) then begin
+      try
+        repeat
+          if (Entry.Name <> '.') and (Entry.Name <> '..') then begin
+            if not SafeTree(Path + '\' + Entry.Name, Depth + 1) then exit;
+          end;
+        until not FindNext(Entry);
+      finally
+        FindClose(Entry);
+      end;
+    end else exit;
+  end;
+  Result := True;
+end;
+
+function SafeDirectory(const Path: String): Boolean;
+var
+  Attributes: LongWord;
+begin
+  Attributes := PathAttributes(Path);
+  if Attributes = $FFFFFFFF then
+    Result := SafeTree(Path, 0)
+  else
+    Result := (Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and SafeTree(Path, 0);
+end;
+
+function MaintenancePathsSafe: Boolean;
+begin
+  Result := SafeDirectory(ExpandConstant('{app}\.openpaint-updates')) and
+            SafeDirectory(ExpandConstant('{app}\app'));
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := BeginMaintenance;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not MaintenancePathsSafe then
+    Result := 'The application runtime or update folder contains a link or cannot be inspected. Installation has stopped without following it.';
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := BeginMaintenance;
+  if Result and not MaintenancePathsSafe then begin
+    SuppressibleMsgBox('The application runtime or update folder contains a link or cannot be inspected. Uninstall has stopped without following it.', mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+
+procedure DeinitializeSetup;
+begin
+  if MaintenanceMutex <> 0 then CloseMaintenanceHandle(MaintenanceMutex);
+end;
+
+procedure DeinitializeUninstall;
+begin
+  if MaintenanceMutex <> 0 then CloseMaintenanceHandle(MaintenanceMutex);
+end;
+
+procedure ClearUpdatePointer(const Name: String);
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\.openpaint-updates\') + Name;
+  if not SafeTree(Path, 0) then RaiseException('Unsafe update pointer; installation stopped.');
+  if FileExists(Path) and not DeleteFile(Path) then
+    RaiseException('The application was installed, but its old update selection could not be reset. Close OpenPaint and run the installer again.');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then begin
+    if not MaintenancePathsSafe then RaiseException('Unsafe update directory; installation stopped.');
+    ClearUpdatePointer('current');
+    ClearUpdatePointer('previous');
+    ClearUpdatePointer('failed-version');
+  end;
+end;

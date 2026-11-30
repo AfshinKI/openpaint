@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "UpdateService.h"
 #include "BuildConfig.h"
+#include "WindowsUpdate.h"
 #include "platform/AppInfo.h"
 #include <QDateTime>
 #include <QDesktopServices>
@@ -15,6 +16,11 @@
 #include <algorithm>
 
 namespace {
+#ifdef Q_OS_WIN
+using InstallBackend = WindowsUpdate;
+#else
+using InstallBackend = PortableUpdate;
+#endif
 constexpr qsizetype MaxResponse = 256 * 1024;
 constexpr qint64 Day = 24 * 60 * 60;
 const QUrl
@@ -31,16 +37,22 @@ UpdateService::UpdateService(QNetworkAccessManager* network, const QString& file
                     ? std::make_unique<QSettings>(QSettings::IniFormat, QSettings::UserScope,
                                                   "OpenPaint", "OpenPaint")
                     : std::make_unique<QSettings>(file, QSettings::IniFormat);
+#ifdef Q_OS_WIN
+    if (QStringLiteral(OPENPAINT_INSTALL_KIND) == "windows" &&
+        QSysInfo::currentCpuArchitecture() == "x86_64")
+        installRoot_ = InstallBackend::installationRoot();
+#else
     if (QStringLiteral(OPENPAINT_INSTALL_KIND) == "portable" &&
         QSysInfo::currentCpuArchitecture() == "x86_64" &&
         !QStandardPaths::findExecutable("flock").isEmpty())
-        installRoot_ = PortableUpdate::installationRoot();
+        installRoot_ = InstallBackend::installationRoot();
+#endif
     // The dependency-injected constructor can target an isolated synthetic
     // installation for network/lifecycle tests. The QML constructor never does.
-    if (network && !file.isEmpty() && PortableUpdate::safeRoot(portableTestRoot))
+    if (network && !file.isEmpty() && InstallBackend::safeRoot(portableTestRoot))
         installRoot_ = portableTestRoot;
     failedInstallVersion_ = settings_->value("updates/failedInstallVersion").toString();
-    const auto startupFailure = PortableUpdate::failedVersion(installRoot_);
+    const auto startupFailure = InstallBackend::failedVersion(installRoot_);
     if (!startupFailure.isEmpty())
         failedInstallVersion_ = startupFailure;
     downloadTimeout_.setSingleShot(true);
@@ -297,12 +309,12 @@ void UpdateService::finish() {
     if (notify && !skipped())
         emit updateFound();
     if (newer && !skipped() && installSupported()) {
-        readyToLaunch_ = PortableUpdate::ready(installRoot_, latestVersion_);
+        readyToLaunch_ = InstallBackend::ready(installRoot_, latestVersion_);
         if (readyToLaunch_) {
             setMessage(tr("The update is installed and will open automatically next time you "
                           "launch OpenPaint."));
         } else {
-            const auto candidate = PortableUpdate::asset(object, latestVersion_);
+            const auto candidate = InstallBackend::asset(object, latestVersion_);
             asset_ = candidate;
             if (failedInstallVersion_ == latestVersion_)
                 setMessage(tr("The previous automatic update attempt did not complete. Choose "
@@ -443,7 +455,7 @@ void UpdateService::finishDownload() {
     const auto asset = asset_;
     const auto root = installRoot_;
     installer_.setFuture(QtConcurrent::run(
-        [path, asset, root, token] { return PortableUpdate::stage(path, asset, root, token); }));
+        [path, asset, root, token] { return InstallBackend::stage(path, asset, root, token); }));
     setMessage(tr("Verifying and installing the update for your next launch…"));
 }
 void UpdateService::installationFailure(const QString& message) {
@@ -455,7 +467,7 @@ void UpdateService::installationFailure(const QString& message) {
 void UpdateService::retryInstall() {
     if (!canRetryInstall())
         return;
-    if (!PortableUpdate::clearFailure(installRoot_)) {
+    if (!InstallBackend::clearFailure(installRoot_)) {
         setMessage(tr("Another update operation is active. Try again after it finishes."));
         return;
     }

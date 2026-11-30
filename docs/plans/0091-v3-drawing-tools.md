@@ -42,17 +42,17 @@ and can be retried after completion. These tools never use the network.
 
 ## Acceptance cases
 
-- [ ] Each outline style produces distinct deterministic raster output and has a
+- [x] Each outline style produces distinct deterministic raster output and has a
   matching original icon and accessible text.
-- [ ] Default brush output remains compatible; hardness, flow and spacing each
+- [x] Default brush output remains compatible; hardness, flow and spacing each
   change output, and invalid settings are rejected before painting.
-- [ ] Brush output is independent of subdivision of a straight pointer path,
+- [x] Brush output is independent of subdivision of a straight pointer path,
   including stabilization; release and cancel never append a hidden endpoint.
-- [ ] Presets survive a new editor instance, replace by name, remove cleanly,
+- [x] Presets survive a new editor instance, replace by name, remove cleanly,
   reject invalid values and preserve artwork/history. Tests isolate preferences.
-- [ ] Gradient endpoints, radial distance, transparency and selection clipping
+- [x] Gradient endpoints, radial distance, transparency and selection clipping
   produce expected pixels; invalid input and cancellation yield no candidate.
-- [ ] Preview cancel preserves original pixels; commit, undo and redo preserve
+- [x] Preview cancel preserves original pixels; commit, undo and redo preserve
   exact output. UI controls are keyboard accessible.
 
 ## Implementation
@@ -69,11 +69,16 @@ Targeted tests include `DrawingToolsTest::brushSettingsAndSampling`,
 `strokeStabilizationAndCancellation`, `gradientsAndTransparency`,
 `gradientSelectionUndoAndCancel`, `EditorTest::persistentBrushPresets`,
 `gradientUndoCancelAndSelection`, and `gradientFileLifecycleWaits`.
-Integrated rebuild and validation are in progress; do not mark them passed before
-recording the resulting test run.
+These cases passed in the Qt 6.12.1 Debug Linux build. The 24-suite CTest run
+passed in 83.25 seconds; the subsequent rebuilt drawing-tools, printing, layers
+and editor subset also passed (4.24 seconds). `ShellTest::brushSettingsWorkflow`
+exercised keyboard setting changes and saving a named preset while preserving
+artwork. The generated minimum-window capture was visually inspected. Native
+platform input and final release captures remain release gates.
 
 ## Progress and handoff
 
 - [x] Acceptance scope defined before implementation.
-- [ ] Rasterizers and controls.
-- [ ] Integration and validation.
+- [x] Rasterizers and controls.
+- [x] Linux integration and behavioral validation.
+- [ ] Native platform and final release validation.

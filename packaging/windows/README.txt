@@ -1,13 +1,14 @@
 OpenPaint for Windows x64
 
-Portable: extract the entire ZIP, then run openpaint.exe. Keep its DLLs and
-subdirectories together. The application uses normal per-user Windows settings.
+Portable: extract the entire ZIP, then run openpaint.exe. Keep the launcher, app/ runtime and
+metadata together. The application uses normal per-user Windows settings.
 Installer: installs for the current user without administrator privileges.
 Save your artwork and close OpenPaint before installing a newer version.
 Uninstall removes installed application files, not your separately saved artwork.
 
-This build is not Authenticode signed. Windows automatic update installation is
-not yet supported; download and install a newer release manually.
+This build is not Authenticode signed. Compatible automatic updates are staged
+in versioned folders beside the launcher. The original app/ runtime is retained
+for rollback. Save your work before accepting an update restart.
 
 Runtime dependencies
 - Qt 6.12.1: LGPL/GPL components; corresponding sources and license notices ship
