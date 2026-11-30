@@ -193,3 +193,31 @@ desktop-compositor certification. The 1449 × 1008 app client captures preserve
 UI pixels with a 22px antialiased transparent outer-corner mask. Reproduce using
 `OPENPAINT_RELEASE_GLASS=1`, `OPENPAINT_CAPTURE_DIR`, and the Release shell-test
 `websiteReleasePreview` function with X11/OpenGL. Historical captures are unchanged.
+
+## v3.0.0 candidate website and README captures
+
+Twenty `openpaint-3.0.0-*.png` images were freshly captured on 2026-11-30 UTC
+from application source `3280a9b5dc34f7a1b1986f721d9ac6724c524fa1`, Qt 6.12.1
+Release configuration, using `websiteReleasePreview` on isolated Xvfb/Mesa OpenGL
+at 100% scale. These are candidate-build QML/C++ harness captures; v3 is not yet
+published. Both themes use glass at **40% surface opacity** with the original
+four-layer landscape and staged gradient backdrop. No user artwork or settings
+were changed. The generated artwork, icons and backdrop are GPL-3.0-or-later.
+
+The app-only images are 1449 × 1008 pixels with a 22px antialiased transparent
+outer-corner mask. Original UI pixels and glass appearance are preserved. They
+show light/dark workspaces, color and resize dialogs, fill/gradient and zoom menus,
+Save As, shape rotation and line patterns, brush and layer properties, grid and
+navigator, monochrome/formats, plain-background removal and the File print actions.
+Visual review found and corrected dark placeholder contrast and gradient-icon
+tinting before the final capture. All image variants were inspected; PNG chunks
+contain no text or EXIF metadata. Earlier release images remain historically named.
+These captures do not establish native desktop-compositor blur or physical
+Windows/macOS visual certification.
+
+Reproduce with the Release shell-test executable, `websiteReleasePreview`,
+`OPENPAINT_RELEASE_GLASS=1`, `OPENPAINT_CAPTURE_DIR`, `QT_QPA_PLATFORM=xcb`,
+`QT_QUICK_BACKEND=rhi` and `QSG_RHI_BACKEND=opengl` inside a private X11 display.
+The final capture passed in 8.005 seconds. The staged website was reviewed at
+1440×1000 and 390×844, with no horizontal overflow, missing images or invalid
+internal anchors. Public deployment remains gated on maintainer approval.

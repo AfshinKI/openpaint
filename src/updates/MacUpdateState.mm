@@ -404,6 +404,8 @@ bool prepare(const std::string& application, Session& session) {
             } else if (!atomicText(session.state + "/activating", pending + '\n') ||
                        !exchange(application, session.state, pending))
                 return false;
+            else
+                session.activatedHere = true;
         }
     }
     if (flock(session.lease.get(), LOCK_SH | LOCK_NB))

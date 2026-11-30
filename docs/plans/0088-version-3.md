@@ -97,3 +97,31 @@ Draft PR #94 is open. The initial Windows CI run failed during Visual Studio
 shell setup, before compilation; the setup script was corrected. The next
 unfinished steps are Windows build/launcher/update validation, full CI, review
 captures and the release acceptance/explicit maintainer approval gates.
+
+### Integrated v3 candidate checkpoint
+
+On 2026-11-30 UTC, source `3280a9b5dc34f7a1b1986f721d9ac6724c524fa1` built
+in Qt 6.12.1 Release configuration and passed all 26 Linux CTest suites in
+82.89 seconds. Formatting passed for 130 C++/QML files and QML lint passed.
+The five updater suites passed, including the full synthetic download-to-staging
+success path and adversarial failure cases. Native Windows ACL/locking and macOS
+bundle activation still require their platform jobs; Linux skips those cases.
+Tooling discovery passed 51 tests after the website manifest was updated.
+
+Twenty fresh v3 UI captures, including light/dark glass at 40% surface opacity,
+were generated and inspected. Source, capture method and image hygiene are in
+[asset provenance](../assets/README.md). The local website passed desktop/mobile
+visual and overflow/image/anchor checks. Candidate captions explicitly avoid
+claiming v3 is published. The public page/downloads have not been changed.
+
+Earlier CI run 46331132902 at `3087fbde29fcdcd46252a9706bfa3fbe1693ef03`
+passed GCC development/input-scaling, Clang Release, Linux package/inventory,
+Ubuntu install/remove, Flatpak and macOS 93-test/DMG gates. It found a Windows
+header macro collision and a sanitizer-visible QApplication mismatch in the shell
+harness; both are fixed for the next run. The Mac updater was added after that
+checkpoint and still needs native lifecycle acceptance.
+
+Next unfinished step: native CI of the completed Windows and Mac launchers,
+installer/update lifecycle fixtures and sanitizer correction. Then complete the
+review handoff in PR #94. Merge, stable publication and deployed-site verification
+remain explicitly blocked on the maintainer's green light.

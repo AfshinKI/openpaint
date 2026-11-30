@@ -3,6 +3,7 @@
 #include "updates/MacUpdateState.h"
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <thread>
@@ -25,6 +26,8 @@ int main(int argc, char** argv) {
     input >> mode;
     if (mode == "fail")
         return 23;
+    if (mode == "bootstrap-fail" && std::filesystem::path(argv[0]).filename() == "OpenPaint")
+        return 24;
     if (argc > 1 && std::string(argv[1]) == "--version") {
         std::cout << "OpenPaint " << native::bundleVersion(root) << '\n';
         return 0;

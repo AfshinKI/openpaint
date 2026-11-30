@@ -40,12 +40,12 @@ def main():
             def version(app):
                 return json.loads((app / 'Contents/Resources/openpaint-update.json').read_text())['version']
 
-            def fixture(path, number, mode='healthy'):
+            def fixture(path, number, mode='healthy', faulty_bootstrap=False):
                 macos = path / 'Contents/MacOS'
                 resources = path / 'Contents/Resources'
                 macos.mkdir(parents=True)
                 resources.mkdir()
-                shutil.copy2(args.launcher, macos / 'OpenPaint')
+                shutil.copy2(args.probe if faulty_bootstrap else args.launcher, macos / 'OpenPaint')
                 shutil.copy2(args.probe, macos / 'OpenPaintEditor')
                 marker = dict(schema=1, version=number, architecture='arm64', platform='macos')
                 (resources / 'openpaint-update.json').write_text(json.dumps(marker), encoding='utf-8')
@@ -173,6 +173,13 @@ def main():
             assert version(root) == '3.0.4', 'Corrupt pending update blocked intact baseline'
             assert (state / 'failed-version').read_text().strip() == '3.0.7'
             assert not (state / 'pending').read_text().strip()
+
+            faulty_bootstrap = base / 'faulty-bootstrap/OpenPaint.app'
+            fixture(faulty_bootstrap, '3.0.8', 'bootstrap-fail', faulty_bootstrap=True)
+            stage(archive(faulty_bootstrap, 'faulty-bootstrap.zip'), '3.0.8')
+            command(executable, 'bootstrap-rollback.png')
+            assert version(root) == '3.0.4', 'Editor health hid a broken replacement bootstrapper'
+            assert (state / 'failed-version').read_text().strip() == '3.0.8'
 
             # Native Finder/Open With delivery must pass a local file to a fresh editor child.
             generated = base / 'Finder generated \u03b1.png'

@@ -27,6 +27,7 @@ struct Session {
     std::string application, state, health, activation;
     Descriptor lease;
     bool unconfirmed = false;
+    bool activatedHere = false;
 };
 bool stableVersion(const std::string& value);
 bool validSlot(const std::string& value);

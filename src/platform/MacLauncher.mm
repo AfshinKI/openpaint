@@ -33,7 +33,10 @@ void failure(const char* message) {
     exitCode = 1;
 }
 pid_t spawnEditor(const std::vector<std::string>& arguments) {
-    const auto executable = session.application + "/Contents/MacOS/OpenPaintEditor";
+    // After exchange, exercise the new bootstrapper as well as its editor before
+    // confirming success. Our retained lease prevents it from exchanging again.
+    const auto executable = session.application + "/Contents/MacOS/" +
+                            (session.activatedHere ? "OpenPaint" : "OpenPaintEditor");
     if (session.health.empty())
         unsetenv("OPENPAINT_MAC_HEALTH");
     else
@@ -219,7 +222,8 @@ int main(int argc, char** argv) {
             return exitCode;
         }
         attempts = 0;
-        OpenPaintLauncher* delegate = [[OpenPaintLauncher alloc] init];
+        __attribute__((objc_precise_lifetime)) OpenPaintLauncher* delegate =
+            [[OpenPaintLauncher alloc] init];
         NSApp.delegate = delegate;
         [NSApp run];
         removeHealth();

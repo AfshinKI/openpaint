@@ -43,3 +43,12 @@ Crop away the surrounding desktop and use transparent rounded outer corners.
 Keep plain copy, rounded controls and soft translucent surfaces; preserve contrast
 and visible keyboard focus. App screenshots remain real captures, not mockups.
 A matching version number is not proof of accurate images: inspect every capture.
+
+## v3 candidate preview
+
+The branch stages v3.0.0 captures from source
+`3280a9b5dc34f7a1b1986f721d9ac6724c524fa1`; see
+[image provenance](../docs/assets/README.md). The local page was visually checked at
+1440×1000 and 390×844 with every image loaded, no horizontal overflow and valid
+internal anchors. Windows has separate installer/portable guidance. Candidate
+wording and links remain until maintainer approval; no v3 deployment is claimed.
