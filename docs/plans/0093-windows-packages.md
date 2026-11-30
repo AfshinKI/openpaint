@@ -105,6 +105,15 @@ No ignored `/pathmap` warnings appeared in this build. This records application
 linking only: native CTest, installer compilation and package lifecycle checks
 remain pending until a complete Windows run passes.
 
+[Run 46336478844](https://github.com/AfshinKI/openpaint/actions/runs/46336478844)
+on commit `7c3250659412f2a13184f09430bcb4c2642d308a` passed the corrected SDK
+header includes, then exposed the SDK's legacy `near` macro in a screenshot
+fixture variable. That local image is now named `mountainRidge`; the shell test
+also undefines the unused `near`, `far`, `small` and `interface` aliases after the
+SDK includes. The remaining `min`/`max` uses are protected by `NOMINMAX`.
+The application and other test executables linked; the shell-test object remained
+the final build blocker. Native test and packaging evidence is still pending.
+
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64
 CTest tests and the pre-updater DMG audit/fresh-copy startup. This is separate

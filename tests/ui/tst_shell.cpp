@@ -48,6 +48,11 @@
 #include <windows.h>
 
 #include <psapi.h>
+// The memory-usage probe does not need the SDK's legacy language aliases.
+#undef near
+#undef far
+#undef small
+#undef interface
 #else
 #include <sys/resource.h>
 #endif
@@ -2813,9 +2818,9 @@ class ShellTest : public QObject {
                                       {1152, 648},
                                       {0, 648}});
         painter.end();
-        QImage near(art.size(), QImage::Format_ARGB32_Premultiplied);
-        near.fill(Qt::transparent);
-        painter.begin(&near);
+        QImage mountainRidge(art.size(), QImage::Format_ARGB32_Premultiplied);
+        mountainRidge.fill(Qt::transparent);
+        painter.begin(&mountainRidge);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor("#375F7C"));
@@ -2846,7 +2851,7 @@ class ShellTest : public QObject {
         const openpaint::Layers artwork{
             {1, "Background", art.convertToFormat(QImage::Format_ARGB32_Premultiplied), true, 1.0},
             {2, "Distant peaks", distant, true, 1.0},
-            {3, "Mountain ridge", near, true, 1.0},
+            {3, "Mountain ridge", mountainRidge, true, 1.0},
             {4, "Foreground hills", hills, true, 1.0}};
         QVERIFY(openpaint::saveOra(path, artwork).error.isEmpty());
         auto* editor = window->findChild<Editor*>("editor");
