@@ -121,6 +121,7 @@ PaintDialog {
                 ComboBox {
                     id: savedPresets
                     objectName: "savedBrushPresets"
+                    palette.buttonText: Theme.text
                     Layout.fillWidth: true
                     model: dialog.editor.brushPresets
                     Accessible.name: qsTr("Saved brush presets")
@@ -143,6 +144,7 @@ PaintDialog {
                     Layout.fillWidth: true
                     maximumLength: 64
                     placeholderText: qsTr("Preset name")
+                    placeholderTextColor: Theme.secondaryText
                     Accessible.name: qsTr("Brush preset name")
                 }
                 PaintButton {

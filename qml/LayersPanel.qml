@@ -337,6 +337,7 @@ GlassSurface {
             ComboBox {
                 id: blendMode
                 objectName: "layerBlendMode"
+                palette.buttonText: Theme.text
                 Layout.fillWidth: true
                 model: [qsTr("Normal"), qsTr("Multiply"), qsTr("Screen"), qsTr("Overlay"), qsTr("Darken"), qsTr("Lighten")]
                 Accessible.name: qsTr("Layer blend mode")
@@ -352,6 +353,7 @@ GlassSurface {
                 maximumLength: 128
                 enabled: panel.editor.activeLayer > 0 && panel.currentLayer && !panel.currentLayer.positionLocked
                 placeholderText: qsTr("Ungrouped")
+                placeholderTextColor: Theme.secondaryText
                 Accessible.name: qsTr("Layer group")
             }
             PaintCheckBox {
