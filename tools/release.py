@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select a release identity and stage verified same-run Linux and macOS artifacts."""
+"""Select a release identity and stage verified same-run Linux, macOS and Windows artifacts."""
 import argparse
 import hashlib
 import json
@@ -56,6 +56,10 @@ def stage(artifacts, destination, version, commit):
                 'flatpak': f'OpenPaint-{version}-x86_64.flatpak',
                 'macos': f'OpenPaint-{version}-macos-arm64.dmg'}
     mac_compliance = f'OpenPaint-{version}-macos-sources-and-notices.tar'
+    win_compliance = f'OpenPaint-{version}-windows-sources-and-notices.tar'
+    win_portable = f'OpenPaint-{version}-windows-x64-portable.zip'
+    win_installer = f'OpenPaint-{version}-windows-x64-setup.exe'
+    verify(artifacts / 'windows', [win_portable, win_installer, win_compliance])
     flat_sources = ['openpaint-source.tar', 'flatpak-inventory.json', 'manifest.json']
     for kind, binary in binaries.items():
         verify(artifacts / kind, [binary] + (flat_sources if kind == 'flatpak' else
@@ -76,7 +80,16 @@ def stage(artifacts, destination, version, commit):
             or mac['architecture'] != 'arm64'
             or mac['bundle_sha256'] != digest(artifacts / 'macos' / binaries['macos'])):
         raise ValueError('macOS provenance differs from release')
+    with tarfile.open(artifacts / 'windows' / win_compliance) as archive:
+        windows = json.load(archive.extractfile('windows-inventory.json'))
+    if (windows['version'] != version or windows['source_commit'] != commit
+            or windows['architecture'] != 'x64'
+            or windows['portable_sha256'] != digest(artifacts / 'windows' / win_portable)
+            or windows['installer_sha256'] != digest(artifacts / 'windows' / win_installer)):
+        raise ValueError('Windows provenance differs from release')
     destination.mkdir(parents=True, exist_ok=False)
+    for binary in (win_portable, win_installer):
+        shutil.copyfile(artifacts / 'windows' / binary, destination / binary)
     for kind, binary in binaries.items():
         shutil.copyfile(artifacts / kind / binary, destination / binary)
     # Keep format-specific inventories beside their matching source bundles.
@@ -84,6 +97,7 @@ def stage(artifacts, destination, version, commit):
         for kind in ('portable', 'deb'):
             archive.add(artifacts / kind / compliance, arcname=f'{kind}/{compliance}')
         archive.add(artifacts / 'macos' / mac_compliance, arcname=f'macos/{mac_compliance}')
+        archive.add(artifacts / 'windows' / win_compliance, arcname=f'windows/{win_compliance}')
         for name in flat_sources:
             archive.add(artifacts / 'flatpak' / name, arcname=f'flatpak/{name}')
     paths = sorted(destination.iterdir())

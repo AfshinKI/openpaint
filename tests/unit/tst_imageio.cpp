@@ -35,7 +35,8 @@ class ImageIoTest : public QObject {
         source.setText("Author", "Generated fixture");
         source.setColorSpace(QColorSpace::SRgb);
         for (const auto format : {openpaint::ExportFormat::Png, openpaint::ExportFormat::Jpeg,
-                                  openpaint::ExportFormat::Bmp, openpaint::ExportFormat::WebP}) {
+                                  openpaint::ExportFormat::Bmp, openpaint::ExportFormat::WebP,
+                                  openpaint::ExportFormat::Tiff, openpaint::ExportFormat::Ico}) {
             const auto path =
                 dir.filePath("copy." + QString::fromLatin1(openpaint::exportCodec(format)));
             openpaint::ExportOptions options;
@@ -198,9 +199,140 @@ class ImageIoTest : public QObject {
         options.flatten = false;
         QVERIFY(!openpaint::exportImage(path, source, options).ok());
     }
+    void monochromePngAndPdf() {
+        QTemporaryDir dir;
+        QImage source(32, 24, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::transparent);
+        source.setPixelColor(0, 0, QColor(127, 127, 127));
+        source.setPixelColor(1, 0, QColor(128, 128, 128));
+        openpaint::ExportOptions options;
+        options.format = openpaint::ExportFormat::MonoPng;
+        options.flatten = true;
+        const auto mono = dir.filePath("mono.png");
+        QVERIFY(openpaint::exportImage(mono, source, options).ok());
+        QFile file(mono);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto bytes = file.readAll();
+        QCOMPARE(quint8(bytes[24]), quint8(1)); // PNG IHDR bit depth.
+        const auto loaded = openpaint::loadImage(mono);
+        QVERIFY2(loaded.ok(), qPrintable(loaded.error));
+        QCOMPARE(loaded.image.pixelColor(0, 0), QColor(Qt::black));
+        QCOMPARE(loaded.image.pixelColor(1, 0), QColor(Qt::white));
+        QCOMPARE(loaded.image.pixelColor(2, 0), QColor(Qt::white));
+        options.format = openpaint::ExportFormat::Pdf;
+        const auto pdf = dir.filePath("drawing.pdf");
+        QVERIFY(openpaint::exportImage(pdf, source, options).ok());
+        QFile pdfFile(pdf);
+        QVERIFY(pdfFile.open(QIODevice::ReadOnly));
+        const auto pdfBytes = pdfFile.readAll();
+        QVERIFY(pdfBytes.startsWith("%PDF-"));
+        QVERIFY(pdfBytes.contains("/MediaBox [0 0 24.000000 18.000000]"));
+        QVERIFY(pdfBytes.contains("%%EOF"));
+        QVERIFY(openpaint::exportSuffix("copy.tif", openpaint::ExportFormat::Tiff));
+        options.format = openpaint::ExportFormat::Ico;
+        QImage large(257, 256, QImage::Format_ARGB32_Premultiplied);
+        large.fill(Qt::black);
+        QVERIFY(!openpaint::exportImage(dir.filePath("large.ico"), large, options).ok());
+    }
+    void icoLargestAndTiffDirectories() {
+        QTemporaryDir dir;
+        QImage small(16, 16, QImage::Format_ARGB32_Premultiplied);
+        QImage large(48, 48, QImage::Format_ARGB32_Premultiplied);
+        small.fill(Qt::red);
+        large.fill(Qt::blue);
+        auto first = encoded(small, "ico"), second = encoded(large, "ico");
+        QVERIFY(first.size() > 22);
+        QVERIFY(second.size() > 22);
+        const auto a = qFromLittleEndian<quint32>(first.constData() + 18);
+        const auto b = qFromLittleEndian<quint32>(second.constData() + 18);
+        QByteArray combined =
+            QByteArray::fromHex("000001000200") + first.mid(6, 16) + second.mid(6, 16);
+        qToLittleEndian<quint32>(38, combined.data() + 18);
+        qToLittleEndian<quint32>(38 + first.size() - a, combined.data() + 34);
+        combined += first.mid(a) + second.mid(b);
+        const auto path = dir.filePath("images.ico");
+        QVERIFY(write(path, combined));
+        const auto result = openpaint::loadImage(path);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.image.size(), large.size());
+        QCOMPARE(result.image.pixelColor(0, 0), QColor(Qt::blue));
+        auto tiff = encoded(small, "tiff");
+        QVERIFY(tiff.startsWith("II"));
+        const auto offset = qFromLittleEndian<quint32>(tiff.constData() + 4);
+        const auto count = qFromLittleEndian<quint16>(tiff.constData() + offset);
+        qToLittleEndian<quint32>(offset, tiff.data() + offset + 2 + 12 * count);
+        QVERIFY(write(path, tiff));
+        QVERIFY(
+            !openpaint::loadImage(path).ok()); // Cyclic next page is rejected before codec parsing.
+    }
+    void newFormatFailuresPreserveFile() {
+        QTemporaryDir dir;
+        QImage source(32, 24, QImage::Format_ARGB32_Premultiplied);
+        source.fill(Qt::red);
+        for (auto format : {openpaint::ExportFormat::Tiff, openpaint::ExportFormat::Ico,
+                            openpaint::ExportFormat::Pdf, openpaint::ExportFormat::MonoPng}) {
+            const auto path =
+                dir.filePath("copy." + QString::fromLatin1(openpaint::exportCodec(format)));
+            const QByteArray original("Original bytes");
+            QVERIFY(write(path, original));
+            openpaint::ExportOptions options;
+            options.format = format;
+            options.flatten = true;
+            QVERIFY(!openpaint::exportImage(path, source, options, {}, [](QSaveFile& file) {
+                         file.cancelWriting();
+                         return false;
+                     }).ok());
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), original);
+            file.close();
+            auto token = std::make_shared<std::atomic_bool>(true);
+            QVERIFY(openpaint::exportImage(path, source, options, token).cancelled);
+            QVERIFY(!openpaint::exportImage(path, source, options, {}, {},
+                                            [](QIODevice& file, const QByteArray& bytes) {
+                                                return file.write(bytes.first(2));
+                                            })
+                         .ok());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), original);
+        }
+    }
+    void svgRasterAndRejections() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("drawing.svg");
+        const QByteArray start(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"24\">");
+        QVERIFY(write(path, start + "<rect width=\"32\" height=\"24\" fill=\"#ff0000\"/></svg>"));
+        const auto raster = openpaint::loadImage(path);
+        QVERIFY2(raster.ok(), qPrintable(raster.error));
+        QCOMPARE(raster.format, QByteArray("svg"));
+        QCOMPARE(raster.image.size(), QSize(32, 24));
+        QCOMPARE(raster.image.pixelColor(3, 3), QColor(Qt::red));
+        for (const auto& body :
+             {QByteArray("<image href=\"file:///nonexistent\"/>"),
+              QByteArray("<image href=\"https://example.invalid/image.png\"/>"),
+              QByteArray("<use href=\"#loop\" id=\"loop\"/>"),
+              QByteArray("<script>alert(1)</script>"),
+              QByteArray("<style>@import url(https://example.invalid/a.css);</style>"),
+              QByteArray("<rect style=\"fill:url(https://example.invalid/a)\"/>"),
+              QByteArray("<rect fill=\"url(file:///nonexistent)\"/>"),
+              QByteArray("<animate attributeName=\"x\"/>"),
+              QByteArray("<rect onclick=\"doSomething()\"/>")}) {
+            QVERIFY(write(path, start + body + "</svg>"));
+            QVERIFY(!openpaint::loadImage(path).ok());
+        }
+        QVERIFY(write(path, "<!DOCTYPE svg [<!ENTITY a 'x'>]>" + start + "<text>&a;</text></svg>"));
+        QVERIFY(!openpaint::loadImage(path).ok());
+        QVERIFY(write(path, "<svg width=\"20000\" height=\"20\"/>"));
+        QVERIFY(!openpaint::loadImage(path).ok());
+        QVERIFY(write(path, start + QByteArray(65, '<') + "</svg>"));
+        QVERIFY(!openpaint::loadImage(path).ok());
+        QVERIFY(write(path, QByteArray::fromHex("000001000100") + QByteArray(16, char(255))));
+        QVERIFY(!openpaint::loadImage(path).ok());
+    }
     void import_data() {
         QTest::addColumn<QByteArray>("format");
-        for (const auto& format : {"png", "jpeg", "bmp", "webp"})
+        for (const auto& format : {"png", "jpeg", "bmp", "webp", "tiff", "ico"})
             QTest::newRow(format) << QByteArray(format);
     }
     void import() {

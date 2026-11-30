@@ -107,12 +107,35 @@ PaintDialog {
             checked: dialog.editor.shapeOutline
             onToggled: dialog.editor.shapeOutline = checked
         }
-        PaintCheckBox {
+        PaintButton {
+            id: lineStyleButton
             objectName: "shapeDashedOption"
-            text: qsTr("Dashed outline")
+            property var styles: [qsTr("Solid outline"), qsTr("Dashed outline"), qsTr("Dotted outline"), qsTr("Dash-dot outline"), qsTr("Dash-dot-dot outline")]
+            property var symbols: ["outline-solid", "outline-dash", "outline-dot", "outline-dash-dot", "outline-dash-dot-dot"]
+            text: styles[dialog.editor.shapeLineStyle]
+            icon.source: "icons/" + symbols[dialog.editor.shapeLineStyle] + ".svg"
+            icon.width: 48
+            icon.height: 24
             enabled: dialog.editor.shapeOutline
-            checked: dialog.editor.shapeDashed
-            onToggled: dialog.editor.shapeDashed = checked
+            onClicked: lineStyleMenu.open()
+            Accessible.name: qsTr("Outline format: %1").arg(text)
+            PaintMenu {
+                id: lineStyleMenu
+                y: lineStyleButton.height
+                Repeater {
+                    model: lineStyleButton.styles
+                    PaintMenuItem {
+                        required property int index
+                        required property string modelData
+                        text: modelData
+                        symbol: lineStyleButton.symbols[index]
+                        icon.width: 48
+                        checkable: true
+                        checked: dialog.editor.shapeLineStyle === index
+                        onTriggered: dialog.editor.shapeLineStyle = index
+                    }
+                }
+            }
         }
         PaintCheckBox {
             text: qsTr("Fill")

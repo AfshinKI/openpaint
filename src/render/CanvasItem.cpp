@@ -164,6 +164,28 @@ void CanvasItem::updateToolCursor() {
     }
     setCursor(cursors.value(key));
 }
+void CanvasItem::setGridVisible(bool visible) {
+    if (gridVisible_ == visible) return;
+    gridVisible_ = visible;
+    emit gridChanged();
+    update();
+}
+void CanvasItem::setGridSpacing(int pixels) {
+    if (pixels < 1 || pixels > 1024 || pixels == gridSpacing_) return;
+    gridSpacing_ = pixels;
+    emit gridChanged();
+    update();
+}
+void CanvasItem::centerOn(QPointF point) {
+    if (!editor_ || !std::isfinite(point.x()) || !std::isfinite(point.y())) return;
+    finishGesture();
+    point.setX(std::clamp(point.x(), 0.0, double(editor_->imageSize().width())));
+    point.setY(std::clamp(point.y(), 0.0, double(editor_->imageSize().height())));
+    origin_ = QPointF(width()/2, height()/2) - point * zoom_;
+    fitted_ = false;
+    emit viewportChanged();
+    update();
+}
 void CanvasItem::setFitLeftInset(qreal inset) {
     if (!std::isfinite(inset) || inset < 0 || inset == fitLeftInset_)
         return;
@@ -221,6 +243,34 @@ void CanvasItem::paint(QPainter* painter) {
     painter->fillRect(target, QBrush(checks));
     painter->setRenderHint(QPainter::SmoothPixmapTransform, zoom_ < 1);
     painter->drawImage(target, image);
+    if (gridVisible_ && gridSpacing_ * zoom_ >= 6) {
+        painter->save();
+        painter->setClipRect(target.intersected(boundingRect()));
+        painter->setRenderHint(QPainter::Antialiasing, false);
+        painter->setPen(QPen(QColor(80, 80, 80, 150), 1));
+        const auto visible = QRectF(toDocument({0, 0}), toDocument({width(), height()}))
+                                 .intersected(QRectF(image.rect()));
+        const int left = std::max(0, int(std::floor(visible.left() / gridSpacing_)) * gridSpacing_);
+        const int top = std::max(0, int(std::floor(visible.top() / gridSpacing_)) * gridSpacing_);
+        for (int x = left; x <= visible.right(); x += gridSpacing_)
+            painter->drawLine(fromDocument({qreal(x), visible.top()}), fromDocument({qreal(x), visible.bottom()}));
+        for (int y = top; y <= visible.bottom(); y += gridSpacing_)
+            painter->drawLine(fromDocument({visible.left(), qreal(y)}), fromDocument({visible.right(), qreal(y)}));
+        painter->restore();
+    }
+    if (editor_->gradientActive()) {
+        painter->save();
+        painter->setPen(QPen(Qt::white, 3));
+        const auto start = fromDocument(editor_->gradientStart());
+        const auto end = fromDocument(editor_->gradientEnd());
+        painter->drawLine(start, end);
+        painter->setPen(QPen(Qt::black, 1));
+        painter->drawLine(start, end);
+        painter->setBrush(Qt::white);
+        painter->drawEllipse(start, 4, 4);
+        painter->drawEllipse(end, 4, 4);
+        painter->restore();
+    }
     if (editor_->hasSelection()) {
         const auto offset = editor_->floatingActive() ? editor_->floatingPosition() : QPoint();
         const auto localRegion = editor_->selection().translated(-offset);

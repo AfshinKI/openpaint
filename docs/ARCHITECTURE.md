@@ -60,7 +60,7 @@ QML, network access, GitHub, installation format, or AI providers.
   imports as sRGB with an explicit documented assumption. Wide-gamut/HDR editing is
   deferred. Preserve alpha; never render checkerboard into saved pixels.
 - A document owns dimensions, ordered stable layer IDs, active layer, revision,
-  selection mask, and history. A layer owns name, visibility, opacity, and pixels.
+  selection mask, and history. A layer owns name, visibility, opacity, blend mode, protection flags, group membership, and pixels.
   M1 has one layer but uses the same ownership boundary.
 - M1 may use a full QImage per layer and bounded dirty-rectangle undo patches.
   The initial layered implementation retains bounded full rasters (32 layers,
@@ -172,6 +172,8 @@ From M3, use `.ora` (OpenRaster) as the editable layered project format: ordered
 raster layers, opacity, visibility, canvas size, merged preview, and thumbnail.
 Read/write the interoperable subset; document unsupported blending modes and
 produce an explicit import warning or reject instead of silently corrupting work.
+The v3 implementation accepts six blend modes and one level of explicitly
+pass-through groups; unsupported isolation, nesting and group opacity are rejected.
 Microsoft `.paint` compatibility is a separate deferred research item.
 
 The initial project codec uses system libarchive (BSD license); see ADR 0008. Cap entry count,
@@ -229,7 +231,9 @@ and view scaling keep zoom out of text formatting. See [ADR 0007](decisions/0007
 
 Document::image is the active layer raster; composite returns the visible stack.
 Patch commands carry stable layer IDs. Stack/property commands retain bounded
-before/after snapshots; both pixel and structural history share saved revisions.
+before/after snapshots; v3 counts shared immutable raster allocations once across
+retained history, charges structural metadata, and caps history at 4096 commands.
+This improves property-edit history retention without increasing raster bounds; both pixel and structural history share saved revisions.
 Selecting a layer clears the transient selection without dirtying content. Layer
 changes are disabled during gestures, previews and asynchronous operations. Hidden
 layers cannot receive drawing or paste previews. Whole-image transforms process
@@ -277,3 +281,20 @@ Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
 snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
 cancels. A transient C++ affine transform composes rotation/move/resize before
 rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).
+
+
+## v3 layer composition and protection
+
+The v3 branch adds Normal, Multiply, Screen, Overlay, Darken and Lighten using
+QPainter blend modes consistently for display, merged previews and exports.
+Named contiguous pass-through groups serialize as OpenRaster stacks with explicit
+`isolation="auto"`. Group movement, membership and visibility are undoable.
+The pinned Background remains ungrouped. Nested/isolated groups and group opacity
+are not supported. Layer protection is enforced at document mutation boundaries:
+pixel lock blocks destructive editing, position lock blocks movement and geometry,
+and alpha lock preserves pre-edit coverage. Whole-canvas transforms refuse changes
+to protected layers. Undo restores prior state even if the current layer is locked.
+Merge refuses backdrop-dependent blending combinations whose output would change.
+See [ADR 0010](decisions/0010-layer-properties-and-shared-history.md) and
+[layer acceptance](plans/0089-v3-layers.md). These are implementation changes,
+not a claim of released v3 or completed cross-application validation.

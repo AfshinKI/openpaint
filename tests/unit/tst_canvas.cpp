@@ -71,6 +71,31 @@ class InputCanvas : public CanvasItem {
 class CanvasTest : public QObject {
     Q_OBJECT
   private slots:
+    void gridAndNavigatorNeverEditPixels() {
+        TestEditor editor;
+        InputCanvas canvas;
+        canvas.setEditor(&editor);
+        const auto original = editor.image();
+        canvas.setGridVisible(true);
+        canvas.setGridSpacing(8);
+        canvas.zoomAt(4, {300,300});
+        canvas.centerOn({200,150});
+        const auto center = canvas.toDocument({canvas.width()/2,canvas.height()/2});
+        QVERIFY(QLineF(center, {200,150}).length() < 0.001);
+        QImage rendered(1200,696,QImage::Format_ARGB32_Premultiplied);
+        rendered.fill(Qt::transparent);
+        QPainter painter(&rendered);
+        canvas.paint(&painter);
+        painter.end();
+        QCOMPARE(editor.image(), original);
+        QVERIFY(!editor.dirty());
+        QVERIFY(!editor.canUndo());
+        canvas.setGridSpacing(0);
+        QCOMPARE(canvas.gridSpacing(),8);
+        const auto origin=canvas.origin();
+        canvas.centerOn({std::numeric_limits<qreal>::quiet_NaN(),0});
+        QCOMPARE(canvas.origin(),origin);
+    }
     void fitAvoidsToolInsetWithoutConstrainingZoom() {
         TestEditor editor;
         InputCanvas canvas;

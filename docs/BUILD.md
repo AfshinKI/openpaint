@@ -235,3 +235,13 @@ audits runtime paths and builds a DMG plus matching source/license inventory.
 Developer ID signing and notarization are not configured. The Cocoa smoke tests
 need a logged-in graphical session; offscreen tests do not establish native glass
 appearance. CI runs both editor tests and selected native Cocoa workflows.
+
+## v3 development dependencies
+
+The v3 branch additionally links Qt Svg, PrintSupport and Widgets for restricted
+SVG raster import and native print dialogs/preview. Qt's TIFF/ICO image plugins
+and platform printsupport plugin must be included in packages. CUPS headers are
+optional for compiling against the prebuilt Qt SDK; native printer operation
+still needs the platform printer service and validation. No model runtime is
+required by plain-background removal. Windows build/package instructions will
+be recorded with the Windows CI implementation; Linux builds do not certify it.

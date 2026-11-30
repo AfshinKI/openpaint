@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Brush.h"
 #include "document/Document.h"
+#include <QLineF>
 #include <algorithm>
 #include <cmath>
 namespace openpaint {
 bool Brush::begin(QSize size, QPointF point, QColor color, qreal width, int style, int opacity,
-                  const QRegion& selection) {
+                  const QRegion& selection, const BrushSettings& settings) {
     if (!std::isfinite(point.x()) || !std::isfinite(point.y()) || std::abs(point.x()) > 1000000 ||
         std::abs(point.y()) > 1000000 || !Document::validSize(size) || !color.isValid() ||
         style < 0 || style > 8 || opacity < 0 || opacity > 100 || !std::isfinite(width) ||
-        width <= 0 || width > 128)
+        width <= 0 || width > 128 || settings.hardness < 0 || settings.hardness > 100 ||
+        settings.spacing < 1 || settings.spacing > 200 || settings.flow < 0 ||
+        settings.flow > 100 || settings.stabilization < 0 || settings.stabilization > 100)
         return false;
     coverage_ = QImage(size, QImage::Format_Alpha8);
     if (coverage_.isNull())
         return false;
     coverage_.fill(0);
     selection_ = selection;
-    previous_ = point;
+    previous_ = inputPrevious_ = filtered_ = point;
     color_ = color;
     width_ = width;
     style_ = style;
     opacity_ = opacity;
+    settings_ = settings;
     carry_ = 0;
     first_ = true;
     return true;
@@ -48,6 +52,10 @@ QRect Brush::dab(QImage& image, const QImage& original, QPointF point) {
             if (style_ == 6)
                 distance = std::max(std::abs(dx), std::abs(dy));
             qreal strength = std::clamp((1 - distance) * radius + 0.5, 0.0, 1.0);
+            if (settings_.hardness < 100) {
+                const qreal hardness = settings_.hardness / 100.0;
+                strength *= std::clamp((1 - distance) / (1 - hardness), 0.0, 1.0);
+            }
             quint32 hash = quint32(x) * 374761393u + quint32(y) * 668265263u;
             hash = (hash ^ (hash >> 13)) * 1274126177u;
             const qreal grain = qreal((hash ^ (hash >> 16)) & 255) / 255;
@@ -70,7 +78,12 @@ QRect Brush::dab(QImage& image, const QImage& original, QPointF point) {
             default:
                 break;
             }
-            const int coverage = qRound(strength * 255);
+            // Full flow preserves historical max-coverage strokes; lower flow
+            // accumulates repeated stamps, capped by the stroke opacity below.
+            const int coverage =
+                settings_.flow == 100
+                    ? qRound(strength * 255)
+                    : mask[x] + qRound((255 - mask[x]) * strength * settings_.flow / 100.0);
             if (coverage <= mask[x])
                 continue;
             mask[x] = uchar(coverage);
@@ -90,6 +103,15 @@ QRect Brush::dab(QImage& image, const QImage& original, QPointF point) {
 QRect Brush::extend(QImage& image, const QImage& original, QPointF point) {
     if (coverage_.isNull() || !std::isfinite(point.x()) || !std::isfinite(point.y()))
         return {};
+    if (settings_.stabilization > 0) {
+        // Distance-weighted smoothing keeps the response independent of event timing.
+        // Keep the trailing endpoint on release; never add an unpreviewed snap stroke.
+        const qreal distance = QLineF(inputPrevious_, point).length();
+        const qreal weight = -std::expm1(-distance / (settings_.stabilization * 0.25));
+        inputPrevious_ = point;
+        filtered_ += (point - filtered_) * weight;
+        point = filtered_;
+    }
     QRect dirty;
     if (first_) {
         dirty = dab(image, original, previous_);
@@ -97,7 +119,7 @@ QRect Brush::extend(QImage& image, const QImage& original, QPointF point) {
     }
     const QPointF delta = point - previous_;
     const qreal length = std::hypot(delta.x(), delta.y());
-    const qreal spacing = std::max(0.5, width_ * 0.15);
+    const qreal spacing = std::max(0.5, width_ * settings_.spacing / 100.0);
     if (length > 0) {
         // Liang-Barsky clipping bounds stamp work even for a distant pointer.
         qreal enter = 0, leave = 1;
@@ -123,6 +145,11 @@ QRect Brush::extend(QImage& image, const QImage& original, QPointF point) {
                 dirty = dirty.united(dab(image, original, previous_ + delta * (distance / length)));
         }
         carry_ = std::fmod(carry_ + length, spacing);
+        // A stamp accepted at the segment endpoint must not be stamped again
+        // after floating-point modulo leaves a remainder infinitesimally below
+        // spacing. Max-coverage brushes hid this; flow accumulation exposes it.
+        if (carry_ < 1e-8 || spacing - carry_ < 1e-8)
+            carry_ = 0;
     }
     previous_ = point;
     return dirty;

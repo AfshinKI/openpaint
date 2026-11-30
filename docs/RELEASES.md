@@ -299,3 +299,21 @@ Updates → Skip this version remembers the current available release locally an
 suppresses its startup notice across launches. Checks continue; newer versions
 notify normally. Opening Updates manually still offers the skipped release’s
 GitHub download link. See [plan 0071](plans/0071-skip-update-version.md).
+
+## v3 development exception and review gate
+
+The maintainer explicitly waived release signing for v3 automatic portable
+installation. The implementation uses GitHub HTTPS asset metadata, exact byte
+length and SHA-256 checks, private bounded extraction and next-launch activation.
+These integrity checks do not authenticate a publisher independently of GitHub.
+The signed M5 design above remains future work and must not be claimed as shipped.
+
+Only recognized, user-owned portable installations use that backend. Flatpak and
+system files remain package-manager owned. Windows/macOS auto-install support
+must be independently implemented and tested before advertising it. Windows
+installer and portable ZIP work is tracked in the v3 plan; Linux test results are
+not Windows evidence. No version is published merely because a recipe exists.
+
+The combined v3 PR must remain unmerged until the maintainer explicitly approves
+it after review. Do not dispatch stable publishing or refresh public download
+claims before that approval and release acceptance.

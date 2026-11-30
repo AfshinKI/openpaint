@@ -125,3 +125,17 @@ local settings. It filters notifications only; it is not sent with update checks
 About offers explicit browser actions for the public project website and GitHub
 Issues contact page. Opening About itself makes no request. External links carry
 no artwork or document metadata; the browser supplies ordinary connection metadata.
+
+## v3 print and image interchange development
+
+Printing occurs only after File → Print or Print preview. The operating system
+receives the visible image snapshot when a job is submitted; the selected printer
+may be a network printer. Print preview itself does not upload artwork. Flatpak
+adds only the CUPS socket permission for this workflow, retaining no general
+network, host-filesystem, or host-shell permission. Native package/printer
+validation remains a release gate.
+
+SVG raster import rejects external references, embedded images, scripts,
+stylesheets, animation, DTDs and entities before rendering. It does not fetch
+resources. TIFF/ICO import and TIFF/ICO/PDF/monochrome exports run locally and
+retain the existing source-metadata removal and atomic export rules.

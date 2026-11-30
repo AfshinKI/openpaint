@@ -10,11 +10,11 @@ namespace openpaint {
 ShapePatch renderShape(const QImage& base, QPointF start, QPointF end, int kind,
                        QColor outlineColor, QColor fillColor, int width, bool outline, bool fill,
                        qreal bend1, qreal bend2, const QList<QPointF>& vertices, int opacity,
-                       bool dashed, const QTransform& transform) {
+                       int lineStyle, const QTransform& transform) {
     if (opacity < 0 || opacity > 100 || base.isNull() || kind < 0 || kind >= ShapeCount ||
         width < 1 || width > 128 || !outlineColor.isValid() || !fillColor.isValid() ||
         !std::isfinite(bend1) || !std::isfinite(bend2) || std::abs(bend1) > 200 ||
-        std::abs(bend2) > 200 || vertices.size() > 4096)
+        std::abs(bend2) > 200 || vertices.size() > 4096 || lineStyle < 0 || lineStyle > 4)
         return {};
     auto valid = [](QPointF p) {
         return std::isfinite(p.x()) && std::isfinite(p.y()) && std::abs(p.x()) <= 1000000 &&
@@ -167,9 +167,11 @@ ShapePatch renderShape(const QImage& base, QPointF start, QPointF end, int kind,
     QPainter painter(&image);
     painter.translate(-rect.topLeft());
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(outline ? QPen(outlineColor, width, dashed ? Qt::DashLine : Qt::SolidLine,
-                                  Qt::RoundCap, Qt::RoundJoin)
-                           : QPen(Qt::NoPen));
+    constexpr Qt::PenStyle styles[] = {Qt::SolidLine, Qt::DashLine, Qt::DotLine, Qt::DashDotLine,
+                                       Qt::DashDotDotLine};
+    painter.setPen(outline
+                       ? QPen(outlineColor, width, styles[lineStyle], Qt::RoundCap, Qt::RoundJoin)
+                       : QPen(Qt::NoPen));
     painter.setBrush(fill && closed ? QBrush(fillColor) : Qt::NoBrush);
     painter.drawPath(path);
     painter.end();

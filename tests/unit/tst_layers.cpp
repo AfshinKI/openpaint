@@ -160,6 +160,176 @@ class LayersTest : public QObject {
         QVERIFY(!d.deleteLayer());
         QVERIFY(!d.mergeDown());
     }
+    void blendModesAndHistory() {
+        Document d({12, 8});
+        QVERIFY(d.reset(solid(QColor(100, 150, 200))));
+        QVERIFY(d.addLayer());
+        QVERIFY(d.applyPatch(solid(QColor(200, 100, 50)), d.image().rect(), d.revision()));
+        const QColor expected[] = {QColor(200, 100, 50),  QColor(78, 59, 39),
+                                   QColor(222, 191, 211), QColor(157, 127, 167),
+                                   QColor(100, 100, 50),  QColor(200, 150, 200)};
+        for (int i = 0; i <= int(BlendMode::Lighten); ++i) {
+            if (i != 0)
+                QVERIFY(d.setLayerBlendMode(BlendMode(i)));
+            const auto output = d.composite().pixelColor(2, 2);
+            QVERIFY(qAbs(output.red() - expected[i].red()) <= 1);
+            QVERIFY(qAbs(output.green() - expected[i].green()) <= 1);
+            QVERIFY(qAbs(output.blue() - expected[i].blue()) <= 1);
+            if (i != 0) {
+                QVERIFY(d.undo());
+                QCOMPARE(d.layers()[1].blendMode, BlendMode(i - 1));
+                QVERIFY(d.redo());
+                QCOMPARE(d.composite().pixelColor(2, 2), output);
+            }
+        }
+        QVERIFY(!d.setLayerBlendMode(BlendMode(99)));
+        QVERIFY(d.setLayerOpacity(.5));
+        const auto before = d.composite();
+        QVERIFY(d.mergeDown());
+        QCOMPARE(d.composite(), before);
+        QVERIFY(d.undo());
+        QCOMPARE(d.composite(), before);
+        // Merging blended layers above another backdrop must not silently change color.
+        QVERIFY(d.addLayer(true));
+        const auto revision = d.revision();
+        QVERIFY(!d.mergeDown());
+        QCOMPARE(d.revision(), revision);
+    }
+    void pixelAndPositionProtection() {
+        Document d({12, 8});
+        QVERIFY(d.addLayer());
+        QVERIFY(d.setLayerLocks(true, false, false));
+        const auto revision = d.revision();
+        QVERIFY(!d.beginStroke({3, 3}, Qt::red, 4));
+        QVERIFY(!d.beginPreview());
+        QVERIFY(!d.applyPatch(solid(Qt::red), d.image().rect(), revision));
+        QVERIFY(!d.deleteLayer());
+        QVERIFY(!d.mergeDown());
+        auto replacement = d.layers();
+        replacement[1].pixels = solid(Qt::red);
+        QVERIFY(!d.replaceLayers(replacement, revision));
+        QCOMPARE(d.revision(), revision);
+        QVERIFY(d.undo());
+        QVERIFY(!d.layers()[1].pixelsLocked);
+        QVERIFY(d.redo());
+        QVERIFY(d.setLayerLocks(false, true, false));
+        QVERIFY(!d.beginPreview(true));
+        QVERIFY(d.beginStroke({3, 3}, Qt::red, 4));
+        QVERIFY(d.commitStroke());
+        QVERIFY(d.addLayer());
+        QVERIFY(d.selectLayer(1));
+        QVERIFY(!d.moveLayer(2));
+        QVERIFY(!d.setLayerGroup("Locked"));
+        LayerEditor e;
+        e.document.reset(solid(Qt::blue));
+        e.addLayer();
+        QVERIFY(e.document.applyPatch(solid(Qt::red), e.image().rect(), e.document.revision()));
+        e.setLayerLocks(false, true, false);
+        e.selectRect(0, 0, 3, 3);
+        e.nudgeSelection(2, 0);
+        QVERIFY(!e.document.active());
+        QCOMPARE(e.image(), solid(Qt::red));
+    }
+    void alphaProtectionAcrossMutations() {
+        Document d({12, 8});
+        auto source = solid(QColor(20, 40, 60, 128));
+        source.setPixelColor(0, 0, Qt::transparent);
+        QVERIFY(d.reset(source));
+        QVERIFY(d.setLayerLocks(false, false, true));
+        QVERIFY(d.beginStroke({3, 3}, Qt::red, 8));
+        QVERIFY(d.commitStroke());
+        QCOMPARE(d.image().pixelColor(3, 3).alpha(), 128);
+        QCOMPARE(d.image().pixelColor(0, 0).alpha(), 0);
+        QVERIFY(!d.beginStroke({3, 3}, Qt::transparent, 8, true));
+        QVERIFY(d.applyPatch(solid(Qt::green), d.image().rect(), d.revision()));
+        QCOMPARE(d.image().pixelColor(3, 3).alpha(), 128);
+        QCOMPARE(d.image().pixelColor(0, 0).alpha(), 0);
+        QVERIFY(d.beginPreview());
+        QVERIFY(d.updatePreview(solid(Qt::blue), d.image().rect()));
+        QCOMPARE(d.image().pixelColor(3, 3).alpha(), 128);
+        QCOMPARE(d.image().pixelColor(0, 0).alpha(), 0);
+        d.cancelStroke();
+        const auto before = d.image();
+        QVERIFY(d.setSelection(d.image().rect()));
+        QVERIFY(!d.deleteSelection(Qt::transparent));
+        QCOMPARE(d.image(), before);
+        QVERIFY(d.undo());
+        QCOMPARE(d.image().pixelColor(3, 3).alpha(), 128);
+    }
+    void groupOrganizationAndPersistence() {
+        Document d({12, 8});
+        QVERIFY(d.addLayer());
+        QVERIFY(d.renameLayer("A"));
+        QVERIFY(d.applyPatch(solid(Qt::red), d.image().rect(), d.revision()));
+        QVERIFY(d.setLayerGroup("Ink"));
+        QVERIFY(d.addLayer());
+        QCOMPARE(d.layers()[2].group, QString("Ink"));
+        QVERIFY(d.renameLayer("B"));
+        QVERIFY(d.addLayer());
+        QVERIFY(d.setLayerGroup("Notes"));
+        const auto before = d.layers();
+        QVERIFY(d.moveGroup(-1));
+        QCOMPARE(d.activeLayer(), 1);
+        QCOMPARE(d.layers()[1].group, QString("Notes"));
+        QCOMPARE(d.layers()[2].group, QString("Ink"));
+        QVERIFY(d.undo());
+        QCOMPARE(d.activeLayer(), 3);
+        QVERIFY(d.selectLayer(1));
+        QVERIFY(d.setGroupVisible(false));
+        QCOMPARE(d.composite(), solid(Qt::white));
+        QVERIFY(!d.layers()[2].groupVisible);
+        QVERIFY(d.undo());
+        QCOMPARE(d.composite(), solid(Qt::red));
+        QVERIFY(d.setLayerBlendMode(BlendMode::Multiply));
+        QVERIFY(d.setLayerLocks(true, true, true));
+        QVERIFY(d.setGroupVisible(false));
+        QTemporaryDir dir;
+        const auto path = dir.filePath("groups.ora");
+        QVERIFY(saveOra(path, d.layers()).ok());
+        const auto loaded = loadOra(path);
+        QVERIFY2(loaded.ok(), qPrintable(loaded.error));
+        QCOMPARE(loaded.layers.size(), d.layers().size());
+        QCOMPARE(Document::composite(loaded.layers), d.composite());
+        for (size_t i = 0; i < loaded.layers.size(); ++i) {
+            QCOMPARE(loaded.layers[i].group, d.layers()[i].group);
+            QCOMPARE(loaded.layers[i].groupVisible, d.layers()[i].groupVisible);
+            QCOMPARE(loaded.layers[i].blendMode, d.layers()[i].blendMode);
+            QCOMPARE(loaded.layers[i].pixelsLocked, d.layers()[i].pixelsLocked);
+            QCOMPARE(loaded.layers[i].positionLocked, d.layers()[i].positionLocked);
+            QCOMPARE(loaded.layers[i].alphaLocked, d.layers()[i].alphaLocked);
+        }
+        auto invalid = d.layers();
+        invalid[3].group = "Ink";
+        invalid[2].group = "Other";
+        QVERIFY(!Document::validLayers(invalid));
+        QVERIFY(!saveOra(path, invalid).ok());
+        QCOMPARE(Document::composite(loadOra(path).layers), d.composite());
+    }
+    void sharedHistoryBudget() {
+        Document d({1024, 1024}, 12 * 1024 * 1024);
+        QVERIFY(d.addLayer());
+        const auto stablePixels = d.image();
+        d.markSaved(d.revision());
+        QElapsedTimer timer;
+        timer.start();
+        for (int i = 0; i < 100; ++i)
+            QVERIFY(d.renameLayer(QStringLiteral("Label %1").arg(i)));
+        qInfo("100 layer renames with shared 1024px rasters: %lld ms; history %lld bytes",
+              timer.elapsed(), qint64(d.historyBytes()));
+        QVERIFY(d.historyBytes() < 9 * 1024 * 1024);
+        QCOMPARE(d.image(), stablePixels);
+        for (int i = 0; i < 100; ++i)
+            QVERIFY(d.undo());
+        QVERIFY(!d.dirty());
+        QVERIFY(d.redo());
+        QVERIFY(d.dirty());
+        QVERIFY(d.beginStroke({30, 30}, Qt::red, 5));
+        QVERIFY(d.commitStroke());
+        QVERIFY(!d.canRedo());
+        QVERIFY(d.undo());
+        QCOMPARE(d.image(), stablePixels);
+        QVERIFY(d.historyBytes() <= 12 * 1024 * 1024);
+    }
     void limitsAndSavedRevision() {
         Document d({12, 8}, 800);
         QVERIFY(!d.addLayer());
@@ -344,13 +514,14 @@ class LayersTest : public QObject {
         QVERIFY(writePng(buffer, solid(Qt::red)));
         const QByteArray prefix = "<image w=\"12\" h=\"8\"><stack>";
         const QByteArray suffix = "</stack></image>";
-        const QList<QByteArray> invalid{"<stack/>",
-                                        "<layer src=\"data/a.png\" composite-op=\"svg:multiply\"/>",
-                                        "<layer src=\"../a.png\"/>",
-                                        "<layer src=\"data/missing.png\"/>",
-                                        "<layer src=\"data/a.png\" opacity=\"nan\"/>",
-                                        "<layer src=\"data/a.png\" x=\"-1\"/>",
-                                        "<layer src=\"data/a.png\" visibility=\"maybe\"/>"};
+        const QList<QByteArray> invalid{
+            "<stack/>",
+            "<layer src=\"data/a.png\" composite-op=\"svg:unsupported\"/>",
+            "<layer src=\"../a.png\"/>",
+            "<layer src=\"data/missing.png\"/>",
+            "<layer src=\"data/a.png\" opacity=\"nan\"/>",
+            "<layer src=\"data/a.png\" x=\"-1\"/>",
+            "<layer src=\"data/a.png\" visibility=\"maybe\"/>"};
         for (const auto& xml : invalid) {
             zip(path, {{"mimetype", "image/openraster"},
                        {"stack.xml", prefix + xml + suffix},

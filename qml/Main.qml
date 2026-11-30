@@ -62,6 +62,39 @@ ApplicationWindow {
         enabled: !window.textInputFocused
         onTriggered: Appearance.rulersVisible = !Appearance.rulersVisible
     }
+    PrintService {
+        id: printService
+        onError: function(message) { printError.text = message; printError.open(); }
+    }
+    MessageDialog { id: printError; title: qsTr("Printing") }
+    Action {
+        id: printAction
+        text: qsTr("Print…")
+        shortcut: StandardKey.Print
+        enabled: editor.canEditLayers && !printService.active && !window.textInputFocused
+        onTriggered: printService.printImage(editor, false)
+    }
+    BrushOptions { id: brushOptions; editor: window.editorController }
+    PaintDialog {
+        id: backgroundOptions
+        title: qsTr("Remove plain background")
+        anchors.centerIn: parent
+        modal: true
+        width: 420
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: editor.removeBackground(backgroundTolerance.value)
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Removes border-connected colors similar to the dominant edge color on the active layer. Best for plain backgrounds; no AI model or download.")
+                wrapMode: Text.WordWrap
+                color: Theme.text
+            }
+            Label { text: qsTr("Color tolerance"); color: Theme.text }
+            PaintSpinBox { id: backgroundTolerance; from: 0; to: 255; value: 24; Accessible.name: qsTr("Background color tolerance") }
+        }
+    }
+    property bool navigatorVisible: false
     property bool layersVisible: false
     function toggleLayers() {
         if (layersVisible) {
@@ -109,6 +142,8 @@ ApplicationWindow {
             return;
         }
         editor.finish();
+        if (editor.busy)
+            return;
         pendingAction = action;
         if (editor.dirty)
             closeDialog.open();
@@ -117,6 +152,8 @@ ApplicationWindow {
     }
     function saveDrawing() {
         editor.commitPreview();
+        if (editor.busy)
+            return;
         if (editor.fileUrl.toString() === "" || (editor.needsProject && !editor.fileUrl.toString().toLowerCase().endsWith(".ora")))
             saveDialog.open();
         else
@@ -694,6 +731,13 @@ ApplicationWindow {
                     PaintMenuItem {
                         action: aboutAction
                     }
+                    PaintMenuItem { action: printAction }
+                    PaintMenuItem {
+                        text: qsTr("Print preview…")
+                        enabled: editor.canEditLayers && !printService.active
+                        onTriggered: printService.printImage(editor, true)
+                    }
+
                     MenuSeparator {}
                     PaintMenuItem {
                         action: quitAction
@@ -701,6 +745,24 @@ ApplicationWindow {
                 }
                 PaintMenu {
                     title: qsTr("&Edit")
+                    PaintMenuItem {
+                        text: qsTr("Remove plain background")
+                        enabled: editor.canEditLayers
+                        onTriggered: backgroundOptions.open()
+                    }
+                    PaintMenu {
+                        title: qsTr("Gradient")
+                        PaintMenuItem {
+                            text: qsTr("Linear gradient")
+                            enabled: !editor.busy && !editor.textActive
+                            onTriggered: { editor.gradientRadial = false; editor.tool = Editor.Gradient; }
+                        }
+                        PaintMenuItem {
+                            text: qsTr("Radial gradient")
+                            enabled: !editor.busy && !editor.textActive
+                            onTriggered: { editor.gradientRadial = true; editor.tool = Editor.Gradient; }
+                        }
+                    }
                     PaintMenuItem {
                         action: undoAction
                     }
@@ -734,6 +796,33 @@ ApplicationWindow {
                 }
                 PaintMenu {
                     title: qsTr("&View")
+                    PaintMenuItem {
+                        objectName: "gridMenuItem"
+                        text: qsTr("Canvas grid")
+                        checkable: true
+                        checked: canvas.gridVisible
+                        onTriggered: canvas.gridVisible = !canvas.gridVisible
+                    }
+                    PaintMenu {
+                        title: qsTr("Grid spacing")
+                        Repeater {
+                            model: [1, 8, 16, 32, 64]
+                            PaintMenuItem {
+                                required property int modelData
+                                text: qsTr("%1 px").arg(modelData)
+                                checkable: true
+                                checked: canvas.gridSpacing === modelData
+                                onTriggered: canvas.gridSpacing = modelData
+                            }
+                        }
+                    }
+                    PaintMenuItem {
+                        objectName: "navigatorMenuItem"
+                        text: qsTr("Navigator")
+                        checkable: true
+                        checked: window.navigatorVisible
+                        onTriggered: window.navigatorVisible = !window.navigatorVisible
+                    }
                     PaintMenuItem {
                         action: rulersAction
                     }
@@ -1520,6 +1609,7 @@ ApplicationWindow {
                         Accessible.name: qsTr("Brush styles")
                         onClicked: brushesMenu.open()
                         BrushMenu {
+                            onSettingsRequested: brushOptions.open()
                             id: brushesMenu
                             objectName: "brushesMenu"
                             editor: window.editorController
@@ -1558,13 +1648,13 @@ ApplicationWindow {
                         IconButton {
                             objectName: "shapeOutlineButton"
                             flat: true
-                            symbol: editor.shapeOutline ? "shape-outline" : "shape-outline-off"
+                            symbol: editor.shapeOutline ? ["outline-solid", "outline-dash", "outline-dot", "outline-dash-dot", "outline-dash-dot-dot"][editor.shapeLineStyle] : "shape-outline-off"
                             text: "⌄"
                             display: AbstractButton.TextBesideIcon
                             implicitWidth: 48
                             implicitHeight: 32
                             enabled: !editor.textActive && !editor.busy
-                            Accessible.name: !editor.shapeOutline ? qsTr("Shape outline: off") : editor.shapeDashed ? qsTr("Shape outline: dashed") : qsTr("Shape outline: solid")
+                            Accessible.name: !editor.shapeOutline ? qsTr("Shape outline: off") : [qsTr("Shape outline: solid"), qsTr("Shape outline: dashed"), qsTr("Shape outline: dotted"), qsTr("Shape outline: dash-dot"), qsTr("Shape outline: dash-dot-dot")][editor.shapeLineStyle]
                             ToolTip.text: Accessible.name
                             onClicked: outlineMenu.open()
                             PaintMenu {
@@ -1583,26 +1673,64 @@ ApplicationWindow {
                                 PaintMenuItem {
                                     objectName: "solidOutlineItem"
                                     autoExclusive: true
-                                    symbol: "shape-outline"
+                                    symbol: "outline-solid"
                                     text: qsTr("Solid outline")
                                     checkable: true
-                                    checked: editor.shapeOutline && !editor.shapeDashed
+                                    checked: editor.shapeOutline && editor.shapeLineStyle === 0
                                     onTriggered: {
-                                        editor.shapeDashed = false;
+                                        editor.shapeLineStyle = 0;
                                         editor.shapeOutline = true;
                                     }
                                 }
                                 PaintMenuItem {
                                     objectName: "dashedOutlineItem"
                                     autoExclusive: true
+                                    symbol: "outline-dash"
                                     text: qsTr("Dashed outline")
                                     checkable: true
-                                    checked: editor.shapeOutline && editor.shapeDashed
+                                    checked: editor.shapeOutline && editor.shapeLineStyle === 1
                                     onTriggered: {
-                                        editor.shapeDashed = true;
+                                        editor.shapeLineStyle = 1;
                                         editor.shapeOutline = true;
                                     }
                                 }
+                                PaintMenuItem {
+                                    objectName: "dottedOutlineItem"
+                                    autoExclusive: true
+                                    symbol: "outline-dot"
+                                    text: qsTr("Dotted outline")
+                                    checkable: true
+                                    checked: editor.shapeOutline && editor.shapeLineStyle === 2
+                                    onTriggered: {
+                                        editor.shapeLineStyle = 2;
+                                        editor.shapeOutline = true;
+                                    }
+                                }
+                                PaintMenuItem {
+                                    objectName: "dashDotOutlineItem"
+                                    autoExclusive: true
+                                    symbol: "outline-dash-dot"
+                                    text: qsTr("Dash-dot outline")
+                                    checkable: true
+                                    checked: editor.shapeOutline && editor.shapeLineStyle === 3
+                                    onTriggered: {
+                                        editor.shapeLineStyle = 3;
+                                        editor.shapeOutline = true;
+                                    }
+                                }
+                                PaintMenuItem {
+                                    objectName: "dashDotDotOutlineItem"
+                                    autoExclusive: true
+                                    symbol: "outline-dash-dot-dot"
+                                    text: qsTr("Dash-dot-dot outline")
+                                    checkable: true
+                                    checked: editor.shapeOutline && editor.shapeLineStyle === 4
+                                    onTriggered: {
+                                        editor.shapeLineStyle = 4;
+                                        editor.shapeOutline = true;
+                                    }
+                                }
+
                             }
                         }
                         IconButton {
@@ -1910,6 +2038,28 @@ ApplicationWindow {
         }
     }
     Rectangle {
+        visible: window.navigatorVisible
+        anchors.right: canvas.right
+        anchors.bottom: canvas.bottom
+        anchors.margins: 12
+        width: 200
+        height: 146
+        color: Theme.panel
+        border.color: Theme.divider
+        radius: Theme.surfaceRadius
+        z: 3
+        Label { text: qsTr("Navigator"); x: 8; y: 4; color: Theme.text }
+        Navigator {
+            objectName: "navigator"
+            anchors.fill: parent
+            anchors.margins: 8
+            anchors.topMargin: 26
+            canvas: window.canvasController
+            Accessible.name: qsTr("Navigator: click, drag or use arrow keys to pan")
+            Accessible.role: Accessible.Canvas
+        }
+    }
+    Rectangle {
         id: updateNotice
         property bool dismissed: false
         visible: updateService.available && !updateService.skipped && !dismissed
@@ -2185,7 +2335,7 @@ ApplicationWindow {
         objectName: "openDialog"
         title: qsTr("Open image")
         fileMode: FileDialog.OpenFile
-        nameFilters: [qsTr("Images and projects (*.ora *.png *.jpg *.jpeg *.bmp *.webp)"), qsTr("OpenRaster projects (*.ora)"), qsTr("PNG images (*.png)"), qsTr("JPEG images (*.jpg *.jpeg)"), qsTr("BMP images (*.bmp)"), qsTr("WebP images (*.webp)"), qsTr("All files (*)")]
+        nameFilters: [qsTr("Images and projects (*.ora *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.ico *.svg)"), qsTr("OpenRaster projects (*.ora)"), qsTr("PNG images (*.png)"), qsTr("JPEG images (*.jpg *.jpeg)"), qsTr("BMP images (*.bmp)"), qsTr("WebP images (*.webp)"), qsTr("TIFF images (*.tif *.tiff)"), qsTr("Icons (*.ico)"), qsTr("SVG raster import (*.svg)"), qsTr("All files (*)")]
         onAccepted: editor.openFile(selectedFile)
     }
     FileDialog {

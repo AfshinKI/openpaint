@@ -28,7 +28,7 @@ def audit_permissions(text):
     metadata = configparser.ConfigParser(interpolation=None)
     metadata.optionxform = str
     metadata.read_string(text)
-    allowed = {'shared': {'ipc'}, 'sockets': {'x11', 'wayland', 'fallback-x11'},
+    allowed = {'shared': {'ipc'}, 'sockets': {'x11', 'wayland', 'fallback-x11', 'cups'},
                'devices': {'dri'}}
     for key, value in metadata.items('Context'):
         if key not in allowed or set(filter(None, value.split(';'))) - allowed[key]:

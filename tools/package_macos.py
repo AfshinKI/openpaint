@@ -14,6 +14,13 @@ import tempfile
 from package_appimage import digest, fetch, license_files, public_tar_info
 
 ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_RUNTIME = [
+    'Contents/PlugIns/platforms/libqcocoa.dylib',
+    'Contents/PlugIns/imageformats/libqtiff.dylib',
+    'Contents/PlugIns/imageformats/libqico.dylib',
+    *[f'Contents/Frameworks/Qt{module}.framework/Versions/A/Qt{module}'
+      for module in ('Svg', 'Widgets', 'PrintSupport')],
+]
 
 
 def stage_plugins(qt, bundle):
@@ -72,8 +79,9 @@ def audit_bundle(bundle):
                     raise ValueError('External runtime dependency in ' + str(path.relative_to(bundle))
                                      + ': ' + dependency)
         records.append({'path': str(path.relative_to(bundle)), 'bytes': len(data), 'sha256': digest(path)})
-    if not (bundle / 'Contents/PlugIns/platforms/libqcocoa.dylib').is_file():
-        raise ValueError('Missing Cocoa platform plugin')
+    for required in REQUIRED_RUNTIME:
+        if not (bundle / required).is_file():
+            raise ValueError('Missing runtime component: ' + required)
     return records
 
 

@@ -6,16 +6,25 @@
 #include <QPointF>
 #include <QRect>
 #include <QRegion>
+#include <QSet>
 #include <vector>
 
 namespace openpaint {
 // GUI-thread owned. Consumers receive implicitly shared, immutable snapshots.
+enum class BlendMode { Normal, Multiply, Screen, Overlay, Darken, Lighten };
+QString blendModeName(BlendMode mode);
+bool parseBlendMode(const QString& name, BlendMode& mode);
+
 struct Layer {
     quint64 id = 0;
     QString name;
     QImage pixels;
     bool visible = true;
     qreal opacity = 1.0;
+    BlendMode blendMode = BlendMode::Normal;
+    bool pixelsLocked = false, positionLocked = false, alphaLocked = false;
+    QString group;
+    bool groupVisible = true;
 };
 using Layers = std::vector<Layer>;
 
@@ -41,6 +50,13 @@ class Document {
     bool setLayerVisibility(int index, bool visible);
     bool setLayerOpacity(qreal opacity);
     bool mergeDown();
+    bool setLayerBlendMode(BlendMode mode);
+    bool setLayerLocks(bool pixels, bool position, bool alpha);
+    bool setLayerGroup(const QString& group);
+    bool setGroupVisible(bool visible);
+    bool moveGroup(int direction);
+    bool canPaint() const;
+    bool canMovePixels() const;
     bool replaceLayers(Layers layers, quint64 sourceRevision);
     bool resetLayers(Layers layers);
     static bool validLayers(const Layers& layers);
@@ -75,11 +91,12 @@ class Document {
     bool setSelection(const QRegion& region);
     bool deleteSelection(QColor background = Qt::transparent);
     bool beginStroke(QPointF point, QColor color, qreal width, bool clearAlpha = false,
-                     int brushStyle = -1, int opacity = 100);
+                     int brushStyle = -1, int opacity = 100,
+                     const BrushSettings& brushSettings = {});
     QRect extendStroke(QPointF point);
     bool commitStroke();
     void cancelStroke();
-    bool beginPreview();
+    bool beginPreview(bool movingPixels = false);
     bool expandPreview(QSize size, QColor background);
     bool updatePreview(const QImage& patch, QRect rect);
     const QImage& previewBase() const {
@@ -100,15 +117,28 @@ class Document {
         Layers layersBefore = {}, layersAfter = {};
         int activeBefore = 0, activeAfter = 0;
         qsizetype bytes() const {
-            qsizetype result = before.sizeInBytes() + after.sizeInBytes();
-            for (const auto& layer : layersBefore)
-                result += layer.pixels.sizeInBytes();
-            for (const auto& layer : layersAfter)
-                result += layer.pixels.sizeInBytes();
+            QSet<const uchar*> allocations;
+            qsizetype result = 0;
+            const auto add = [&](const QImage& image) {
+                if (!image.isNull() && !allocations.contains(image.constBits())) {
+                    allocations.insert(image.constBits());
+                    result += image.sizeInBytes();
+                }
+            };
+            add(before);
+            add(after);
+            for (const auto* stack : {&layersBefore, &layersAfter})
+                for (const auto& layer : *stack) {
+                    add(layer.pixels);
+                    result +=
+                        qsizetype(sizeof(Layer)) + (layer.name.size() + layer.group.size()) * 2;
+                }
             return result;
         }
     };
     void append(Patch patch);
+    qsizetype measuredHistoryBytes() const;
+    void preserveAlpha(QRect rect);
     void apply(const Patch& patch, bool forward);
     QImage& raster() {
         compositeValid_ = false;

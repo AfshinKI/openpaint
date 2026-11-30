@@ -9,13 +9,167 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QPainter>
+#include <QPdfWriter>
 #include <QSaveFile>
+#include <QSet>
+#include <QSvgRenderer>
+#include <QXmlStreamReader>
 #include <QtEndian>
 
 namespace openpaint {
 namespace {
 QString tr(const char* text) {
     return QCoreApplication::translate("ImageIo", text);
+}
+class EncodedBuffer : public QBuffer {
+  public:
+    explicit EncodedBuffer(QByteArray* bytes) : QBuffer(bytes) {}
+    bool exceeded = false;
+
+  protected:
+    qint64 writeData(const char* data, qint64 size) override {
+        if (size < 0 || pos() > 128 * 1024 * 1024 - size) {
+            exceeded = true;
+            return -1;
+        }
+        return QBuffer::writeData(data, size);
+    }
+};
+bool validSingleTiff(const QByteArray& bytes) {
+    if (bytes.size() < 8)
+        return false;
+    const bool little = bytes.startsWith("II");
+    auto read16 = [little](const char* p) {
+        return little ? qFromLittleEndian<quint16>(p) : qFromBigEndian<quint16>(p);
+    };
+    auto read32 = [little](const char* p) {
+        return little ? qFromLittleEndian<quint32>(p) : qFromBigEndian<quint32>(p);
+    };
+    const quint64 offset = read32(bytes.constData() + 4);
+    if (offset < 8 || offset + 2 > quint64(bytes.size()))
+        return false;
+    const int count = read16(bytes.constData() + offset);
+    const quint64 end = offset + 2 + quint64(count) * 12;
+    if (count > 4096 || end + 4 > quint64(bytes.size()) || read32(bytes.constData() + end) != 0)
+        return false; // Reject additional pages and cyclic directory chains before the codec.
+    for (int i = 0; i < count; ++i) {
+        const auto* entry = bytes.constData() + offset + 2 + i * 12;
+        if (read16(entry) == 34675) {
+            const auto length = read32(entry + 4), start = read32(entry + 8);
+            if (read16(entry + 2) != 7 || length > 4 * 1024 * 1024 || length <= 4 ||
+                quint64(start) + length > quint64(bytes.size()) ||
+                !QColorSpace::fromIccProfile(bytes.mid(start, length)).isValid())
+                return false;
+        }
+    }
+    return true;
+}
+// The renderer never receives external resources, CSS, entities or animated content.
+// Keep this deliberately small subset explicit instead of guessing what is safe.
+bool safeSvg(const QByteArray& bytes) {
+    if (bytes.size() > 8 * 1024 * 1024)
+        return false;
+    QXmlStreamReader xml(bytes);
+    const QSet<QString> elements{QStringLiteral("svg"),
+                                 QStringLiteral("g"),
+                                 QStringLiteral("defs"),
+                                 QStringLiteral("path"),
+                                 QStringLiteral("rect"),
+                                 QStringLiteral("circle"),
+                                 QStringLiteral("ellipse"),
+                                 QStringLiteral("line"),
+                                 QStringLiteral("polyline"),
+                                 QStringLiteral("polygon"),
+                                 QStringLiteral("text"),
+                                 QStringLiteral("tspan"),
+                                 QStringLiteral("title"),
+                                 QStringLiteral("desc"),
+                                 QStringLiteral("linearGradient"),
+                                 QStringLiteral("radialGradient"),
+                                 QStringLiteral("stop"),
+                                 QStringLiteral("clipPath")};
+    int depth = 0, count = 0;
+    bool root = false;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isDTD() || xml.isEntityReference() || xml.isProcessingInstruction())
+            return false;
+        if (xml.isStartElement()) {
+            if (++depth > 64 || ++count > 100000 || !elements.contains(xml.name().toString()) ||
+                (!xml.namespaceUri().isEmpty() &&
+                 xml.namespaceUri() != QStringLiteral("http://www.w3.org/2000/svg")))
+                return false;
+            if (!root) {
+                if (xml.name() != QStringLiteral("svg"))
+                    return false;
+                root = true;
+            }
+            for (const auto& attribute : xml.attributes()) {
+                const auto name = attribute.name().toString().toLower();
+                const auto value = attribute.value().toString().trimmed().toLower();
+                if (name.startsWith(QStringLiteral("on")) || name == QStringLiteral("style") ||
+                    name == QStringLiteral("href") || name == QStringLiteral("base") ||
+                    (value.contains(QStringLiteral("url(")) &&
+                     (!value.startsWith(QStringLiteral("url(#")) || !value.endsWith(')') ||
+                      value.count('(') != 1 || value.count(')') != 1)))
+                    return false;
+            }
+        } else if (xml.isEndElement()) {
+            --depth;
+        }
+    }
+    return root && !xml.hasError();
+}
+ImageResult decodeSvg(const QByteArray& bytes, const Cancellation& token) {
+    if (!safeSvg(bytes))
+        return {{},
+                tr("Choose a static SVG without external resources, embedded images, stylesheets "
+                   "or animation.")};
+    QSvgRenderer renderer;
+    renderer.setOptions(QtSvg::Tiny12FeaturesOnly);
+    if (!renderer.load(bytes) || renderer.animated() ||
+        !Document::validSize(renderer.defaultSize()))
+        return {{}, tr("The SVG is invalid or exceeds the image size limit.")};
+    if (token && token->load())
+        return {{}, {}, true};
+    QImage raster(renderer.defaultSize(), QImage::Format_ARGB32_Premultiplied);
+    if (raster.isNull())
+        return {{}, tr("There is not enough memory to rasterize this SVG.")};
+    raster.fill(Qt::transparent);
+    QPainter painter(&raster);
+    renderer.render(&painter);
+    painter.end();
+    if (token && token->load())
+        return {{}, {}, true};
+    raster.setColorSpace(QColorSpace::SRgb);
+    return {raster,
+            {},
+            false,
+            tr("SVG imported as pixels. Save a PNG or OpenRaster copy to keep your edits."),
+            "svg"};
+}
+bool validIco(const QByteArray& bytes, int& largest) {
+    if (bytes.size() < 6)
+        return false;
+    const int count = qFromLittleEndian<quint16>(bytes.constData() + 4);
+    if (count < 1 || count > 256 || bytes.size() < 6 + count * 16)
+        return false;
+    int bestArea = 0;
+    for (int i = 0; i < count; ++i) {
+        const char* entry = bytes.constData() + 6 + i * 16;
+        const int width = quint8(entry[0]) ? quint8(entry[0]) : 256;
+        const int height = quint8(entry[1]) ? quint8(entry[1]) : 256;
+        const auto length = qFromLittleEndian<quint32>(entry + 8);
+        const auto offset = qFromLittleEndian<quint32>(entry + 12);
+        if (offset < quint32(6 + count * 16) || !length ||
+            quint64(offset) + length > quint64(bytes.size()))
+            return false;
+        if (width * height > bestArea) {
+            bestArea = width * height;
+            largest = i;
+        }
+    }
+    return true;
 }
 bool validWebp(const QByteArray& bytes, int& orientation) {
     bool seenExif = false;
@@ -121,8 +275,10 @@ ImageResult loadImage(const QString& path, const Cancellation& token) {
         result.format = "png";
         return result;
     }
+    if (bytes.trimmed().startsWith('<') || bytes.startsWith(QByteArray::fromHex("efbbbf")))
+        return decodeSvg(bytes, token);
     QByteArray format;
-    int orientation = 1;
+    int orientation = 1, icoIndex = 0;
     if (bytes.startsWith(QByteArray::fromHex("ffd8"))) {
         if (!validJpeg(bytes))
             return {{}, tr("The JPEG container or color profile is invalid.")};
@@ -146,8 +302,18 @@ ImageResult loadImage(const QString& path, const Cancellation& token) {
         if (qFromLittleEndian<quint32>(bytes.constData() + 14) >= 108)
             return {{}, tr("BMP V4/V5 color headers are not supported. Convert to PNG first.")};
         format = "bmp";
+    } else if (bytes.startsWith(QByteArray::fromHex("49492a00")) ||
+               bytes.startsWith(QByteArray::fromHex("4d4d002a"))) {
+        if (!validSingleTiff(bytes))
+            return {{},
+                    tr("The TIFF is invalid, has multiple pages or has invalid color metadata.")};
+        format = "tiff";
+    } else if (bytes.startsWith(QByteArray::fromHex("00000100"))) {
+        if (!validIco(bytes, icoIndex))
+            return {{}, tr("The icon directory is invalid or exceeds 256 images.")};
+        format = "ico";
     } else {
-        return {{}, tr("Choose a static PNG, JPEG, BMP or WebP image.")};
+        return {{}, tr("Choose a static PNG, JPEG, BMP, WebP, TIFF, ICO or SVG image.")};
     }
     if (token && token->load())
         return {{}, {}, true};
@@ -156,6 +322,12 @@ ImageResult loadImage(const QString& path, const Cancellation& token) {
     QImageReader reader(&buffer, format);
     reader.setDecideFormatFromContent(false);
     reader.setAutoTransform(true);
+    if (format == "tiff" && reader.imageCount() != 1)
+        return {{}, tr("Only single-page TIFF images are supported.")};
+    if (format == "ico" && icoIndex && !reader.jumpToImage(icoIndex))
+        return {{}, tr("The icon image could not be selected.")};
+    if (format == "ico" && (reader.size().width() > 256 || reader.size().height() > 256))
+        return {{}, tr("ICO images must be at most 256 pixels per side.")};
     if (!Document::validSize(reader.size()))
         return {{}, tr("Image exceeds the limit: 16,384 pixels per side and 32 million pixels.")};
     auto image = reader.read();
@@ -178,6 +350,7 @@ ImageResult loadImage(const QString& path, const Cancellation& token) {
 QByteArray exportCodec(ExportFormat format) {
     switch (format) {
     case ExportFormat::Png:
+    case ExportFormat::MonoPng:
         return "png";
     case ExportFormat::Jpeg:
         return "jpeg";
@@ -186,13 +359,20 @@ QByteArray exportCodec(ExportFormat format) {
         return "bmp";
     case ExportFormat::WebP:
         return "webp";
+    case ExportFormat::Tiff:
+        return "tiff";
+    case ExportFormat::Ico:
+        return "ico";
+    case ExportFormat::Pdf:
+        return "pdf";
     }
     return {};
 }
 bool exportSuffix(const QString& path, ExportFormat format) {
     const auto suffix = QFileInfo(path).suffix().toLower();
     return suffix.isEmpty() || suffix == QString::fromLatin1(exportCodec(format)) ||
-           (format == ExportFormat::Jpeg && suffix == "jpg");
+           (format == ExportFormat::Jpeg && suffix == "jpg") ||
+           (format == ExportFormat::Tiff && suffix == "tif");
 }
 ImageResult exportImage(const QString& path, const QImage& image, const ExportOptions& options,
                         const Cancellation& token, const std::function<bool(QSaveFile&)>& commit,
@@ -205,8 +385,12 @@ ImageResult exportImage(const QString& path, const QImage& image, const ExportOp
         (options.flatten && (!options.background.isValid() || options.background.alpha() != 255)) ||
         (!options.flatten &&
          (options.format == ExportFormat::Jpeg || options.format == ExportFormat::Bmp ||
-          options.format == ExportFormat::MonoBmp)))
+          options.format == ExportFormat::MonoBmp || options.format == ExportFormat::MonoPng)))
         return {{}, tr("Choose valid export options and a matching filename extension.")};
+    if (options.format == ExportFormat::Ico && (image.width() > 256 || image.height() > 256))
+        return {
+            {},
+            tr("ICO export requires an image at most 256 pixels per side. Resize a copy first.")};
     auto raster = cleanImage(image);
     if (raster.isNull())
         return {{}, tr("There is not enough memory to export this image.")};
@@ -221,7 +405,7 @@ ImageResult exportImage(const QString& path, const QImage& image, const ExportOp
         opaque.setColorSpace(QColorSpace::SRgb);
         raster = opaque;
     }
-    if (options.format == ExportFormat::MonoBmp) {
+    if (options.format == ExportFormat::MonoBmp || options.format == ExportFormat::MonoPng) {
         QImage mono(raster.size(), QImage::Format_Mono);
         if (mono.isNull())
             return {{}, tr("There is not enough memory to convert this image.")};
@@ -237,12 +421,31 @@ ImageResult exportImage(const QString& path, const QImage& image, const ExportOp
     }
     // Encode to memory so a failing destination never interrupts codec cleanup.
     QByteArray bytes;
-    QBuffer buffer(&bytes);
+    EncodedBuffer buffer(&bytes);
     buffer.open(QIODevice::WriteOnly);
-    QImageWriter writer(&buffer, codec);
-    writer.setQuality(options.format == ExportFormat::WebP && options.lossless ? 100
-                                                                               : options.quality);
-    if (!writer.write(raster) || bytes.size() > 128 * 1024 * 1024)
+    bool encoded = false;
+    if (options.format == ExportFormat::Pdf) {
+        QPdfWriter writer(&buffer);
+        writer.setCreator(QStringLiteral("OpenPaint"));
+        writer.setResolution(96);
+        writer.setPageSize(
+            QPageSize(QSizeF(raster.width() * 25.4 / 96, raster.height() * 25.4 / 96),
+                      QPageSize::Millimeter, QString(), QPageSize::ExactMatch));
+        writer.setPageMargins(QMarginsF());
+        QPainter painter(&writer);
+        if (painter.isActive()) {
+            painter.setRenderHint(QPainter::LosslessImageRendering);
+            painter.fillRect(QRect(QPoint(), QSize(writer.width(), writer.height())), Qt::white);
+            painter.drawImage(QRectF(0, 0, writer.width(), writer.height()), raster);
+            encoded = painter.end();
+        }
+    } else {
+        QImageWriter writer(&buffer, codec);
+        writer.setQuality(
+            options.format == ExportFormat::WebP && options.lossless ? 100 : options.quality);
+        encoded = writer.write(raster);
+    }
+    if (!encoded || buffer.exceeded || bytes.size() > 128 * 1024 * 1024)
         return {{}, tr("Export encoding failed or exceeds the 128 MiB file limit.")};
     if (token && token->load())
         return {{}, {}, true};

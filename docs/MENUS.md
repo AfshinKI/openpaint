@@ -580,3 +580,37 @@ Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
 snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
 cancels. A transient C++ affine transform composes rotation/move/resize before
 rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).
+
+## v3 development controls (pending release)
+
+Outline menus show original line-pattern icons for Solid, Dashed, Dotted,
+Dash-dot and Dash-dot-dot. The selected icon appears on the ribbon; No outline
+remains available. Shape Options uses the same pattern inventory.
+
+Brushes → Brush settings opens hardness (0–100%), spacing (1–200% of diameter)
+and flow (0–100%) controls and quick presets. Settings affect subsequent strokes;
+existing artwork is unchanged. Stroke opacity remains the whole-stroke ceiling.
+
+Edit → Gradient offers Linear and Radial. Drag from the first color to the second
+(or center to radius), using the foreground/background pair. The direction line
+is transient; release renders on a worker, clipped to the current selection.
+Escape cancels the drag or pending render. A completed gradient is one undo step.
+Edit → Remove plain background opens a tolerance control (0–255, default 24)
+and explicitly explains its plain, border-connected background limitation.
+
+Layer Properties adds blend mode, group name and pixel/position/alpha locks.
+Contiguous named groups support moving and visibility together. These properties
+are undoable and saved with OpenRaster. Groups are one-level pass-through groups;
+unsupported nested/isolated stacks are rejected rather than flattened silently.
+
+View → Canvas grid toggles a grid; Grid spacing offers 1/8/16/32/64 pixels. Lines
+hide when spacing is below six viewport pixels to prevent a dense overlay.
+View → Navigator toggles a composite thumbnail with visible viewport outline.
+Click/drag to pan or focus it and use arrows (10 pixels; Shift 100). Neither
+control changes artwork, undo history or saved state.
+
+File → Print / Print preview use the native printer interface and a frozen visible
+composite, fitted to printable page bounds. The platform Print shortcut is enabled
+only with no active edit. Cancel preserves the document. Save As/Export add TIFF,
+ICO, PDF and one-bit PNG. ICO export requires at most 256×256 pixels and does not
+silently resize. One-bit output is thresholded without dithering or gray edges.

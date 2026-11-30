@@ -118,3 +118,13 @@ compatibility remain clearly identified future work.
 tracks PERF-01 (renderer/lower-end performance before M3), UI-01 (rapid dialog
 handoffs in M4), and PLATFORM-01 (packaged portals, full desktop/input/accessibility
 matrix). M1 completion does not close these later gates.
+
+## Proposed v3 release branch
+
+The [combined v3 plan](plans/0088-version-3.md) is in implementation at the
+maintainer's explicit request. It combines selected drawing/layer/format,
+printing/navigation, update and Windows packaging work in one PR. This overrides
+the normal scoped-PR sequence only for this release. It does not close every M3–M6
+gate. Merge and publication require the maintainer's explicit green light after
+review; neither is automatic. Signing is waived for the scoped unsigned automatic
+installer; checksum validation must not be described as publisher authentication.

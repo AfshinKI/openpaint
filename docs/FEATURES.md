@@ -240,3 +240,30 @@ Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
 snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
 cancels. A transient C++ affine transform composes rotation/move/resize before
 rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).
+
+## v3 development (not released)
+
+The maintainer requested the combined [v3 plan](plans/0088-version-3.md).
+The published release remains v2.2.0. Current branch work adds:
+
+- Five icon-preview outline patterns: solid, dash, dot, dash-dot and dash-dot-dot.
+- Brush hardness, stamp spacing and flow controls with quick presets.
+- Linear/radial foreground-to-background gradients: drag direction/radius, then
+  render on a cancellable worker and commit one undoable edit.
+- Normal, Multiply, Screen, Overlay, Darken and Lighten layer compositing;
+  named contiguous pass-through groups; pixel, position and alpha locks.
+- Shared-raster history accounting to retain more layer-property history under
+  the existing memory budget. Image/layer limits remain unchanged; no tiled engine.
+- View-only pixel/custom-spacing grid and navigator with pointer/keyboard panning.
+- Native printing/preview and fit-to-page rendering from a frozen composite.
+- Classic single-page TIFF, ICO, restricted static SVG raster import, PDF export,
+  and thresholded one-bit PNG alongside monochrome BMP.
+- Lightweight plain-background removal using dominant perimeter color and
+  border-connected tolerance matching; no model, networking or semantic AI.
+- Automatic portable Linux update staging for next launch, with HTTPS/digest
+  checks and rollback. Signing was waived by the maintainer; platform/package
+  ownership and implementation limits are tracked in the update plan.
+- Windows installer and portable ZIP packaging are being added and need Windows CI.
+
+These are development scope statements, not release/platform certification.
+The final PR must remain unmerged until explicit maintainer approval.

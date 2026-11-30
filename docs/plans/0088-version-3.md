@@ -1,0 +1,74 @@
+# Feature: OpenPaint v3 editing and delivery
+
+Status: in progress; not released
+Feature IDs: F03, F06, F11, F12, F15, F18, F25, F27
+Milestone: scoped M3–M6 work
+
+## User outcome and scope
+
+The maintainer explicitly requested one v3 PR on 2026-11-29, overriding the
+usual one-feature-per-PR sequence for this named release. Work remains separated
+into reviewable implementation areas on `feat/version-3`; protected-main checks
+and reviews still apply. No release is claimed until all gates pass.
+
+Requested: icon previews for solid/dash/dot/dash-dot/dash-dot-dot outlines;
+better brushes; linear/radial gradients; layer blend modes, organization and
+protection; native printing; measured large-document improvements; grid and
+navigator; signed automatic updates; background removal; TIFF/ICO/SVG raster
+import/PDF export and exact monochrome output.
+
+## Behavior
+
+Pixel edits remain local C++ undoable commands. New image formats are bounded,
+metadata-sanitized imports or atomic export copies. True monochrome export uses
+one-bit samples and thresholding without dithering or antialiased gray pixels.
+Printing and viewport controls do not dirty the document. Offline editing stays
+available. Automatic updates must authenticate metadata and artifact bytes,
+respect package ownership, and resolve unsaved documents before restart.
+
+## Implementation
+
+- Drawing engine and controls: [0091](0091-v3-drawing-tools.md).
+- Layer model, controls and persistence: [0089](0089-v3-layers.md).
+- Formats and printing: [0090](0090-v3-formats-print.md).
+- Canvas navigation and performance; signed delivery and background removal.
+- Signing configuration and model choice are explicit integration dependencies.
+
+## Acceptance cases
+
+- [ ] Outline previews match saved line patterns, undo and reopen.
+- [ ] Brush controls visibly affect output; gradients clip to selection and cancel cleanly.
+- [ ] Blend modes and layer metadata survive undo and ORA save/reopen.
+- [ ] Protected layers reject all relevant mutation paths.
+- [ ] Grid/navigator alter only viewport; click and keyboard navigation work.
+- [ ] Print/preview use an immutable composite and preserve saved state.
+- [ ] TIFF/ICO/SVG/PDF and binary monochrome have generated-fixture round trips.
+- [ ] Large-document improvements have measured evidence without raising unsafe limits.
+- [ ] Background removal is local, cancellable and undoable; limits are disclosed.
+- [ ] Signed-update adversarial/failure tests pass, including unsaved work and rollback.
+- [ ] Full build/tests, formatting/lint, packaging and protected CI pass.
+- [ ] Release UI captures, website, README, public downloads and upgrade verified.
+
+## Validation and evidence
+
+Pending implementation. No v3 binaries or website assets have been published.
+
+## Progress and handoff
+
+Branch created from fetched origin/main. Parallel feature implementation started.
+Next: integrate and verify each area, then prepare the single review PR. Version
+and public release claims remain v2.2 until release acceptance is established.
+
+### Maintainer decisions
+
+- Do not merge the PR or publish until the maintainer reviews and explicitly gives
+  a green light (2026-11-29).
+- Signing is explicitly waived for this release. Automatic portable installation
+  uses HTTPS release metadata, byte-count and SHA-256 validation; this is integrity
+  checking, not publisher authentication. No signing claim is made.
+- Background removal must stay lightweight: dominant perimeter-color detection
+  and border-connected removal, with tolerance, cancellation and one undo command.
+  It is not semantic person/object segmentation and does not download models.
+- Portable installation stages a separate version and activates on next launch;
+  it never forces a restart while artwork is open. System packages/Flatpak remain
+  package-manager owned; unsupported installations retain manual guidance.

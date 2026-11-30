@@ -2,9 +2,10 @@
 #include "app/Editor.h"
 #include "platform/AppInfo.h"
 #include "platform/WindowStartup.h"
+#include "updates/PortableUpdate.h"
 #include <QCommandLineParser>
 #include <QFileInfo>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
@@ -14,7 +15,7 @@
 
 int main(int argc, char* argv[]) {
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.styleHints()->setTabFocusBehavior(Qt::TabFocusAllControls);
     QCoreApplication::setApplicationName(QStringLiteral("OpenPaint"));
     QCoreApplication::setApplicationVersion(AppInfo::version());
@@ -28,10 +29,14 @@ int main(int argc, char* argv[]) {
                                             "undo, image import and safe PNG save."));
     parser.addHelpOption();
     parser.addVersionOption();
+    const QCommandLineOption rollbackOption("rollback-update", "Roll back an unconfirmed portable update.", "slot");
+    parser.addOption(rollbackOption);
     parser.addPositionalArgument(QStringLiteral("image"),
                                  QCoreApplication::translate("main", "One local image to open."),
                                  QStringLiteral("[image]"));
     parser.process(app);
+    if (parser.isSet(rollbackOption))
+        return PortableUpdate::rollback(parser.value(rollbackOption)) ? 0 : 1;
     if (parser.positionalArguments().size() > 1)
         parser.showHelp(2);
 
@@ -47,8 +52,12 @@ int main(int argc, char* argv[]) {
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("OpenPaint", "Main");
     if (!engine.rootObjects().isEmpty()) {
-        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()))
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
+            QObject::connect(window, &QQuickWindow::frameSwapped, &app,
+                             [] { PortableUpdate::acknowledgeStartup(); },
+                             Qt::SingleShotConnection);
             revealAfterFirstFrame(window);
+        }
     }
     if (!parser.positionalArguments().isEmpty() && !engine.rootObjects().isEmpty()) {
         auto* editor = engine.rootObjects().first()->findChild<Editor*>(QStringLiteral("editor"));

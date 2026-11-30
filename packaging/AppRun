@@ -1,6 +1,39 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Keep desktop file choosers in the user's session; no filesystem/network grants.
+# Portable updates activate only on launch. Never interrupt an open document.
 APPDIR="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
 export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}"
+if [ -f "$APPDIR/openpaint-portable.json" ] && [ ! -L "$APPDIR/openpaint-portable.json" ]; then
+    OPENPAINT_PORTABLE_ROOT="$APPDIR"
+    export OPENPAINT_PORTABLE_ROOT
+    update_dir="$APPDIR/.openpaint-updates"
+    update_slot=""
+    if [ -f "$update_dir/current" ] && [ ! -L "$update_dir" ] && [ ! -L "$update_dir/current" ]; then
+        update_slot=$(head -c 128 "$update_dir/current")
+        if ! printf '%s\n' "$update_slot" | LC_ALL=C grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{16}$'; then
+            update_slot=""
+        fi
+    fi
+    if [ -n "$update_slot" ] && [ -d "$update_dir/$update_slot" ] && [ ! -L "$update_dir/$update_slot" ] && [ -x "$update_dir/$update_slot/usr/bin/openpaint" ]; then
+        command -v flock >/dev/null 2>&1 || exec "$APPDIR/usr/bin/openpaint" "$@"
+        case "${1:-}" in
+            --version|-v|--help|-h) exec flock -s "$update_dir/$update_slot/.use.lock" "$update_dir/$update_slot/usr/bin/openpaint" "$@" ;;
+        esac
+        OPENPAINT_UPDATE_HEALTH=$(mktemp "$update_dir/health-XXXXXX") || exit 1
+        export OPENPAINT_UPDATE_HEALTH
+        flock -s "$update_dir/$update_slot/.use.lock" "$update_dir/$update_slot/usr/bin/openpaint" "$@"
+        update_status=$?
+        if [ -s "$OPENPAINT_UPDATE_HEALTH" ]; then
+            rm -f "$OPENPAINT_UPDATE_HEALTH"
+            exit "$update_status"
+        fi
+        rm -f "$OPENPAINT_UPDATE_HEALTH"
+        unset OPENPAINT_UPDATE_HEALTH
+        if QT_QPA_PLATFORM=offscreen "$APPDIR/usr/bin/openpaint" --rollback-update "$update_slot"; then
+            # The original launcher resolves the restored pointer afresh.
+            exec "$APPDIR/openpaint" "$@"
+        fi
+        exit "$update_status"
+    fi
+fi
 exec "$APPDIR/usr/bin/openpaint" "$@"

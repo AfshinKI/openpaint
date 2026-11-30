@@ -71,6 +71,9 @@ def audit(appdir: Path, private_prefixes: list[bytes]) -> list[dict]:
     for required in ['usr/bin/openpaint', 'usr/plugins/platforms/libqwayland.so',
                      'usr/plugins/platforms/libqxcb.so', 'usr/plugins/platformthemes/libqxdgdesktopportal.so',
                      'usr/plugins/imageformats/libqwebp.so',
+                     'usr/plugins/imageformats/libqtiff.so', 'usr/plugins/imageformats/libqico.so',
+                     'usr/plugins/printsupport/libcupsprintersupport.so',
+                     'usr/lib/libQt6PrintSupport.so.6', 'usr/lib/libQt6Widgets.so.6', 'usr/lib/libQt6Svg.so.6',
                      'usr/plugins/tls/libqopensslbackend.so',
                      'usr/lib/libssl.so.3', 'usr/lib/libcrypto.so.3',
                      'usr/plugins/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so',
@@ -157,7 +160,7 @@ def main() -> None:
     install_env = dict(env, DESTDIR=str(appdir))
     subprocess.run(['cmake', '--install', str(work / 'compile'), '--prefix', '/usr', '--strip'], env=install_env, check=True)
     # Explicitly include Wayland helpers and the TLS backend needed for release checks.
-    for directory in ['wayland-graphics-integration-client', 'wayland-shell-integration', 'wayland-decoration-client', 'tls']:
+    for directory in ['wayland-graphics-integration-client', 'wayland-shell-integration', 'wayland-decoration-client', 'tls', 'printsupport', 'imageformats']:
         shutil.copytree(qt / 'plugins' / directory, appdir / 'usr/plugins' / directory)
     run([cache / 'linuxdeploy-x86_64.AppImage', '--appdir', appdir, '--plugin', 'qt',
          '--library', '/usr/lib/x86_64-linux-gnu/libOpenGL.so.0',
@@ -189,6 +192,10 @@ def main() -> None:
     (metadata / 'io.github.AfshinKI.OpenPaint.appdata.xml').symlink_to('io.github.AfshinKI.OpenPaint.metainfo.xml')
     version_env = dict(env, QT_QPA_PLATFORM='offscreen')
     version = subprocess.check_output([str(appdir / 'AppRun'), '--version'], env=version_env, text=True).strip().split()[-1]
+    if args.kind == 'portable':
+        (appdir / 'openpaint-portable.json').write_text(json.dumps({
+            'schema': 1, 'version': version, 'architecture': 'x86_64',
+        }) + '\n')
     # A controlled root-level /src checkout is not a private developer path.
     private_prefixes = [] if Path.home() == Path('/root') else [str(Path.home()).encode()]
     if len(ROOT.parts) > 2:

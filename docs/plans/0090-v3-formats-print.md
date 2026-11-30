@@ -1,0 +1,75 @@
+# Feature: v3 image interchange and printing
+
+Status: in progress
+Feature IDs: F15, F27
+Milestone: v3 requested scope / M4
+
+## User outcome and scope
+
+Import bounded TIFF and ICO images and a safe static SVG subset rasterized locally.
+Export TIFF, ICO, PDF and true 1-bit PNG alongside the existing 1-bit BMP.
+Print or preview the visible composite using the system printing workflow.
+These formats export copies; PNG/OpenRaster retain document-save responsibility.
+
+## Behavior
+
+- TIFF is single-image interchange; multi-page documents are rejected explicitly.
+- ICO import selects the largest bounded icon; ICO export requires dimensions at
+  most 256 pixels per side and never silently rescales pixel art.
+- SVG import is static rasterization, not vector editing. External resources,
+  scripts, embedded images, stylesheets, animation, entities and DTDs are rejected.
+- Monochrome PNG/BMP use a fixed 128 luminance threshold after flattening to the
+  chosen background. Exactly black/white, one bit per pixel, no dithering or
+  resampling. The working document is unchanged.
+- PDF is one page containing the visible raster at its pixel dimensions / 96 dpi,
+  without resampling. Transparent pixels print/export over white paper.
+- Print and print preview freeze the visible image at invocation, fit it to one
+  printable page preserving aspect ratio, and never alter pixels or saved state.
+  Print dialogs are application-modal; cancellation does not submit a job.
+- All imports/exports remain local. The user's explicitly selected printer may
+  be a network printer managed by the operating system.
+
+## Implementation
+
+Reuse bounded image workers and atomic QSaveFile exports. Add Qt Svg for restricted
+SVG rendering and Qt PrintSupport/Widgets for native printer dialogs and preview.
+The application uses QApplication, while the editor remains Qt Quick. PrintService
+owns the frozen snapshot and printer for the lifetime of a modal dialog.
+
+## Acceptance cases
+
+- [x] TIFF and ICO round-trip generated pixels/alpha with no source metadata.
+- [x] SVG paths render; external references, DTDs, animation and excessive size fail.
+- [x] TIFF multi-page and oversized ICO inputs fail without changing the document.
+- [x] Mono PNG and BMP headers prove one-bit encoding and threshold pixels are exact.
+- [x] PDF header/page dimensions match a generated image.
+- [x] Cancel/short write/failed replacement retain original destination for new formats.
+- [x] Print fitting preserves aspect ratio and snapshot output; canceling print and
+      preview dialogs preserves pixels, dirty state and backing URL in Qt offscreen tests.
+- [ ] Physical printer and native Linux/macOS dialog validation.
+
+## Validation and evidence
+
+The Debug `image-io` and `printing` CTest suites passed on the local Qt 6.12.1
+offscreen/software build (first integrated run, reported by the coordinating agent).
+Coverage includes TIFF/ICO alpha round-trip, largest ICO frame selection, cyclic TIFF
+directory rejection, SVG external-resource rejection, one-bit PNG header and threshold
+pixels, PDF page geometry, all new formats preserving originals on cancellation/short
+write/commit failure, print fit, print-to-PDF, and modal-dialog cancellation.
+Qt documentation consulted: QSvgRenderer,
+QtSvg::Options, QPrintPreviewDialog and QPrinter at doc.qt.io. Native printer
+availability and physical print output are not implied by offscreen tests.
+
+## Progress and handoff
+
+- [x] Codec and export UI implementation.
+- [x] Native printing service and application integration.
+- [x] Automated behavioral tests.
+- [ ] Native platform and installed-package print evidence.
+
+Packaging: Linux staging must include CUPS print support and TIFF/ICO plugins;
+macOS audits now require the new frameworks/codecs. Flatpak adds the documented
+CUPS socket only ([Flatpak permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html));
+its audit still rejects general network, home and host-bus access. Packaging unit
+checks passed: seven macOS cases and three Flatpak cases. This does not establish
+installed-artifact printing or physical Mac support.
