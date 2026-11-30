@@ -173,7 +173,26 @@ def windows_process_api():
     return kernel
 
 
+def smoke_image_in_package(image, package_root):
+    if image.is_relative_to(package_root):
+        return True
+    # Windows realpath retains an input \\?\ prefix, so two canonical strings
+    # can name the same directory. Compare directory identity, not prefix text.
+    parent = image.parent
+    for _ in range(65):
+        try:
+            if os.path.samefile(parent, package_root):
+                return True
+        except OSError:
+            return False  # An uninspectable ancestor cannot establish ownership.
+        if parent.parent == parent:
+            return False
+        parent = parent.parent
+    return False
+
+
 def capture_smoke_processes(kernel, root_pid, package_root):
+    canonical_package = package_root.resolve()
     started = wintypes.FILETIME()
     kernel.GetSystemTimeAsFileTime(ctypes.byref(started))
     snapshot_time = (started.dwHighDateTime << 32) | started.dwLowDateTime
@@ -231,8 +250,13 @@ def capture_smoke_processes(kernel, root_pid, package_root):
                 if kernel.WaitForSingleObject(handle, 0) == 0:
                     continue  # Already terminated; no image mapping remains to inspect.
                 raise ctypes.WinError(error)
-            if not Path(path.value).resolve().is_relative_to(package_root.resolve()):
-                raise ValueError('Smoke descendant executable is outside the generated package')
+            canonical_image = Path(path.value).resolve()
+            if not smoke_image_in_package(canonical_image, canonical_package):
+                diagnostic = json.dumps({'root_pid': root_pid, 'pid': pid,
+                    'parent_pid': parents.get(pid), 'queried_image': path.value,
+                    'canonical_image': str(canonical_image),
+                    'canonical_package_root': str(canonical_package)}, ensure_ascii=True)
+                raise ValueError('Smoke descendant executable is outside the generated package: ' + diagnostic)
         return handles
     except BaseException:
         for _, handle in handles:

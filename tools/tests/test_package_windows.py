@@ -3,7 +3,7 @@ import importlib.util
 import contextlib
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
 import tarfile
@@ -208,10 +208,29 @@ class WindowsPackageTests(unittest.TestCase):
                 with self.subTest(error=error):
                     kernel = self.capture_kernel(image, created)
                     with patch.object(PACKAGE.ctypes, 'get_last_error', return_value=18, create=True):
-                        with self.assertRaisesRegex(ValueError, error):
+                        with self.assertRaisesRegex(ValueError, error) as raised:
                             PACKAGE.capture_smoke_processes(kernel, 101, root)
+                    if error == 'outside':
+                        details = json.loads(str(raised.exception).split(': ', 1)[1])
+                        self.assertEqual(details, {'root_pid': 101, 'pid': 101,
+                            'parent_pid': 1, 'queried_image': str(image),
+                            'canonical_image': str(image.resolve()),
+                            'canonical_package_root': str(root.resolve())})
                     self.assertEqual(kernel.CloseHandle.call_args_list,
                                      [unittest.mock.call(33), unittest.mock.call(1101)])
+
+    def test_smoke_namespace_alias_requires_matching_directory_identity(self):
+        root = PureWindowsPath('C:/generated/package')
+        image = PureWindowsPath('//?/C:/generated/package/app/openpaint.exe')
+        self.assertFalse(image.is_relative_to(root))
+        with patch.object(PACKAGE.os.path, 'samefile',
+                          side_effect=lambda parent, package: parent == image.parents[1] and package == root) as samefile:
+            self.assertTrue(PACKAGE.smoke_image_in_package(image, root))
+        self.assertEqual(samefile.call_count, 2)
+        with patch.object(PACKAGE.os.path, 'samefile', return_value=False):
+            self.assertFalse(PACKAGE.smoke_image_in_package(image, root))
+        with patch.object(PACKAGE.os.path, 'samefile', side_effect=PermissionError):
+            self.assertFalse(PACKAGE.smoke_image_in_package(image, root))
 
     def test_smoke_capture_skips_exited_handles_before_querying_images(self):
         kernel = self.capture_kernel(Path('unused'))

@@ -213,6 +213,20 @@ capture failure teardown, already-exited trees, transient-lock removal and
 persistent-error propagation. Native confirmation of final cleanup and
 completed compliance/inventory artifact creation remain pending.
 
+[Run 46348665680](https://github.com/AfshinKI/openpaint/actions/runs/46348665680)
+on commit `e38e39b` passed all 26 CTests in 113.92 seconds. Staged-editor smoke
+then failed its new descendant-image ownership check before installer compilation;
+the original error did not identify the rejected image. Rejection now reports
+JSON-escaped root/child/parent PIDs, queried image, canonical image and canonical
+package directory. Static review confirmed that [Python's Windows realpath](https://github.com/python/cpython/blob/3.12/Lib/ntpath.py)
+can preserve an input extended path prefix, making aliases fail lexical
+containment. A bounded ancestor-directory identity comparison now accepts such
+aliases only when they identify the actual package directory; foreign or
+uninspectable directories remain rejected. No system-helper exception was added.
+Seventeen local package tests pass, including alias identity and rejection
+diagnostics. Native evidence must still establish the actual rejected image or
+successful teardown and complete packaging; this run is not a packaging pass.
+
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64
 CTest tests and the pre-updater DMG audit/fresh-copy startup. This is separate
