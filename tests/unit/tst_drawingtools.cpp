@@ -10,6 +10,112 @@ using namespace openpaint;
 class DrawingToolsTest : public QObject {
     Q_OBJECT
   private slots:
+    void eraserTipGeometry() {
+        QImage base(48, 48, QImage::Format_ARGB32_Premultiplied);
+        base.fill(Qt::red);
+        for (const int width : {8, 9}) {
+            const qreal center = 16 + (width % 2 ? 0.5 : 0);
+            const int edge = int(center - width / 2.0);
+            for (const bool transparent : {false, true}) {
+                for (const bool square : {false, true}) {
+                    Document document(base.size());
+                    QVERIFY(document.reset(base));
+                    const auto before = document.image();
+                    QVERIFY(document.beginStroke({center, center}, Qt::white, width, transparent,
+                                                 -1, 100, {}, square));
+                    QVERIFY(document.commitStroke());
+                    const auto erased = document.image();
+                    const auto target = transparent ? QColor(Qt::transparent) : QColor(Qt::white);
+                    QCOMPARE(erased.pixelColor(16, 16), target);
+                    QCOMPARE(erased.pixelColor(edge, edge), square ? target : QColor(Qt::red));
+                    const QRect bounds(edge, edge, width, width);
+                    for (int y = 0; y < base.height(); ++y)
+                        for (int x = 0; x < base.width(); ++x) {
+                            if (bounds.contains(x, y))
+                                continue;
+                            if (!square && bounds.adjusted(-1, -1, 1, 1).contains(x, y)) {
+                                // The existing round-cap rasterizer can round coverage to
+                                // 1/255 immediately outside its mathematical boundary.
+                                const auto actual = erased.pixel(x, y);
+                                const auto original = before.pixel(x, y);
+                                QVERIFY(qAbs(qRed(actual) - qRed(original)) <= 1);
+                                QVERIFY(qAbs(qGreen(actual) - qGreen(original)) <= 1);
+                                QVERIFY(qAbs(qBlue(actual) - qBlue(original)) <= 1);
+                                QVERIFY(qAbs(qAlpha(actual) - qAlpha(original)) <= 1);
+                            } else {
+                                QCOMPARE(erased.pixel(x, y), before.pixel(x, y));
+                            }
+                        }
+                    QVERIFY(document.undo());
+                    QCOMPARE(document.image(), before);
+                    QVERIFY(!document.canUndo());
+                    QVERIFY(document.redo());
+                    QCOMPARE(document.image(), erased);
+                }
+            }
+        }
+        // A moving square remains axis-aligned, including all diagonal directions.
+        for (const int dx : {-12, 12})
+            for (const int dy : {-12, 12}) {
+                Document document(base.size());
+                QVERIFY(document.reset(base));
+                QVERIFY(document.beginStroke({24, 24}, Qt::white, 8, true, -1, 100, {}, true));
+                document.extendStroke({qreal(24 + dx), qreal(24 + dy)});
+                QVERIFY(document.commitStroke());
+                const QPoint middle(24 + dx / 2, 24 + dy / 2);
+                for (int y = middle.y() - 3; y < middle.y() + 3; ++y)
+                    for (int x = middle.x() - 3; x < middle.x() + 3; ++x)
+                        QCOMPARE(document.image().pixelColor(x, y).alpha(), 0);
+                QCOMPARE(document.image().pixelColor(0, 0), QColor(Qt::red));
+            }
+    }
+    void eraserSelectionAndProtection() {
+        QImage base(32, 32, QImage::Format_ARGB32_Premultiplied);
+        base.fill(QColor(160, 40, 60, 128));
+        base.setPixelColor(12, 12, Qt::transparent);
+        const QRegion selection = QRegion(QRect(8, 8, 12, 16)).subtracted(QRect(12, 12, 3, 3));
+        for (const bool square : {false, true}) {
+            for (const bool transparent : {false, true}) {
+                Document document(base.size());
+                QVERIFY(document.reset(base));
+                const auto before = document.image();
+                QVERIFY(document.setSelection(selection));
+                QVERIFY(document.beginStroke({10, 10}, Qt::white, 10, transparent, -1, 100, {},
+                                             square));
+                document.extendStroke({26, 26});
+                for (int y = 0; y < base.height(); ++y)
+                    for (int x = 0; x < base.width(); ++x)
+                        if (!selection.contains(QPoint(x, y)))
+                            QCOMPARE(document.image().pixel(x, y), before.pixel(x, y));
+                document.cancelStroke();
+                QCOMPARE(document.image(), before);
+                QVERIFY(!document.canUndo());
+                QVERIFY(document.setLayerLocks(true, false, false));
+                const auto lockedRevision = document.revision();
+                QVERIFY(!document.beginStroke({10, 10}, Qt::white, 10, transparent, -1, 100, {},
+                                              square));
+                QCOMPARE(document.revision(), lockedRevision);
+                QCOMPARE(document.image(), before);
+                QVERIFY(document.setLayerLocks(false, true, false));
+                QVERIFY(document.beginStroke({10, 10}, Qt::white, 10, transparent, -1, 100, {},
+                                             square));
+                document.cancelStroke(); // Position protection still permits erasing pixels.
+                QVERIFY(document.setLayerLocks(false, false, true));
+                QCOMPARE(
+                    document.beginStroke({10, 10}, Qt::white, 10, transparent, -1, 100, {}, square),
+                    !transparent);
+                if (!transparent) {
+                    document.extendStroke({20, 20});
+                    for (int y = 0; y < base.height(); ++y)
+                        for (int x = 0; x < base.width(); ++x)
+                            QCOMPARE(document.image().pixelColor(x, y).alpha(),
+                                     before.pixelColor(x, y).alpha());
+                    document.cancelStroke();
+                }
+                QCOMPARE(document.image(), before);
+            }
+        }
+    }
     void outlineFormats() {
         QImage base(160, 80, QImage::Format_ARGB32_Premultiplied);
         base.fill(Qt::white);

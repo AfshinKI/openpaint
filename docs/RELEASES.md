@@ -198,17 +198,17 @@ without its installation and update evidence.
 ## Stable publishing automation
 
 In Actions → Repository checks → Run workflow, select `main` and enter the exact
-CMake version (for example `1.0.0`) in `release_version`. Blank means validation
+CMake version (for example `3.0.0`) in `release_version`. Blank means validation
 only. Tags and release titles are exactly `v<version>`; stable builds have no suffix.
 PR/push builds share a `dev.<run number>` suffix across all formats and never publish.
 
 The release job waits for repository checks, all three Linux native builds,
-portable, DEB, Flatpak, macOS bundle/native tests and clean Ubuntu
-install/upgrade/remove tests. It downloads artifacts
+portable, DEB, Flatpak, macOS bundle/native tests, Windows installer/portable
+checks and clean Ubuntu install/upgrade/remove tests. It downloads artifacts
 from that same run, verifies their checksums and source identities, then combines
-format-specific sources/notices/inventories into one compliance archive. The six
-public assets are DEB, Flatpak, portable tar.gz, macOS DMG,
-sources-and-notices.tar and SHA256SUMS.
+format-specific sources/notices/inventories into one compliance archive. The nine
+public assets are DEB, Flatpak, portable Linux tar.gz, macOS DMG and update ZIP,
+Windows installer EXE and portable ZIP, sources-and-notices.tar and SHA256SUMS.
 
 The job uploads to a draft first and then publishes it as stable/latest. A failed
 upload leaves a draft; rerun the same source commit to resume. Existing published
@@ -326,6 +326,7 @@ Linux parser tests are not native Windows/macOS execution evidence. See
 [macOS whole-bundle lifecycle](plans/0094-macos-automatic-updates.md). No version is
 published merely because a recipe or backend exists.
 
-The combined v3 PR must remain unmerged until the maintainer explicitly approves
-it after review. Do not dispatch stable publishing or refresh public download
-claims before that approval and release acceptance.
+The maintainer's later instruction authorizes merging the combined v3 PR and
+publishing 3.0.0 after checks pass, superseding the earlier review hold. Protected
+branch checks and required reviews still apply. Verify the stable workflow and
+public downloads before describing v3 as published.

@@ -92,7 +92,7 @@ class Document {
     bool deleteSelection(QColor background = Qt::transparent);
     bool beginStroke(QPointF point, QColor color, qreal width, bool clearAlpha = false,
                      int brushStyle = -1, int opacity = 100,
-                     const BrushSettings& brushSettings = {});
+                     const BrushSettings& brushSettings = {}, bool squareTip = false);
     QRect extendStroke(QPointF point);
     bool commitStroke();
     void cancelStroke();
@@ -163,7 +163,7 @@ class Document {
     size_t cursor_ = 0;
     qsizetype budget_, historyBytes_ = 0;
     quint64 revision_ = 0, savedRevision_ = 0, nextRevision_ = 1;
-    bool active_ = false, clearAlpha_ = false;
+    bool active_ = false, clearAlpha_ = false, squareTip_ = false;
     QColor color_;
     qreal width_ = 1;
     QPointF previous_;

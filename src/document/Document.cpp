@@ -2,6 +2,7 @@
 #include "tools/Opacity.h"
 #include <QColorSpace>
 #include <QPainter>
+#include <QPolygonF>
 #include <QSet>
 #include <algorithm>
 #include <cmath>
@@ -112,7 +113,8 @@ bool Document::reset(const QImage& image) {
     return true;
 }
 bool Document::beginStroke(QPointF point, QColor color, qreal width, bool clearAlpha,
-                           int brushStyle, int opacity, const BrushSettings& brushSettings) {
+                           int brushStyle, int opacity, const BrushSettings& brushSettings,
+                           bool squareTip) {
     if (!canPaint() || (clearAlpha && layers_[activeLayer_].alphaLocked) || active_ ||
         !std::isfinite(point.x()) || !std::isfinite(point.y()) || std::abs(point.x()) > 1000000 ||
         std::abs(point.y()) > 1000000 || !std::isfinite(width) || width <= 0 || width > 256 ||
@@ -132,6 +134,7 @@ bool Document::beginStroke(QPointF point, QColor color, qreal width, bool clearA
     color_ = color;
     width_ = width;
     clearAlpha_ = clearAlpha;
+    squareTip_ = squareTip;
     previous_ = point;
     dirtyRect_ = {};
     extendStroke(point);
@@ -161,11 +164,24 @@ QRect Document::extendStroke(QPointF point) {
             painter.setClipRegion(selection_);
         if (clearAlpha_)
             painter.setCompositionMode(QPainter::CompositionMode_Clear);
-        painter.setPen(QPen(color_, width_, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        if (point == previous_)
-            painter.drawPoint(point);
-        else
-            painter.drawLine(previous_, point);
+        if (squareTip_) {
+            // Sweep an axis-aligned square along the segment. A SquareCap pen
+            // rotates its cap with the line, changing the advertised tip shape.
+            const qreal x = (point.x() < previous_.x() ? -1 : 1) * width_ / 2;
+            const qreal y = (point.y() < previous_.y() ? -1 : 1) * width_ / 2;
+            const QPolygonF outline{previous_ + QPointF(-x, -y), previous_ + QPointF(x, -y),
+                                    point + QPointF(x, -y),      point + QPointF(x, y),
+                                    point + QPointF(-x, y),      previous_ + QPointF(-x, y)};
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color_);
+            painter.drawPolygon(outline);
+        } else {
+            painter.setPen(QPen(color_, width_, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            if (point == previous_)
+                painter.drawPoint(point);
+            else
+                painter.drawLine(previous_, point);
+        }
         painter.end();
         if (!opacityRaster_.isNull()) {
             for (int y = rect.top(); y <= rect.bottom(); ++y) {

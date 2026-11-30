@@ -20,6 +20,13 @@
 #include <QtConcurrent>
 #include <cmath>
 #include <numbers>
+void Editor::setEraserSquare(bool square) {
+    if (eraserSquare_ == square)
+        return;
+    eraserSquare_ = square;
+    emit eraserSquareChanged();
+    emit settingsChanged();
+}
 void Editor::setEditingSecondary(bool active) {
     if (active == editingSecondary_)
         return;
@@ -198,7 +205,8 @@ void Editor::begin(QPointF point, bool secondaryButton) {
             point, eraser ? QColor(Qt::white) : (secondaryButton ? secondary : primary), brushSize,
             eraser && transparentEraser, tool_ == Tool::Brush ? brushStyle : -1,
             (tool_ == Tool::Brush || tool_ == Tool::Pencil) ? opacity : 100,
-            {brushHardness, brushSpacing, brushFlow, brushStabilization})) {
+            {brushHardness, brushSpacing, brushFlow, brushStabilization},
+            eraser && eraserSquare_)) {
         emit pixelsChanged(QRect());
         emit changed();
     }

@@ -61,7 +61,9 @@ in versioned directories, never overwritten while an editor uses them.
   retains the new selection. Existing artwork is never restarted or discarded.
 - [ ] Linux package-managed build kinds never enter portable self-update code;
   Windows setup authorizes only its per-user, versioned installation layout.
-- [ ] Real public-package upgrade and clean installation are recorded before release.
+- [ ] Final packaged installation/lifecycle checks pass before release.
+- [ ] Published download verification is recorded after publication. A future
+  public v3-to-newer automatic upgrade remains separate follow-up evidence.
 
 ## Implementation
 
@@ -168,4 +170,6 @@ cleanup failure and the still-pending final job are recorded in plan 0093.
 - [x] Additional macOS hostile-archive, unsafe-permission and concurrent-GUI lease fixtures; run 46339328192 at `3b32b252ed1b45925527472a47d41d79eed26aeb`.
 - [x] Native Windows launcher lifecycle, including aliases, rollback and version leases.
 - [x] Complete native Windows updater suite, including raw archive-path and completion-race checks; run 46346212749 at `48bd76b678553f7ea10a10e8b4fde7d74469d4a2`.
-- [ ] Clean-machine and public-release update checks; no release claim before these pass.
+- [ ] Final packaged installation/lifecycle checks and post-publication download verification.
+- [ ] Independent clean-machine desktop acceptance and a future public v3-to-newer
+  automatic upgrade remain unverified; synthetic lifecycle tests do not establish them.

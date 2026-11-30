@@ -1554,7 +1554,7 @@ ApplicationWindow {
                             height: 32
                             padding: 0
                             enabled: !editor.textActive && !editor.busy
-                            Accessible.name: editor.transparentEraser ? qsTr("Eraser mode: transparent") : qsTr("Eraser mode: paper white")
+                            Accessible.name: qsTr("Eraser: %1, %2").arg(editor.eraserSquare ? qsTr("square") : qsTr("round")).arg(editor.transparentEraser ? qsTr("transparent") : qsTr("paper white"))
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                             onClicked: eraserMenu.open()
@@ -1577,6 +1577,29 @@ ApplicationWindow {
                                     checkable: true
                                     checked: editor.transparentEraser
                                     onTriggered: editor.transparentEraser = true
+                                }
+                                MenuSeparator {}
+                                PaintMenuItem {
+                                    objectName: "eraseRoundItem"
+                                    symbol: "eraser-round"
+                                    text: qsTr("Round tip")
+                                    checkable: true
+                                    checked: !editor.eraserSquare
+                                    onTriggered: {
+                                        editor.tool = Editor.Eraser;
+                                        editor.eraserSquare = false;
+                                    }
+                                }
+                                PaintMenuItem {
+                                    objectName: "eraseSquareItem"
+                                    symbol: "eraser-square"
+                                    text: qsTr("Square tip")
+                                    checkable: true
+                                    checked: editor.eraserSquare
+                                    onTriggered: {
+                                        editor.tool = Editor.Eraser;
+                                        editor.eraserSquare = true;
+                                    }
                                 }
                             }
                         }
@@ -2194,6 +2217,8 @@ ApplicationWindow {
     Item {
         objectName: "toolAdjustmentPreview"
         // View-only overlay: never consumes pointer input or changes document pixels.
+        // Child anchors must also use this parent's exact fractional center.
+        anchors.alignWhenCentered: false
         readonly property real leftEdge: Math.max(0, canvas.origin.x)
         readonly property real topEdge: Math.max(0, canvas.origin.y)
         x: canvas.x + leftEdge
@@ -2205,15 +2230,19 @@ ApplicationWindow {
         visible: !editor.busy && (sizeControl.previewActive || opacityControl.previewActive)
         Rectangle {
             objectName: "toolPreviewCircle"
+            visible: editor.tool !== Editor.Eraser
             anchors.centerIn: parent
+            anchors.alignWhenCentered: false
             width: editor.brushSize * canvas.zoom
             height: width
             radius: width / 2
-            color: editor.tool === Editor.Eraser ? (editor.transparentEraser ? "transparent" : "white") : editor.primary
-            opacity: editor.tool === Editor.Eraser ? 1 : editor.opacity / 100
+            color: editor.primary
+            opacity: editor.opacity / 100
         }
         Rectangle {
+            visible: editor.tool !== Editor.Eraser
             anchors.centerIn: parent
+            anchors.alignWhenCentered: false
             width: editor.brushSize * canvas.zoom + 2
             height: width
             radius: width / 2
@@ -2221,6 +2250,66 @@ ApplicationWindow {
             border.width: 1
             border.color: Theme.text
             opacity: 0.5
+        }
+        Item {
+            id: eraserOutline
+            objectName: "eraserAdjustmentOutline"
+            visible: editor.tool === Editor.Eraser
+            anchors.centerIn: parent
+            anchors.alignWhenCentered: false
+            width: editor.brushSize * canvas.zoom
+            height: width
+            readonly property bool square: editor.eraserSquare
+            readonly property bool outlineClipped: square ? width > Math.max(parent.width, parent.height) + 4 : width > Math.hypot(parent.width, parent.height) + 4
+            // Rectangle borders are inset; expand by their stroke width so the
+            // center of each outline follows the exact eraser footprint.
+            Rectangle {
+                anchors.centerIn: parent
+                anchors.alignWhenCentered: false
+                width: parent.width + 3
+                height: parent.height + 3
+                radius: eraserOutline.square ? 0 : width / 2
+                color: "transparent"
+                border.width: 3
+                border.color: "white"
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                anchors.alignWhenCentered: false
+                width: parent.width + 1
+                height: parent.height + 1
+                radius: eraserOutline.square ? 0 : width / 2
+                color: "transparent"
+                border.width: 1
+                border.color: "black"
+            }
+        }
+        Item {
+            objectName: "eraserPreviewCenterMarker"
+            anchors.centerIn: parent
+            anchors.alignWhenCentered: false
+            width: 8
+            height: 8
+            visible: eraserOutline.visible && eraserOutline.outlineClipped
+            Repeater {
+                model: [0, 90]
+                Rectangle {
+                    required property int modelData
+                    anchors.centerIn: parent
+                    anchors.alignWhenCentered: false
+                    width: 11
+                    height: 3
+                    rotation: modelData
+                    color: "white"
+                    Rectangle {
+                        anchors.centerIn: parent
+                        anchors.alignWhenCentered: false
+                        width: 9
+                        height: 1
+                        color: "black"
+                    }
+                }
+            }
         }
     }
     footer: ToolBar {

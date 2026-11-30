@@ -147,20 +147,27 @@ use stronger frost and light outlines. Checkmarks use neutral frosted colors, an
 selected color swatches use a bright outer ring without recoloring the swatch.
 The font picker retains its searchable per-family previews.
 
-Pencil, brush, eraser and eyedropper cursors identify the active tool over the canvas,
-with white contrast edges and tip-aligned hotspots. Right-button/Space/middle-button panning
+Pencil, brush and eyedropper cursors identify the active tool over the canvas,
+with white contrast edges and tip-aligned hotspots. The eraser uses its footprint outline. Right-button/Space/middle-button panning
 uses a hand and restores the tool cursor afterward. Shape controls show a solid
 filled drop when solid fill is active, and a small × on the outline icon when
 outline is off. See [refinement acceptance](plans/0050-appearance-refinements.md).
 
 Eraser modes are Paper white (opaque white, independent of the background/fill
-swatch) and Transparent. A small dropdown beside the eraser replaces the separate
-ribbon options group. The eraser cursor's + marks the actual erase point. Left-button
-erasing honors the chosen mode; right-drag pans in v2; strokes retain undo/redo and cancellation.
-See [eraser acceptance](plans/0051-eraser-target.md).
+swatch) and Transparent. The dropdown also offers Round and Square tips; choosing
+a tip activates the eraser without changing its mode. Round remains the default.
+The canvas cursor is an unfilled white/black outline centered on the erase point,
+with diameter or side length equal to the Size value multiplied by canvas zoom.
+The same outline appears at the center of the visible artwork while hovering or
+adjusting the Size slider, including keyboard changes. Neither preview changes
+artwork or undo history. Panning, leaving the canvas, disabling it, or starting a
+worker hides the pointer outline. Left-button strokes retain undo/redo and
+cancellation; right-button/Space/middle-button gestures pan.
+See [eraser acceptance](plans/0091-v3-drawing-tools.md).
 
-The eraser button/cursor shows a small filled patch in Paper white mode; Transparent
-uses the hollow eraser. Both menu choices carry the corresponding eraser icon.
+The eraser button shows a small filled patch in Paper white mode; Transparent
+uses the hollow eraser. Mode choices retain those icons; tip choices show an
+original circle or square outline. Both choices are independent and accessible.
 
 The selected original Open palette application icon has light and dark variants.
 The running window and Updates dialog follow Light/Dark/System immediately. The
@@ -246,6 +253,7 @@ rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotatio
 The maintainer requested the combined [v3 plan](plans/0088-version-3.md).
 The published release remains v2.2.0. Current branch work adds:
 
+- Round/square erasers with zoom-scaled pointer outlines and centered size previews.
 - Five icon-preview outline patterns: solid, dash, dot, dash-dot and dash-dot-dot.
 - Brush hardness, stamp spacing, flow and stabilization controls; quick presets
   and up to 32 locally saved named brush-setting presets.
@@ -271,4 +279,4 @@ The published release remains v2.2.0. Current branch work adds:
   version leases. Native Windows CI and installed-package acceptance are pending.
 
 These are development scope statements, not release/platform certification.
-The final PR must remain unmerged until explicit maintainer approval.
+The maintainer has authorized protected merge and publication after successful checks.

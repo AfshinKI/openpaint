@@ -58,8 +58,8 @@ int main(int argc, char* argv[]) {
 
     QCommandLineParser parser;
     parser.setApplicationDescription(
-        QCoreApplication::translate("main", "OpenPaint development preview. Pencil, eraser and "
-                                            "undo, image import and safe PNG save."));
+        QCoreApplication::translate("main", "OpenPaint. Paint, edit layered images, and import "
+                                            "or export artwork."));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption rollbackOption("rollback-update",

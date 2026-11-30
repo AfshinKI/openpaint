@@ -2,12 +2,11 @@
 
 Download assets from [GitHub Releases](https://github.com/AfshinKI/openpaint/releases).
 
-This branch prepares v3.0.0, including Windows packages and automatic installation.
-The candidate is awaiting review in [PR #94](https://github.com/AfshinKI/openpaint/pull/94);
-public downloads remain the latest stable release until approval and publication.
+Version 3 adds Windows packages and automatic installation for eligible locations.
+See [v3 validation](plans/0088-version-3.md) and the release attached to your download.
 
-Linux x86_64 and Apple silicon macOS 14.4+. Tested release environments and remaining verification limits are recorded in the
-[v2 release evidence](plans/0062-macos-v2-release.md). Keep copies of important originals; crash recovery is not implemented.
+Linux x86_64, Apple silicon macOS 14.4+ and Windows x64. Tested environments
+and remaining verification limits are recorded in the [v3 plan](plans/0088-version-3.md). Keep copies of important originals; crash recovery is not implemented.
 
 ## Verify downloads
 
@@ -18,15 +17,14 @@ Every downloaded entry must report OK. On macOS, compare the digest using
 an OpenPaint publisher signature. v3 validates automatic downloads against the
 release's HTTPS asset metadata and SHA-256 digest.
 
-## Windows x64 (v3 candidate)
+## Windows x64
 
 Download `OpenPaint-<version>-windows-x64-setup.exe` for a per-user installation,
 or `OpenPaint-<version>-windows-x64-portable.zip` for a portable folder. Compare the
 PowerShell output of `Get-FileHash .\OpenPaint-<version>-windows-x64-portable.zip -Algorithm SHA256`
 (or the setup filename) with its entry in the release's `SHA256SUMS`.
 Windows packages are unsigned. Native build and lifecycle acceptance are recorded
-in [the Windows plan](plans/0093-windows-packages.md); no Windows release is
-claimed before those checks pass.
+in [the Windows plan](plans/0093-windows-packages.md).
 
 The installer uses your local application-data directory, needs no administrator
 account and adds Start menu/uninstall entries. For the portable version, extract

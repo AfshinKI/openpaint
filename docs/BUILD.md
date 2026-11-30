@@ -222,16 +222,18 @@ Set `CMAKE_PREFIX_PATH` to the installed Qt `macos` directory, then configure:
 
 ```sh
 cmake --preset release -DOPENPAINT_INSTALL_KIND=macos \
+  -DOPENPAINT_VERSION_SUFFIX=dev.local \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 \
   -DLibArchive_INCLUDE_DIR="$(brew --prefix libarchive)/include" \
   -DLibArchive_LIBRARY="$(xcrun --show-sdk-path)/usr/lib/libarchive.tbd"
 cmake --build --preset release
 ctest --preset release
-python3 tools/package_macos.py --qt "$CMAKE_PREFIX_PATH" --version 2.0.0
+python3 tools/package_macos.py --qt "$CMAKE_PREFIX_PATH" --version 3.0.0-dev.local
 ```
 
 The package tool runs macdeployqt, generates the original app icon, signs ad-hoc,
-audits runtime paths and builds a DMG plus matching source/license inventory.
+audits runtime paths and builds a DMG, a complete-bundle update ZIP and matching
+source/license inventory.
 Developer ID signing and notarization are not configured. The Cocoa smoke tests
 need a logged-in graphical session; offscreen tests do not establish native glass
 appearance. CI runs both editor tests and selected native Cocoa workflows.
@@ -240,7 +242,8 @@ appearance. CI runs both editor tests and selected native Cocoa workflows.
 
 The v3 branch additionally links Qt Svg, PrintSupport and Widgets for restricted
 SVG raster import and native print dialogs/preview. Qt's TIFF/ICO image plugins
-and platform printsupport plugin must be included in packages. CUPS headers are
+must be included in packages. Linux additionally bundles the CUPS printsupport
+plugin; macOS and Windows use the native engines in Qt PrintSupport. CUPS headers are
 optional for compiling against the prebuilt Qt SDK; native printer operation
 still needs the platform printer service and validation. No model runtime is
 required by plain-background removal. Linux builds do not certify native Windows
@@ -249,7 +252,7 @@ or macOS behavior.
 ## Windows v3 build and packaging
 
 Use Visual Studio 2022 C++ x64 tools, PowerShell 7, Python and Inno Setup 6.
-`packaging/windows/build.ps1 -Version 3.0.0 -Suffix dev.local` installs the pinned
+`packaging/windows/build.ps1 -Version 3.0.0-dev.local -Suffix dev.local` installs the pinned
 tooling/Qt packages, builds, runs formatting/QML and behavioral checks, then
 produces the portable ZIP and per-user installer. Run it from a clean source
 checkout. Its Windows-specific Python pins are in

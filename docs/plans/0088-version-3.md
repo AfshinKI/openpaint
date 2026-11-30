@@ -15,7 +15,8 @@ Requested: icon previews for solid/dash/dot/dash-dot/dash-dot-dot outlines;
 better brushes; linear/radial gradients; layer blend modes, organization and
 protection; native printing; measured large-document improvements; grid and
 navigator; automatic updates; background removal; TIFF/ICO/SVG raster
-import/PDF export and exact monochrome output; Windows installer and portable ZIP.
+import/PDF export and exact monochrome output; Windows installer and portable ZIP;
+round/square erasers with accurate pointer outlines and centered slider previews.
 The later maintainer decision below waives publisher signing for this release.
 
 ## Behavior
@@ -44,6 +45,8 @@ Checked editing cases refer to the recorded Linux and Mac development evidence
 below; final native delivery and publication gates remain separate.
 
 - [x] Outline previews match saved line patterns, undo and reopen.
+- [x] Round/square eraser footprints match size and zoom, show a centered slider
+  preview, and preserve selection, protection, undo and redo behavior.
 - [x] Brush controls visibly affect output; gradients clip to selection and cancel cleanly.
 - [x] Blend modes and layer metadata survive undo and ORA save/reopen.
 - [x] Protected layers reject all relevant mutation paths.
@@ -65,15 +68,16 @@ No v3 binaries or website assets have been published.
 ## Progress and handoff
 
 Branch created from fetched origin/main; draft PR #94 holds the combined work.
-Next: finish native packaging/update validation and submit the completed PR for
-maintainer review. Candidate captures and metadata are prepared. Public release
-claims remain v2.2 until release acceptance is established.
+Next: finish native packaging/update and eraser validation, refresh release captures,
+and complete protected CI. The maintainer has authorized merge and publication
+after checks pass. Public release claims remain v2.2 until publication succeeds.
 
 ### Maintainer decisions
 
-- Do not merge the PR, publish release artifacts or deploy the website until the
-  maintainer reviews and explicitly gives a green light (2026-11-29). Updates to
-  the existing draft PR are authorized for implementation and CI validation.
+- The initial request held the PR for review. The later instruction, "make release
+  after checks passed successfully" (2026-11-29 local time), authorizes protected
+  merge and v3 publication after successful checks, superseding that hold.
+  The same instruction adds round/square erasers and centered size previews.
 - Signing is explicitly waived for this release. Automatic portable installation
   uses HTTPS release metadata, byte-count and SHA-256 validation; this is integrity
   checking, not publisher authentication. No signing claim is made.
@@ -101,7 +105,7 @@ against Qt's packaged PrintSupport module. Optional Vulkan headers were unavaila
 Draft PR #94 is open. The initial Windows CI run failed during Visual Studio
 shell setup, before compilation; the setup script was corrected. The next
 unfinished steps are Windows build/launcher/update validation, full CI, review
-captures and the release acceptance/explicit maintainer approval gates.
+captures and release acceptance.
 
 ### Integrated v3 candidate checkpoint
 
@@ -194,7 +198,18 @@ inaccessible DLL in the generated portable test directory. Teardown
 must wait for child-process completion and bounded filesystem cleanup before the
 candidate artifact can be retained. Linux and macOS jobs passed.
 
-Next unfinished step: finish the Windows package test teardown and retain its
-validated review artifacts. Then complete the
-review handoff in PR #94. Merge, stable publication and deployed-site verification
-remain explicitly blocked on the maintainer's green light.
+Next unfinished step: finish Windows package teardown and eraser validation,
+refresh the release captures, and pass protected CI on the final PR head. Then
+merge PR #94, dispatch the stable 3.0.0 workflow and verify published downloads
+and the deployed website, as authorized by the latest maintainer instruction.
+
+### Eraser and final local release checkpoint
+
+The new round/square eraser, zoom-scaled pointer outline and centered slider
+preview passed the Qt 6.12.1 Linux Release build and all 26 CTest suites
+(85.99 seconds). Fractional centering, maximum-size visibility, selection,
+protection, cancellation and undo/redo have targeted coverage. Formatting/QML
+lint, 70 tooling tests and repository checks passed. Release notes, build
+examples and publication instructions now describe the v3 packages and limits.
+Final native CI and refreshed captures remain the next checks before the
+authorized protected merge and stable workflow.

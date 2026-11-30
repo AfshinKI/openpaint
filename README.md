@@ -9,11 +9,10 @@ Free and open source. Editing works offline—no account or telemetry.
 [Installation guide](docs/INSTALL.md) ·
 [Report an issue](https://github.com/AfshinKI/openpaint/issues)
 
-## OpenPaint 3.0.0 release candidate
+## OpenPaint 3.0.0
 
-The v3 changes are in [PR #94](https://github.com/AfshinKI/openpaint/pull/94),
-awaiting maintainer review. Public downloads still serve the latest stable release;
-v3 has not been published.
+Version 3 adds richer painting and layer tools, printing, more image formats,
+Windows packages and automatic updates. [Release implementation and validation](https://github.com/AfshinKI/openpaint/pull/94).
 
 Screenshots are cropped to the app window with rounded outer corners.
 
@@ -25,7 +24,7 @@ Screenshots are cropped to the app window with rounded outer corners.
 
 ![OpenPaint 3.0.0 in dark mode](docs/assets/openpaint-3.0.0-dark.png)
 
-*Captured from the OpenPaint v3.0.0 candidate UI with glass enabled at 40% surface
+*Captured from the OpenPaint v3.0.0 UI with glass enabled at 40% surface
 opacity, generated demo artwork and a staged original gradient backdrop. See [capture provenance](docs/assets/README.md).
 The isolated capture harness uses generated artwork and a staged backdrop; it does not demonstrate desktop compositor blur. Unsupported glass configurations use opaque surfaces.*
 
@@ -33,6 +32,7 @@ The isolated capture harness uses generated artwork and a staged backdrop; it do
 
 - Draw with brushes, pencil, fill, shapes, splines and mixed-font text.
 - Adjust brush hardness, spacing, flow and stabilization; save named presets.
+- Erase with round or square tips, accurate size outlines and a centered slider preview.
 - Paint linear or radial gradients between your foreground and background colors.
 - Rotate active shapes with a handle and choose solid, dashed, dotted, dash-dot or dash-dot-dot outlines.
 - Paste larger images to expand the canvas automatically, with one-step undo.
@@ -55,7 +55,7 @@ Linux x86_64: choose the **Ubuntu 24.04 .deb** for app-menu integration,
 **Flatpak** for other distributions, or the **portable archive**.
 Apple silicon Macs: use the **DMG** on **macOS 14.4 or newer**. The build is
 ad-hoc signed, without Apple notarization; see the first-launch instructions.
-Windows x64 candidates include a **per-user installer** and **portable ZIP**.
+Windows x64: choose a **per-user installer** and **portable ZIP**.
 See the [installation guide](docs/INSTALL.md) for requirements, checksums and updates.
 
 Recognized stable, user-owned installations stage eligible updates for a later launch,
@@ -65,8 +65,7 @@ Crash recovery and semantic AI cutouts are not included.
 macOS uses native glass; Linux glass depends on desktop support.
 
 The [v3 implementation and acceptance plan](docs/plans/0088-version-3.md) records
-validation and platform limits. Nothing is merged or released before maintainer
-approval. macOS automatic installation requires a user-owned app and parent
+validation and platform limits. macOS automatic installation requires a user-owned app and parent
 directory, such as a private Applications folder inside your home directory;
 shared/read-only locations retain manual installation. Native updater acceptance
 is recorded in the plan.

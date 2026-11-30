@@ -622,8 +622,7 @@ class ShellTest : public QObject {
         QPainter painter(&cursors);
         int column = 0;
         QImage previous;
-        for (auto tool : {Editor::Tool::Pencil, Editor::Tool::ColorPicker, Editor::Tool::Eraser,
-                          Editor::Tool::Brush}) {
+        for (auto tool : {Editor::Tool::Pencil, Editor::Tool::ColorPicker, Editor::Tool::Brush}) {
             editor->setTool(tool);
             QCOMPARE(canvas->cursor().shape(), Qt::BitmapCursor);
             QVERIFY(!canvas->cursor().pixmap().isNull());
@@ -743,16 +742,15 @@ class ShellTest : public QObject {
         QCOMPARE(transparent->property("symbol").toString(), QString("eraser"));
         auto* eraser = window->findChild<QObject*>("eraserButton");
         QCOMPARE(eraser->property("symbol").toString(), QString("eraser-paper"));
-        const auto paperCursor =
-            window->findChild<CanvasItem*>("canvas")->cursor().pixmap().toImage();
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        QCOMPARE(canvas->cursor().shape(), Qt::BlankCursor);
         QVERIFY(paper->property("checked").toBool());
         keyClick(Qt::Key_Down);
         keyClick(Qt::Key_Down);
         keyClick(Qt::Key_Return);
         QTRY_VERIFY(editor->transparentEraser);
         QCOMPARE(eraser->property("symbol").toString(), QString("eraser"));
-        QVERIFY(window->findChild<CanvasItem*>("canvas")->cursor().pixmap().toImage() !=
-                paperCursor);
+        QCOMPARE(canvas->cursor().shape(), Qt::BlankCursor);
         QVERIFY(transparent->property("checked").toBool());
         QVERIFY(!paper->property("checked").toBool());
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
@@ -760,6 +758,88 @@ class ShellTest : public QObject {
         QVERIFY(capture("eraser-menu.png"));
         QVERIFY(QMetaObject::invokeMethod(paper, "click"));
         QVERIFY(!editor->transparentEraser);
+        auto* round = window->findChild<QObject*>("eraseRoundItem");
+        auto* square = window->findChild<QObject*>("eraseSquareItem");
+        QVERIFY(round && square);
+        QVERIFY(round->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        auto* squareItem = qobject_cast<QQuickItem*>(square);
+        QVERIFY(squareItem);
+        squareItem->forceActiveFocus();
+        keyClick(Qt::Key_Return);
+        QTRY_VERIFY(editor->eraserSquare());
+        QCOMPARE(editor->tool(), Editor::Tool::Eraser);
+        QVERIFY(!editor->transparentEraser);
+        QVERIFY(square->property("checked").toBool());
+        QVERIFY(!round->property("checked").toBool());
+        editor->setProperty("transparentEraser", true);
+        editor->setTool(Editor::Tool::Pencil);
+        QVERIFY(QMetaObject::invokeMethod(round, "triggered"));
+        QCOMPARE(editor->tool(), Editor::Tool::Eraser);
+        QVERIFY(!editor->eraserSquare());
+        QVERIFY(editor->transparentEraser);
+
+        QVERIFY(tabTo("strokeSize"));
+        editor->setProperty("brushSize", 48);
+        keyClick(Qt::Key_Up);
+        auto* preview = window->findChild<QQuickItem*>("toolAdjustmentPreview");
+        auto* outline = window->findChild<QQuickItem*>("eraserAdjustmentOutline");
+        auto* circle = window->findChild<QQuickItem*>("toolPreviewCircle");
+        QVERIFY(preview && outline && circle);
+        QTRY_VERIFY(preview->isVisible());
+        QVERIFY(outline->isVisible());
+        QVERIFY(!circle->isVisible());
+        QCOMPARE(outline->width(), editor->brushSize * canvas->zoom());
+        QCOMPARE(outline->height(), outline->width());
+        QVERIFY(!outline->property("square").toBool());
+        QCOMPARE(outline->x() + outline->width() / 2, preview->width() / 2);
+        QCOMPARE(outline->y() + outline->height() / 2, preview->height() / 2);
+        canvas->zoomAt(2.5, {canvas->width() / 2, canvas->height() / 2});
+        QCOMPARE(outline->width(), editor->brushSize * canvas->zoom());
+        editor->setEraserSquare(true);
+        QVERIFY(outline->property("square").toBool());
+        for (auto* border : outline->childItems())
+            QCOMPARE(border->property("color").value<QColor>().alpha(), 0);
+        // The center preview follows the visible artwork, even when it is panned.
+        canvas->centerOn({50, 50});
+        const QRectF artwork(canvas->origin(), QSizeF(editor->imageSize()) * canvas->zoom());
+        const auto visible = artwork.intersected(canvas->boundingRect());
+        const auto previewCenter = [&] {
+            return outline->mapToItem(canvas, {outline->width() / 2, outline->height() / 2});
+        };
+        const auto centerDiagnostics = [&] {
+            QString result;
+            QDebug stream(&result);
+            stream << "actual" << previewCenter() << "expected" << visible.center() << "origin"
+                   << canvas->origin() << "canvas" << canvas->position() << canvas->size()
+                   << "bounds" << canvas->boundingRect() << "preview" << preview->position()
+                   << preview->size() << "outline" << outline->position() << outline->size();
+            return result;
+        };
+        QTRY_VERIFY2(QLineF(previewCenter(), visible.center()).length() < 0.001,
+                     qPrintable(centerDiagnostics()));
+        QTRY_VERIFY(!preview->isVisible());
+        // A pointer adjustment also keeps the center preview visible while held.
+        auto* slider = window->findChild<QQuickItem*>("strokeSize");
+        QVERIFY(slider);
+        const auto sliderPoint =
+            slider->mapToScene({slider->width() / 2, slider->height() / 3}).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, sliderPoint);
+        QTRY_VERIFY(preview->isVisible());
+        QCOMPARE(outline->width(), editor->brushSize * canvas->zoom());
+        QTest::mouseRelease(window, Qt::LeftButton, {}, sliderPoint);
+        auto* centerMarker = window->findChild<QQuickItem*>("eraserPreviewCenterMarker");
+        QVERIFY(centerMarker);
+        QVERIFY(!centerMarker->isVisible());
+        editor->setProperty("brushSize", 128);
+        canvas->zoomBy(32 / canvas->zoom());
+        canvas->centerOn(QPointF(editor->imageSize().width(), editor->imageSize().height()) / 2);
+        for (bool squareTip : {false, true}) {
+            editor->setEraserSquare(squareTip);
+            QTRY_VERIFY(centerMarker->isVisible());
+            QCOMPARE(outline->width(), 4096.0); // The cue never shrinks the actual outline.
+        }
         QCOMPARE(window->findChild<QQuickItem*>("mainToolbar")->width(), toolbarWidth);
         QCOMPARE(editor->image(), original);
         QVERIFY(!editor->dirty());
@@ -2995,6 +3075,32 @@ class ShellTest : public QObject {
         QTest::qWait(250);
         QVERIFY(releaseCapture(prefix + "-file-print-light.png"));
         QVERIFY(QMetaObject::invokeMethod(fileMenu, "close"));
+        QTRY_VERIFY(!fileMenu->property("visible").toBool());
+        editor->setTool(Editor::Tool::Eraser);
+        auto* eraserMenu = window->findChild<QObject*>("eraserMenu");
+        auto* sizeSlider = window->findChild<QQuickItem*>("strokeSize");
+        auto* sizePreview = window->findChild<QQuickItem*>("toolAdjustmentPreview");
+        QVERIFY(eraserMenu && sizeSlider && sizePreview);
+        QVERIFY(QMetaObject::invokeMethod(eraserMenu, "open"));
+        QTRY_VERIFY(eraserMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-eraser-shapes-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(eraserMenu, "close"));
+        QTRY_VERIFY(!eraserMenu->property("visible").toBool());
+        for (bool square : {false, true}) {
+            const QString theme = square ? "dark" : "light";
+            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>(theme + "ThemeAction"),
+                                              "trigger", Q_ARG(QObject*, nullptr)));
+            editor->setEraserSquare(square);
+            editor->setProperty("brushSize", 80);
+            sizeSlider->forceActiveFocus();
+            keyClick(Qt::Key_Up);
+            QTRY_VERIFY(sizePreview->isVisible());
+            QTest::qWait(150);
+            QVERIFY(releaseCapture(
+                prefix + (square ? "-eraser-square-dark.png" : "-eraser-round-light.png")));
+        }
+        QVERIFY(!editor->dirty());
     }
     void fileMenuBackdropBlur_data() {
         QTest::addColumn<bool>("dark");
@@ -3462,9 +3568,11 @@ class ShellTest : public QObject {
     void toolIconCursors() {
         auto* editor = window->findChild<Editor*>("editor");
         auto* canvas = window->findChild<CanvasItem*>("canvas");
-        for (auto tool : {Editor::Tool::Pencil, Editor::Tool::Brush, Editor::Tool::Eraser,
-                          Editor::Tool::Fill, Editor::Tool::ColorPicker, Editor::Tool::Select,
-                          Editor::Tool::Text, Editor::Tool::Shape, Editor::Tool::Zoom}) {
+        editor->setTool(Editor::Tool::Eraser);
+        QCOMPARE(canvas->cursor().shape(), Qt::BlankCursor);
+        for (auto tool : {Editor::Tool::Pencil, Editor::Tool::Brush, Editor::Tool::Fill,
+                          Editor::Tool::ColorPicker, Editor::Tool::Select, Editor::Tool::Text,
+                          Editor::Tool::Shape, Editor::Tool::Zoom}) {
             editor->setTool(tool);
             QVERIFY(!canvas->cursor().pixmap().isNull());
             const QPoint expectedTip =

@@ -7,6 +7,7 @@
 #include <QPainter>
 #include <QWheelEvent>
 #include <QtTest>
+#include <cmath>
 #include <limits>
 
 class TestEditor : public Editor {
@@ -71,6 +72,117 @@ class InputCanvas : public CanvasItem {
 class CanvasTest : public QObject {
     Q_OBJECT
   private slots:
+    void oversizedEraserRetainsLocationCue() {
+        TestEditor editor;
+        InputCanvas canvas;
+        canvas.setEditor(&editor);
+        editor.setTool(Editor::Tool::Eraser);
+        editor.setProperty("brushSize", 128);
+        const auto original = editor.image();
+        canvas.zoomBy(32 / canvas.zoom());
+        const QPointF point(500, 300);
+        canvas.centerOn(point);
+        const QPoint center = canvas.fromDocument(point).toPoint();
+        const auto render = [&] {
+            QImage image(1200, 696, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            canvas.paint(&painter);
+            return image;
+        };
+        const auto baseline = render();
+        for (bool square : {false, true}) {
+            editor.setEraserSquare(square);
+            canvas.hover(point);
+            const auto cue = render();
+            QVERIFY(cue.pixel(center) != baseline.pixel(center));
+            QVERIFY(cue != baseline);
+            // Only the center cue is visible; the true 4096px outline stays offscreen.
+            QRect changed;
+            for (int y = 0; y < cue.height(); ++y)
+                for (int x = 0; x < cue.width(); ++x)
+                    if (cue.pixel(x, y) != baseline.pixel(x, y))
+                        changed = changed.united(QRect(x, y, 1, 1));
+            QVERIFY(QRect(center - QPoint(6, 6), QSize(13, 13)).contains(changed));
+            canvas.leave();
+            QCOMPARE(render(), baseline);
+        }
+        QCOMPARE(editor.image(), original);
+        QVERIFY(!editor.dirty());
+        QVERIFY(!editor.canUndo());
+    }
+    void eraserOutlineMatchesFootprint_data() {
+        QTest::addColumn<int>("size");
+        QTest::addColumn<qreal>("zoom");
+        QTest::addColumn<bool>("square");
+        for (int size : {12, 13, 20})
+            for (qreal zoom : {0.5, 1.0, 2.5, 32.0})
+                for (bool square : {false, true})
+                    QTest::newRow(qPrintable(QString("%1-%2-%3").arg(size).arg(zoom).arg(square)))
+                        << size << zoom << square;
+    }
+    void eraserOutlineMatchesFootprint() {
+        QFETCH(int, size);
+        QFETCH(qreal, zoom);
+        QFETCH(bool, square);
+        TestEditor editor;
+        InputCanvas canvas;
+        canvas.setEditor(&editor);
+        editor.setTool(Editor::Tool::Eraser);
+        editor.setProperty("brushSize", size);
+        editor.setEraserSquare(square);
+        const auto original = editor.image();
+        canvas.zoomAt(zoom / canvas.zoom(), {600, 348});
+        canvas.centerOn({500.25, 300.75});
+        const QPointF center(600.25, 348.75);
+        const auto point = canvas.toDocument(center);
+        const auto render = [&] {
+            QImage image(1200, 696, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            canvas.paint(&painter);
+            return image;
+        };
+        const auto baseline = render();
+        canvas.hover(point);
+        QCOMPARE(canvas.cursor().shape(), Qt::BlankCursor);
+        const auto outlined = render();
+        QVERIFY(outlined != baseline);
+        // An outline never fills or obscures the interior of the tip.
+        QCOMPARE(outlined.pixel(center.toPoint()), baseline.pixel(center.toPoint()));
+        const qreal diameter = size * zoom;
+        const QRectF footprint(center - QPointF(diameter / 2, diameter / 2),
+                               QSizeF(diameter, diameter));
+        QRect changed;
+        for (int y = 0; y < outlined.height(); ++y)
+            for (int x = 0; x < outlined.width(); ++x)
+                if (outlined.pixel(x, y) != baseline.pixel(x, y))
+                    changed = changed.united(QRect(x, y, 1, 1));
+        QVERIFY(footprint.adjusted(-2, -2, 2, 2).toAlignedRect().contains(changed));
+        QVERIFY(changed.width() >= std::floor(diameter) - 1);
+        QVERIFY(changed.height() >= std::floor(diameter) - 1);
+        if (diameter >= 12) {
+            const QPoint corner(int(std::floor(footprint.left())),
+                                int(std::floor(footprint.top())));
+            QCOMPARE(outlined.pixel(corner) != baseline.pixel(corner), square);
+        }
+        editor.setProperty("transparentEraser", true);
+        QCOMPARE(render(), outlined); // The shape outline does not encode the erase mode.
+        canvas.key(Qt::Key_Space);
+        QCOMPARE(canvas.cursor().shape(), Qt::OpenHandCursor);
+        QCOMPARE(render(), baseline);
+        canvas.key(Qt::Key_Space, false);
+        QCOMPARE(render(), outlined);
+        canvas.setEnabled(false);
+        QCOMPARE(render(), baseline);
+        canvas.setEnabled(true);
+        QCOMPARE(render(), outlined);
+        canvas.leave();
+        QCOMPARE(render(), baseline);
+        QCOMPARE(editor.image(), original);
+        QVERIFY(!editor.dirty());
+        QVERIFY(!editor.canUndo());
+    }
     void gridAndNavigatorNeverEditPixels() {
         TestEditor editor;
         InputCanvas canvas;

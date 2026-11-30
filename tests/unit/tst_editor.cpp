@@ -509,6 +509,57 @@ class EditorTest : public QObject {
             }
         }
     }
+    void eraserShapeSettingsAndStrokeCapture() {
+        SampleEditor editor;
+        QImage fixture(48, 32, QImage::Format_ARGB32_Premultiplied);
+        fixture.fill(Qt::red);
+        fixture.setColorSpace(QColorSpace::SRgb);
+        editor.reset(fixture);
+        QVERIFY(!editor.eraserSquare());
+        QSignalSpy settings(&editor, &Editor::settingsChanged);
+        QSignalSpy shape(&editor, &Editor::eraserSquareChanged);
+        QVERIFY(editor.setProperty("eraserSquare", true));
+        QVERIFY(editor.eraserSquare());
+        QCOMPARE(settings.count(), 1);
+        QCOMPARE(shape.count(), 1);
+        editor.setEraserSquare(true);
+        QCOMPARE(settings.count(), 1);
+        QCOMPARE(editor.image(), fixture);
+        QVERIFY(!editor.dirty());
+        QVERIFY(!editor.canUndo());
+        editor.setTool(Editor::Tool::Eraser);
+        for (const bool square : {false, true}) {
+            for (const bool transparent : {false, true}) {
+                editor.setEraserSquare(square);
+                editor.transparentEraser = transparent;
+                editor.brushSize = 10;
+                editor.begin({12, 12}, false);
+                // Settings remain available, but a running stroke retains its tip,
+                // width and paper/transparent mode until release or cancellation.
+                editor.setEraserSquare(!square);
+                editor.transparentEraser = !transparent;
+                editor.brushSize = 2;
+                editor.extend({26, 12});
+                editor.endGesture();
+                const auto erased = editor.image();
+                const auto target = transparent ? QColor(Qt::transparent) : QColor(Qt::white);
+                QCOMPARE(erased.pixelColor(26, 12), target);
+                QCOMPARE(erased.pixelColor(30, 16), square ? target : QColor(Qt::red));
+                QCOMPARE(erased.pixelColor(31, 16), QColor(Qt::red));
+                editor.undo();
+                QCOMPARE(editor.image(), fixture);
+                QVERIFY(!editor.canUndo());
+                editor.redo();
+                QCOMPARE(editor.image(), erased);
+                editor.undo();
+                editor.begin({12, 12}, false);
+                editor.extend({26, 12});
+                editor.cancel();
+                QCOMPARE(editor.image(), fixture);
+                QVERIFY(!editor.canUndo());
+            }
+        }
+    }
     void fillAlwaysSmoothAndExact() {
         SampleEditor editor;
         QImage fixture(12, 8, QImage::Format_ARGB32_Premultiplied);

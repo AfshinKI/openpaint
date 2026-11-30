@@ -40,6 +40,18 @@ single undo command. If finishing a gradient starts a worker, New/Open/Save wait
 for that edit to complete instead of using its old pixels; Save reports failure
 and can be retried after completion. These tools never use the network.
 
+The maintainer's eraser follow-up adds an independent Round/Square tip choice
+beside the existing Paper white/Transparent modes. Round remains the default.
+The canvas paints a transparent, contrasting white/black outline centered on the
+pointer with the same geometric diameter/side length as the eraser, scaled by
+zoom. It uses a view overlay rather than a hardware bitmap cursor so large tips
+are not limited by the operating system's cursor dimensions. Panning temporarily
+restores the hand cursor. If an oversized outline fully surrounds the clipped
+viewport, a small contrasting center cross retains the pointer/preview location;
+the footprint itself stays at its true size. While the size slider is adjusted or hovered, the same
+outline appears at the center of the visible artwork intersection; it never
+changes pixels, saved state or history. Other tools retain their existing preview.
+
 ## Acceptance cases
 
 - [x] Each outline style produces distinct deterministic raster output and has a
@@ -54,6 +66,14 @@ and can be retried after completion. These tools never use the network.
   produce expected pixels; invalid input and cancellation yield no candidate.
 - [x] Preview cancel preserves original pixels; commit, undo and redo preserve
   exact output. UI controls are keyboard accessible.
+- [x] Eraser round output retains its default geometry; square tips differ at
+  corners for odd/even sizes. Both modes clip selection, honor locks, and support
+  undo, redo and cancellation. Each stroke captures its size, mode and shape.
+- [x] The pointer outline and centered size preview match the eraser's geometric
+  footprint at fractional and high zoom, with no filled preview covering artwork.
+  Size 128 at 3200% retains a center cue when the outline is entirely offscreen.
+- [x] Round/Square and Paper white/Transparent choices are independent and keyboard
+  accessible. Hover, slider changes, shape changes and panning never dirty artwork.
 
 ## Implementation
 
@@ -82,3 +102,16 @@ platform input and final release captures remain release gates.
 - [x] Rasterizers and controls.
 - [x] Linux integration and behavioral validation.
 - [ ] Native platform and final release validation.
+
+### Eraser follow-up validation (2026-11-30 UTC)
+
+The Qt 6.12.1 Linux Release build passed all 26 CTest suites in 85.99 seconds,
+including odd/even tip geometry, diagonal square sweeps, selection holes, locks,
+cancel/undo/redo, captured stroke settings, fractional/high-zoom outlines and
+keyboard/pointer slider controls. The centered overlay disables Qt anchor rounding
+on both its clipping parent and children; the panned-center assertion retains a
+0.001-pixel tolerance. At size 128 and 3200% zoom, a center cue remains visible
+without reducing the actual footprint. Round raster coverage retains the existing
+antialiasing fringe; square geometry has exact bounds. Formatting for 130 C++/QML
+files, QML lint, 70 tooling tests and repository checks passed. Native final-head
+CI and refreshed release capture verification follow this checkpoint.

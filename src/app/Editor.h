@@ -100,6 +100,7 @@ class Editor : public QObject {
     Q_PROPERTY(int brushSize MEMBER brushSize NOTIFY settingsChanged)
     Q_PROPERTY(Tool tool READ tool WRITE setTool NOTIFY settingsChanged)
     Q_PROPERTY(bool transparentEraser MEMBER transparentEraser NOTIFY settingsChanged)
+    Q_PROPERTY(bool eraserSquare READ eraserSquare WRITE setEraserSquare NOTIFY eraserSquareChanged)
   public:
     QVariantList layers() const;
     QImage layerImage(int index) const {
@@ -150,6 +151,10 @@ class Editor : public QObject {
         return tool_;
     }
     void setTool(Tool tool);
+    bool eraserSquare() const {
+        return eraserSquare_;
+    }
+    void setEraserSquare(bool square);
     bool editingSecondary() const {
         return editingSecondary_;
     }
@@ -362,6 +367,7 @@ class Editor : public QObject {
     bool textBold = false, textItalic = false, textUnderline = false, textStrikeout = false,
          textBackground = false;
   signals:
+    void eraserSquareChanged();
     void brushPresetsChanged();
     void guidesChanged();
     void changed();
@@ -378,6 +384,7 @@ class Editor : public QObject {
     void pixelsChanged(QRect rect);
 
   private:
+    bool eraserSquare_ = false;
     bool smartGuides_ = false;
     QPointF guidePosition_{-1, -1};
     void layerChanged(bool success);
