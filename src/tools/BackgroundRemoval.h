@@ -6,4 +6,4 @@ namespace openpaint {
 FillResult removeBackground(const QImage& source, int tolerance,
                             const std::shared_ptr<std::atomic_bool>& cancelled,
                             const QRegion& selection = {});
-}
+} // namespace openpaint

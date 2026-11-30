@@ -106,10 +106,17 @@ QRect Brush::extend(QImage& image, const QImage& original, QPointF point) {
     if (settings_.stabilization > 0) {
         // Distance-weighted smoothing keeps the response independent of event timing.
         // Keep the trailing endpoint on release; never add an unpreviewed snap stroke.
+        const QPointF segment = point - inputPrevious_;
         const qreal distance = QLineF(inputPrevious_, point).length();
-        const qreal weight = -std::expm1(-distance / (settings_.stabilization * 0.25));
+        if (distance > 1e-9) {
+            const qreal trail = settings_.stabilization * 0.25;
+            const qreal weight = -std::expm1(-distance / trail);
+            // Integrate the linearly moving input exactly, so subdividing a
+            // straight input segment does not alter the filtered endpoint.
+            filtered_ = inputPrevious_ + segment * (1 - trail * weight / distance) +
+                        (filtered_ - inputPrevious_) * (1 - weight);
+        }
         inputPrevious_ = point;
-        filtered_ += (point - filtered_) * weight;
         point = filtered_;
     }
     QRect dirty;

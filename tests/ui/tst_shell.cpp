@@ -126,6 +126,38 @@ class ShellTest : public QObject {
         QTRY_VERIFY(qAbs(slider->property("value").toDouble() - std::log2(canvas->zoom())) < 0.001);
         QCOMPARE(editor->image(), original);
     }
+    void brushSettingsWorkflow() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* dialog = window->findChild<QObject*>("brushOptions");
+        QVERIFY(editor && dialog);
+        editor->setTool(Editor::Tool::Brush);
+        const auto pixels = editor->image();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        for (const auto& name :
+             {"brushHardness", "brushSpacing", "brushStabilization", "brushFlow"}) {
+            auto* input = window->findChild<QQuickItem*>(name);
+            QVERIFY(input);
+            input->forceActiveFocus();
+            const int before = input->property("value").toInt();
+            keyClick(before == 100 ? Qt::Key_Down : Qt::Key_Up);
+            QVERIFY(input->property("value").toInt() != before);
+            QCOMPARE(editor->property(name).toInt(), input->property("value").toInt());
+        }
+        auto* name = window->findChild<QObject*>("brushPresetName");
+        auto* save = window->findChild<QObject*>("saveBrushPresetButton");
+        QVERIFY(name && save);
+        name->setProperty("text", "Generated review preset");
+        QVERIFY(save->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+        QVERIFY(editor->brushPresets().contains("Generated review preset"));
+        window->resize(1024, 640);
+        QVERIFY(capture("v3-brush-settings-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        editor->removeBrushPreset("Generated review preset");
+        QCOMPARE(editor->image(), pixels);
+        QVERIFY(!editor->dirty());
+    }
     void gridAndNavigatorWorkflow() {
         auto* editor = window->findChild<Editor*>("editor");
         auto* canvas = window->findChild<CanvasItem*>("canvas");
@@ -181,6 +213,7 @@ class ShellTest : public QObject {
         QVERIFY(QLineF(center(), QPointF(editor->imageSize().width() * .25,
                                          editor->imageSize().height() * .25))
                     .length() < 8);
+        QVERIFY(capture("v3-grid-navigator-light.png"));
         QCOMPARE(editor->image(), pixels);
         QVERIFY(!editor->dirty());
         QVERIFY(!editor->canUndo());

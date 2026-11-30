@@ -72,3 +72,22 @@ and public release claims remain v2.2 until release acceptance is established.
 - Portable installation stages a separate version and activates on next launch;
   it never forces a restart while artwork is open. System packages/Flatpak remain
   package-manager owned; unsupported installations retain manual guidance.
+
+### Linux development validation checkpoint
+
+On 2026-11-29, the Qt 6.12.1 GCC Debug build completed. `format-check` and
+`qml-lint` passed, and `ctest --preset dev --output-on-failure` passed all 23
+registered suites (82.59 seconds), including drawing tools, printing, portable
+updates, layers, editor lifecycle and all shell shards. Tooling unittest discovery
+passed 49 tests. `tools/check_repo.py` and `git diff --check` passed.
+
+This checkpoint precedes the Windows automatic-update backend. It is not native
+Windows/macOS/printer certification or a public upgrade test. Local libarchive
+headers used the existing unpacked development package and installed runtime;
+CUPS development headers were unavailable, while print/PDF/cancel tests passed
+against Qt's packaged PrintSupport module. Optional Vulkan headers were unavailable.
+
+Draft PR #94 is open. The initial Windows CI run failed during Visual Studio
+shell setup, before compilation; the setup script was corrected. The next
+unfinished steps are Windows build/launcher/update validation, full CI, review
+captures and the release acceptance/explicit maintainer approval gates.

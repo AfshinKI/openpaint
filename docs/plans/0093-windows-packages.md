@@ -40,7 +40,7 @@ Reference documentation: [Qt deployment](https://doc.qt.io/qt-6/windows-deployme
 - [ ] Audits find required Qt/QML, TIFF/ICO/WebP, print support, libarchive/zlib and CRT.
 - [ ] ZIP launches from an extracted directory with development paths removed.
 - [ ] Per-user install, same-version reinstall and uninstall complete without deleting user artwork.
-- [ ] Release staging rejects missing/tampered Windows artifacts or mismatched source provenance.
+- [x] Release staging rejects missing/tampered Windows artifacts or mismatched source provenance.
 - [ ] Windows desktop draw/save/reopen, print and native file-dialog evidence is recorded.
 - [ ] Windows automatic update backend is implemented and validated before claiming v3 automatic updates on Windows.
 
@@ -52,6 +52,18 @@ No build or installer result is claimed until its recorded run passes.
 
 ## Progress and handoff
 
-- [ ] Packaging implementation and tooling tests.
+- [x] Packaging implementation and tooling tests.
 - [ ] Run Windows CI and fix observed failures.
 - [ ] Record native desktop and upgrade evidence before release review.
+
+Local validation: four Windows packaging tests and four release staging/publication
+tests passed, including required runtime inventory, ZIP layout, injected version
+rejection, debug/path/link rejection and missing/tampered Windows artifacts.
+Repository checks and YAML/Python/JSON syntax checks passed. Windows native jobs
+have not run yet. Dependencies use a release-only v143 triplet with path mapping
+and filename-only PDB references; these checks must pass on the actual CI build.
+
+Initial PR #94 run 46329013297 reached the Windows runner but failed before
+compilation because nested cmd.exe quoting broke the Visual Studio path.
+The build now invokes Microsoft's documented Launch-VsDevShell.ps1 directly;
+a rerun is required. This was infrastructure setup, not native application evidence.

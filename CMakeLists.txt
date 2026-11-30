@@ -93,7 +93,7 @@ if(BUILD_TESTING)
     add_test(NAME printing COMMAND openpaint_print_tests)
     qt_add_executable(openpaint_portableupdates_tests tests/unit/tst_portableupdates.cpp)
     target_link_libraries(openpaint_portableupdates_tests PRIVATE openpaint_ui Qt6::Test LibArchive::LibArchive)
-    if(UNIX)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME portable-updates COMMAND openpaint_portableupdates_tests)
     endif()
     qt_add_executable(openpaint_layers_tests tests/unit/tst_layers.cpp)
@@ -221,6 +221,7 @@ if(BUILD_TESTING)
         actualFloatingPanelBlur
         fileMenuBackdropBlur)
     add_shell_tests(shell-controls
+        brushSettingsWorkflow
         shapeRotationHandle
         dashedOutlineMenu
         brushMainActivation

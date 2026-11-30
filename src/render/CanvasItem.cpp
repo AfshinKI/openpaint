@@ -79,6 +79,9 @@ void CanvasItem::updateToolCursor() {
                      : editor_->freeFormSelection ? "lasso"
                                                   : "selection";
             break;
+        case Editor::Tool::Gradient:
+            symbol = "gradient";
+            break;
         case Editor::Tool::Fill:
             symbol = editor_->fillAllMatching ? "fill-all" : "fill";
             break;
@@ -165,23 +168,26 @@ void CanvasItem::updateToolCursor() {
     setCursor(cursors.value(key));
 }
 void CanvasItem::setGridVisible(bool visible) {
-    if (gridVisible_ == visible) return;
+    if (gridVisible_ == visible)
+        return;
     gridVisible_ = visible;
     emit gridChanged();
     update();
 }
 void CanvasItem::setGridSpacing(int pixels) {
-    if (pixels < 1 || pixels > 1024 || pixels == gridSpacing_) return;
+    if (pixels < 1 || pixels > 1024 || pixels == gridSpacing_)
+        return;
     gridSpacing_ = pixels;
     emit gridChanged();
     update();
 }
 void CanvasItem::centerOn(QPointF point) {
-    if (!editor_ || !std::isfinite(point.x()) || !std::isfinite(point.y())) return;
+    if (!editor_ || !std::isfinite(point.x()) || !std::isfinite(point.y()))
+        return;
     finishGesture();
     point.setX(std::clamp(point.x(), 0.0, double(editor_->imageSize().width())));
     point.setY(std::clamp(point.y(), 0.0, double(editor_->imageSize().height())));
-    origin_ = QPointF(width()/2, height()/2) - point * zoom_;
+    origin_ = QPointF(width() / 2, height() / 2) - point * zoom_;
     fitted_ = false;
     emit viewportChanged();
     update();
@@ -253,9 +259,11 @@ void CanvasItem::paint(QPainter* painter) {
         const int left = std::max(0, int(std::floor(visible.left() / gridSpacing_)) * gridSpacing_);
         const int top = std::max(0, int(std::floor(visible.top() / gridSpacing_)) * gridSpacing_);
         for (int x = left; x <= visible.right(); x += gridSpacing_)
-            painter->drawLine(fromDocument({qreal(x), visible.top()}), fromDocument({qreal(x), visible.bottom()}));
+            painter->drawLine(fromDocument({qreal(x), visible.top()}),
+                              fromDocument({qreal(x), visible.bottom()}));
         for (int y = top; y <= visible.bottom(); y += gridSpacing_)
-            painter->drawLine(fromDocument({visible.left(), qreal(y)}), fromDocument({visible.right(), qreal(y)}));
+            painter->drawLine(fromDocument({visible.left(), qreal(y)}),
+                              fromDocument({visible.right(), qreal(y)}));
         painter->restore();
     }
     if (editor_->gradientActive()) {

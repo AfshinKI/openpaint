@@ -34,4 +34,6 @@ class PortableUpdate {
     static void acknowledgeStartup();
     static bool rollback(const QString& failedSlot, const QString& installation = {});
     static void cleanup(const QString& root);
+    static QString failedVersion(const QString& root);
+    static bool clearFailure(const QString& root);
 };

@@ -50,8 +50,9 @@ class DrawingToolsTest : public QObject {
         QVERIFY(hard != soft);
         QVERIFY(hard != spaced);
         QVERIFY(hard != lowFlow);
-        for (const auto settings : {BrushSettings{}, BrushSettings{0, 15, 100},
-                                    BrushSettings{100, 150, 100}, BrushSettings{40, 8, 10}})
+        for (const auto settings :
+             {BrushSettings{}, BrushSettings{0, 15, 100}, BrushSettings{100, 150, 100},
+              BrushSettings{40, 8, 10}, BrushSettings{100, 15, 100, 70}})
             QCOMPARE(stroke(settings, false), stroke(settings, true));
         QImage original(128, 64, QImage::Format_ARGB32_Premultiplied);
         original.fill(Qt::white);

@@ -44,8 +44,12 @@ class CanvasItem : public QQuickPaintedItem {
         return fitLeftInset_;
     }
     void setFitLeftInset(qreal inset);
-    bool gridVisible() const { return gridVisible_; }
-    int gridSpacing() const { return gridSpacing_; }
+    bool gridVisible() const {
+        return gridVisible_;
+    }
+    int gridSpacing() const {
+        return gridSpacing_;
+    }
     void setGridVisible(bool visible);
     void setGridSpacing(int pixels);
     Q_INVOKABLE void centerOn(QPointF point);

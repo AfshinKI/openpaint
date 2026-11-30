@@ -3,9 +3,9 @@
 #include "platform/AppInfo.h"
 #include "platform/WindowStartup.h"
 #include "updates/PortableUpdate.h"
+#include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
-#include <QApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
@@ -29,7 +29,8 @@ int main(int argc, char* argv[]) {
                                             "undo, image import and safe PNG save."));
     parser.addHelpOption();
     parser.addVersionOption();
-    const QCommandLineOption rollbackOption("rollback-update", "Roll back an unconfirmed portable update.", "slot");
+    const QCommandLineOption rollbackOption("rollback-update",
+                                            "Roll back an unconfirmed portable update.", "slot");
     parser.addOption(rollbackOption);
     parser.addPositionalArgument(QStringLiteral("image"),
                                  QCoreApplication::translate("main", "One local image to open."),
@@ -53,9 +54,9 @@ int main(int argc, char* argv[]) {
     engine.loadFromModule("OpenPaint", "Main");
     if (!engine.rootObjects().isEmpty()) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
-            QObject::connect(window, &QQuickWindow::frameSwapped, &app,
-                             [] { PortableUpdate::acknowledgeStartup(); },
-                             Qt::SingleShotConnection);
+            QObject::connect(
+                window, &QQuickWindow::frameSwapped, &app,
+                [] { PortableUpdate::acknowledgeStartup(); }, Qt::SingleShotConnection);
             revealAfterFirstFrame(window);
         }
     }

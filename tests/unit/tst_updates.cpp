@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "updates/UpdateService.h"
+#include <QCryptographicHash>
+#include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
@@ -13,6 +16,7 @@ struct Response {
     QNetworkReply::NetworkError error = QNetworkReply::NoError;
     QList<QPair<QByteArray, QByteArray>> headers;
     bool finish = true;
+    QUrl redirect;
 };
 class FakeReply : public QNetworkReply {
   public:
@@ -22,6 +26,8 @@ class FakeReply : public QNetworkReply {
         setUrl(request.url());
         setOperation(QNetworkAccessManager::GetOperation);
         setAttribute(QNetworkRequest::HttpStatusCodeAttribute, response.status);
+        if (!response.redirect.isEmpty())
+            setAttribute(QNetworkRequest::RedirectionTargetAttribute, response.redirect);
         for (const auto& header : response.headers)
             setRawHeader(header.first, header.second);
         open(QIODevice::ReadOnly);
@@ -66,6 +72,7 @@ class FakeReply : public QNetworkReply {
 class FakeNetwork : public QNetworkAccessManager {
   public:
     Response next;
+    QList<Response> queued;
     QList<QNetworkRequest> requests;
 
   protected:
@@ -73,12 +80,88 @@ class FakeNetwork : public QNetworkAccessManager {
                                  QIODevice* outgoing) override {
         Q_ASSERT(operation == GetOperation && !outgoing);
         requests.append(request);
-        return new FakeReply(request, next, this);
+        return new FakeReply(request, queued.isEmpty() ? next : queued.takeFirst(), this);
     }
 };
 class UpdatesTest : public QObject {
     Q_OBJECT
   private slots:
+    void portableDownloadFailures_data() {
+        QTest::addColumn<QString>("kind");
+        for (const auto kind : {"truncated", "oversized", "checksum", "redirect",
+                                "insecure-redirect", "tls", "cancel"})
+            QTest::newRow(kind) << QString::fromLatin1(kind);
+    }
+    void portableDownloadFailures() {
+#ifndef Q_OS_LINUX
+        QSKIP("The portable automatic installer is a Linux backend.");
+#endif
+        QFETCH(QString, kind);
+        QTemporaryDir directory;
+        QFile marker(directory.filePath("openpaint-portable.json"));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        marker.write(R"({"schema":1,"version":"3.0.0","architecture":"x86_64"})");
+        marker.close();
+        const QByteArray expected("a small synthetic download");
+        const QString name("OpenPaint-999.0.0-linux-x86_64.tar.gz");
+        const QJsonObject asset{
+            {"name", name},
+            {"state", "uploaded"},
+            {"size", expected.size()},
+            {"digest",
+             "sha256:" +
+                 QString::fromLatin1(
+                     QCryptographicHash::hash(expected, QCryptographicHash::Sha256).toHex())},
+            {"browser_download_url",
+             "https://github.com/AfshinKI/openpaint/releases/download/v999.0.0/" + name}};
+        Response metadata;
+        metadata.body = QJsonDocument(QJsonObject{{"tag_name", "v999.0.0"},
+                                                  {"draft", false},
+                                                  {"prerelease", false},
+                                                  {"assets", QJsonArray{asset}}})
+                            .toJson();
+        Response download;
+        download.body = expected;
+        if (kind == "truncated")
+            download.body.chop(1);
+        if (kind == "oversized")
+            download.body.append('x');
+        if (kind == "checksum")
+            download.body[0] = 'b';
+        if (kind == "redirect" || kind == "insecure-redirect") {
+            download.status = 302;
+            download.redirect = QUrl(kind == "redirect" ? "https://example.invalid/update"
+                                                        : "http://github.com/update");
+        }
+        if (kind == "tls")
+            download.error = QNetworkReply::SslHandshakeFailedError;
+        if (kind == "cancel")
+            download.finish = false;
+        FakeNetwork network;
+        network.queued = {metadata, download};
+        qint64 now = 1700000000;
+        UpdateService service(
+            &network, directory.filePath("settings.ini"), [&] { return now; }, nullptr,
+            directory.path());
+        QVERIFY(service.installSupported());
+        service.check();
+        QTRY_COMPARE(network.requests.size(), 2);
+        if (kind == "cancel") {
+            QVERIFY(service.downloading());
+            service.cancel();
+        }
+        QTRY_VERIFY(!service.busy());
+        QVERIFY(!service.readyToLaunch());
+        QVERIFY(service.canRetryInstall());
+        QVERIFY(!QFile::exists(directory.filePath(".openpaint-updates/current")));
+        now += 61;
+        network.next = metadata;
+        service.check();
+        QTRY_VERIFY(!service.busy());
+        QCOMPARE(network.requests.size(),
+                 3); // No repeated automatic download of the failed version.
+        QVERIFY(service.canRetryInstall());
+    }
     void skipVersionPersistsAndNewerReleaseNotifies() {
         QTemporaryDir directory;
         const auto file = directory.filePath("settings.ini");

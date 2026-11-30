@@ -40,6 +40,9 @@ UpdateService::UpdateService(QNetworkAccessManager* network, const QString& file
     if (network && !file.isEmpty() && PortableUpdate::safeRoot(portableTestRoot))
         installRoot_ = portableTestRoot;
     failedInstallVersion_ = settings_->value("updates/failedInstallVersion").toString();
+    const auto startupFailure = PortableUpdate::failedVersion(installRoot_);
+    if (!startupFailure.isEmpty())
+        failedInstallVersion_ = startupFailure;
     downloadTimeout_.setSingleShot(true);
     downloadTimeout_.setInterval(10 * 60 * 1000);
     connect(&downloadTimeout_, &QTimer::timeout, this, [this] {
@@ -452,6 +455,10 @@ void UpdateService::installationFailure(const QString& message) {
 void UpdateService::retryInstall() {
     if (!canRetryInstall())
         return;
+    if (!PortableUpdate::clearFailure(installRoot_)) {
+        setMessage(tr("Another update operation is active. Try again after it finishes."));
+        return;
+    }
     failedInstallVersion_.clear();
     settings_->remove("updates/failedInstallVersion");
     settings_->sync();

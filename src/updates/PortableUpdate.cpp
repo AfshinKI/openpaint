@@ -373,6 +373,31 @@ bool PortableUpdate::rollback(const QString& failedSlot, const QString& installa
     const auto previous = readPointer(directory + "/previous");
     // Clear the rollback chain first: a second failed candidate falls back to
     // the original portable installation rather than alternating versions.
-    return atomicText(directory + "/previous", "\n") &&
-           atomicText(directory + "/current", previous.toLatin1() + '\n');
+    const auto version = failedSlot.mid(1, failedSlot.indexOf('-') - 1);
+    const bool restored = atomicText(directory + "/failed-version", version.toLatin1() + '\n') &&
+                          atomicText(directory + "/previous", "\n") &&
+                          atomicText(directory + "/current", previous.toLatin1() + '\n');
+    lock.unlock();
+    if (restored)
+        cleanup(root);
+    return restored;
+}
+QString PortableUpdate::failedVersion(const QString& root) {
+    const auto path = root + "/.openpaint-updates/failed-version";
+    QFile file(path);
+    if (!safeRoot(root) || QFileInfo(path).isSymLink() || !file.open(QIODevice::ReadOnly) ||
+        file.size() > 64)
+        return {};
+    const auto version = QString::fromLatin1(file.readAll()).trimmed();
+    return Version.match(version).hasMatch() ? version : QString();
+}
+bool PortableUpdate::clearFailure(const QString& root) {
+    if (!safeRoot(root))
+        return false;
+    const auto directory = root + "/.openpaint-updates";
+    if (!QFileInfo::exists(directory))
+        return true;
+    QLockFile lock(directory + "/install.lock");
+    lock.setStaleLockTime(0);
+    return lock.tryLock() && atomicText(directory + "/failed-version", "\n");
 }

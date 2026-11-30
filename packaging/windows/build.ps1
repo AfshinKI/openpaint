@@ -7,10 +7,8 @@ Set-Location $root
 $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
 $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw 'Visual Studio 2022 C++ tools are required' }
-$devcmd = Join-Path $vs 'Common7/Tools/VsDevCmd.bat'
-cmd /s /c "`"`"$devcmd`" -arch=amd64 -host_arch=amd64 >nul && set`"" | ForEach-Object {
-    if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process') }
-}
+$devshell = Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1'
+& $devshell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
 python -m venv build/tooling
 & build/tooling/Scripts/python.exe -m pip install -r tools/requirements-dev.txt cmake==3.30.5 ninja==1.11.1.1
 $env:PATH = "$root/build/tooling/Scripts;" + $env:PATH
@@ -23,9 +21,9 @@ $env:VCPKG_BINARY_SOURCES = 'clear'
 git clone --filter=blob:none https://github.com/microsoft/vcpkg.git build/vcpkg
 git -C build/vcpkg checkout --detach $manifest.'builtin-baseline'
 & build/vcpkg/bootstrap-vcpkg.bat -disableMetrics
-& build/vcpkg/vcpkg.exe install --triplet x64-windows --x-manifest-root="$root/packaging/windows" --x-install-root="$root/build/windows-deps"
+& build/vcpkg/vcpkg.exe install --triplet x64-windows --overlay-triplets="$root/packaging/windows/triplets" --x-manifest-root="$root/packaging/windows" --x-install-root="$root/build/windows-deps"
 $env:PATH = "$root/build/windows-deps/x64-windows/bin;" + $env:PATH
-cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_TOOLCHAIN_FILE="$root/build/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_MANIFEST_MODE=OFF -DVCPKG_INSTALLED_DIR="$root/build/windows-deps" -DVCPKG_TARGET_TRIPLET=x64-windows -DOPENPAINT_INSTALL_KIND=windows -DOPENPAINT_VERSION_SUFFIX="$Suffix"
+cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_TOOLCHAIN_FILE="$root/build/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_MANIFEST_MODE=OFF -DVCPKG_OVERLAY_TRIPLETS="$root/packaging/windows/triplets" -DVCPKG_INSTALLED_DIR="$root/build/windows-deps" -DVCPKG_TARGET_TRIPLET=x64-windows -DOPENPAINT_INSTALL_KIND=windows -DOPENPAINT_VERSION_SUFFIX="$Suffix"
 cmake --build build/windows --parallel 3
 cmake --build build/windows --target format-check qml-lint
 $env:QT_QPA_PLATFORM = 'offscreen'

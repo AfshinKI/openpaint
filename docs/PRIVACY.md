@@ -139,3 +139,13 @@ SVG raster import rejects external references, embedded images, scripts,
 stylesheets, animation, DTDs and entities before rendering. It does not fetch
 resources. TIFF/ICO import and TIFF/ICO/PDF/monochrome exports run locally and
 retain the existing source-metadata removal and atomic export rules.
+
+
+## v3 saved brush presets
+
+Saving a brush preset writes its user-chosen name and numeric brush settings to
+local application preferences. The store is limited to 32 presets. It contains no
+artwork, image paths, color palette, installation identifier or credentials.
+Load and Remove operate on that local store. Presets are never sent with update
+checks and require no network access. Removing a preset removes that entry from
+the application preference store.

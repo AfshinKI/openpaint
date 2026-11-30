@@ -76,6 +76,11 @@ QByteArray read(const QString& path) {
 class PortableUpdatesTest : public QObject {
     Q_OBJECT
   private slots:
+    void initTestCase() {
+#ifndef Q_OS_LINUX
+        QSKIP("The portable automatic installer is a Linux backend.");
+#endif
+    }
     void metadataAndRedirects() {
         const QString version = "3.1.0", name = "OpenPaint-3.1.0-linux-x86_64.tar.gz";
         QJsonObject asset{
@@ -126,6 +131,9 @@ class PortableUpdatesTest : public QObject {
         QVERIFY(!PortableUpdate::rollback("v3.2.0-0123456789abcdef", root.path()));
         QVERIFY(PortableUpdate::rollback(slot, root.path()));
         QVERIFY(!PortableUpdate::ready(root.path(), "3.1.0"));
+        QCOMPARE(PortableUpdate::failedVersion(root.path()), QString("3.1.0"));
+        QVERIFY(PortableUpdate::clearFailure(root.path()));
+        QVERIFY(PortableUpdate::failedVersion(root.path()).isEmpty());
         QCOMPARE(read(root.filePath("usr/bin/openpaint")), QByteArray("original"));
     }
     void unsafeArchives_data() {

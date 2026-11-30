@@ -64,9 +64,15 @@ ApplicationWindow {
     }
     PrintService {
         id: printService
-        onError: function(message) { printError.text = message; printError.open(); }
+        onError: function (message) {
+            printError.text = message;
+            printError.open();
+        }
     }
-    MessageDialog { id: printError; title: qsTr("Printing") }
+    MessageDialog {
+        id: printError
+        title: qsTr("Printing")
+    }
     Action {
         id: printAction
         text: qsTr("Print…")
@@ -74,7 +80,11 @@ ApplicationWindow {
         enabled: editor.canEditLayers && !printService.active && !window.textInputFocused
         onTriggered: printService.printImage(editor, false)
     }
-    BrushOptions { id: brushOptions; editor: window.editorController }
+    BrushOptions {
+        id: brushOptions
+        objectName: "brushOptions"
+        editor: window.editorController
+    }
     PaintDialog {
         id: backgroundOptions
         title: qsTr("Remove plain background")
@@ -90,8 +100,17 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 color: Theme.text
             }
-            Label { text: qsTr("Color tolerance"); color: Theme.text }
-            PaintSpinBox { id: backgroundTolerance; from: 0; to: 255; value: 24; Accessible.name: qsTr("Background color tolerance") }
+            Label {
+                text: qsTr("Color tolerance")
+                color: Theme.text
+            }
+            PaintSpinBox {
+                id: backgroundTolerance
+                from: 0
+                to: 255
+                value: 24
+                Accessible.name: qsTr("Background color tolerance")
+            }
         }
     }
     property bool navigatorVisible: false
@@ -731,7 +750,9 @@ ApplicationWindow {
                     PaintMenuItem {
                         action: aboutAction
                     }
-                    PaintMenuItem { action: printAction }
+                    PaintMenuItem {
+                        action: printAction
+                    }
                     PaintMenuItem {
                         text: qsTr("Print preview…")
                         enabled: editor.canEditLayers && !printService.active
@@ -755,12 +776,18 @@ ApplicationWindow {
                         PaintMenuItem {
                             text: qsTr("Linear gradient")
                             enabled: !editor.busy && !editor.textActive
-                            onTriggered: { editor.gradientRadial = false; editor.tool = Editor.Gradient; }
+                            onTriggered: {
+                                editor.gradientRadial = false;
+                                editor.tool = Editor.Gradient;
+                            }
                         }
                         PaintMenuItem {
                             text: qsTr("Radial gradient")
                             enabled: !editor.busy && !editor.textActive
-                            onTriggered: { editor.gradientRadial = true; editor.tool = Editor.Gradient; }
+                            onTriggered: {
+                                editor.gradientRadial = true;
+                                editor.tool = Editor.Gradient;
+                            }
                         }
                     }
                     PaintMenuItem {
@@ -1320,7 +1347,7 @@ ApplicationWindow {
                             radius: Theme.controlRadius
                             raisedSurface: false
                             backdropLayers: [window.background, canvas]
-                            selectedSurface: editor.tool === Editor.Fill
+                            selectedSurface: editor.tool === Editor.Fill || editor.tool === Editor.Gradient
                             visible: selectedSurface || fillMain.hovered || fillDropdown.hovered || fillMain.visualFocus || fillDropdown.visualFocus
                             border.width: fillMain.visualFocus || fillDropdown.visualFocus ? 2 : 1
                             border.color: selectedSurface ? Theme.selectionOutline : Theme.divider
@@ -1336,15 +1363,15 @@ ApplicationWindow {
                                 color: fillMain.down ? Theme.pressed : fillMain.hovered ? Theme.hover : "transparent"
                             }
                             flat: true
-                            symbol: editor.fillAllMatching ? "fill-all" : "fill"
+                            symbol: editor.tool === Editor.Gradient ? "gradient" : editor.fillAllMatching ? "fill-all" : "fill"
                             ribbonIcon: true
                             objectName: "fillButton"
-                            text: editor.fillAllMatching ? qsTr("Replace matching color") : qsTr("Contiguous fill")
+                            text: editor.tool === Editor.Gradient ? (editor.gradientRadial ? qsTr("Radial gradient") : qsTr("Linear gradient")) : editor.fillAllMatching ? qsTr("Replace matching color") : qsTr("Contiguous fill")
                             enabled: !editor.textActive && !editor.busy
                             checkable: true
                             autoExclusive: true
-                            checked: editor.tool === Editor.Fill
-                            onClicked: editor.tool = Editor.Fill
+                            checked: editor.tool === Editor.Fill || editor.tool === Editor.Gradient
+                            onClicked: editor.tool = editor.tool === Editor.Gradient ? Editor.Gradient : Editor.Fill
                             Accessible.name: text
                         }
                         PaintButton {
@@ -1400,6 +1427,17 @@ ApplicationWindow {
                                         editor.fillAllMatching = true;
                                         editor.tool = Editor.Fill;
                                     }
+                                }
+                                MenuSeparator {}
+                                PaintMenuItem {
+                                    text: qsTr("Linear gradient")
+                                    symbol: "gradient"
+                                    onTriggered: { editor.gradientRadial = false; editor.tool = Editor.Gradient; }
+                                }
+                                PaintMenuItem {
+                                    text: qsTr("Radial gradient")
+                                    symbol: "gradient"
+                                    onTriggered: { editor.gradientRadial = true; editor.tool = Editor.Gradient; }
                                 }
                             }
                         }
@@ -1609,8 +1647,8 @@ ApplicationWindow {
                         Accessible.name: qsTr("Brush styles")
                         onClicked: brushesMenu.open()
                         BrushMenu {
-                            onSettingsRequested: brushOptions.open()
                             id: brushesMenu
+                            onSettingsRequested: brushOptions.open()
                             objectName: "brushesMenu"
                             editor: window.editorController
                             y: brushDropdown.height
@@ -1730,7 +1768,6 @@ ApplicationWindow {
                                         editor.shapeOutline = true;
                                     }
                                 }
-
                             }
                         }
                         IconButton {
@@ -2048,7 +2085,12 @@ ApplicationWindow {
         border.color: Theme.divider
         radius: Theme.surfaceRadius
         z: 3
-        Label { text: qsTr("Navigator"); x: 8; y: 4; color: Theme.text }
+        Label {
+            text: qsTr("Navigator")
+            x: 8
+            y: 4
+            color: Theme.text
+        }
         Navigator {
             objectName: "navigator"
             anchors.fill: parent
@@ -2130,7 +2172,7 @@ ApplicationWindow {
         }
         ToolSlider {
             id: opacityControl
-            visible: editor.tool === Editor.Brush || editor.tool === Editor.Pencil || editor.tool === Editor.Fill || editor.tool === Editor.Shape
+            visible: editor.tool === Editor.Brush || editor.tool === Editor.Pencil || editor.tool === Editor.Fill || editor.tool === Editor.Shape || editor.tool === Editor.Gradient
             height: parent.panelHeight
             label: qsTr("Opacity")
             symbol: "opacity"
