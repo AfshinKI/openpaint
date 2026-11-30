@@ -96,6 +96,15 @@ MSVC requires `/experimental:deterministic` to honor `/pathmap`; both applicatio
 and dependency builds enable that companion option. Native tests, installer
 compilation and package lifecycle checks still await the next successful build.
 
+[Run 46335046174](https://github.com/AfshinKI/openpaint/actions/runs/46335046174)
+on commit `0b757d0d9f9c1130c534303c5dda6beb91952dd8` completed dependency setup
+and linked `openpaint.exe`. The final shell-test compilation failed because
+`psapi.h` preceded its required `windows.h` declarations. The headers now use
+separate include groups that preserve the required order under clang-format.
+No ignored `/pathmap` warnings appeared in this build. This records application
+linking only: native CTest, installer compilation and package lifecycle checks
+remain pending until a complete Windows run passes.
+
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64
 CTest tests and the pre-updater DMG audit/fresh-copy startup. This is separate

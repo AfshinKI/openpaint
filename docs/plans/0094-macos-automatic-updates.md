@@ -86,6 +86,15 @@ event in both shutdown paths, and fixture cleanup uses a bounded process-group
 termination while preserving an earlier assertion. A subsequent native run must
 verify this fix and complete the activation, rollback and Finder cases.
 
+The next [native run 46335046174](https://github.com/AfshinKI/openpaint/actions/runs/46335046174/job/141573400057)
+again passed 94/95 tests and the complete package audits. The launcher exit timeout
+was resolved; the lifecycle fixture then exposed a CLI-output mismatch. Explicit
+argument launches now use the native spawn/wait path, preserving exact argv while
+retaining activation and rollback. Finder launches retain their AppKit event
+handling. Assertions now include actual stdout, stderr and generated probe output
+so any remaining mismatch is directly diagnosable. Native lifecycle acceptance
+remains pending the next run.
+
 Direct execution from the updater's internal version-slot directories is rejected;
 users open the installed application. Finder/Open With requests create a separate
 editor window, preserving already open unsaved documents. The initial authority

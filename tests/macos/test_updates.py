@@ -153,12 +153,15 @@ def main():
                                              preserve_error=pending_error or release_error is not None)
                 if release_error and not pending_error:
                     raise release_error
-            assert process.returncode == 0, stderr
-            assert stdout == 'arg=existing-generated.png\n'
+            assert process.returncode == 0, (process.returncode, stdout, stderr)
+            assert stdout == 'arg=existing-generated.png\n', (stdout, stderr,
+                (state / 'probe-events.txt').read_text())
             (state / 'release').unlink()
 
             values = ['a b.png', 'quote"value', '\u03b1\u6f22\u00e9.png', '']
-            assert command(executable, *values).stdout.splitlines() == ['arg=' + value for value in values]
+            forwarded = command(executable, *values)
+            assert forwarded.stdout.splitlines() == ['arg=' + value for value in values], (
+                forwarded.stdout, forwarded.stderr, values)
             assert version(root) == '3.0.1'
             assert not (state / 'activating').read_text().strip()
             previous = (state / 'previous').read_text().strip()

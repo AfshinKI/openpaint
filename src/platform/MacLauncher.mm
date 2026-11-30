@@ -38,7 +38,7 @@ void stopEventLoop() {
 }
 
 void failure(const char* message) {
-    if (commandOnly)
+    if (commandOnly || !originalArguments.empty())
         std::fprintf(stderr, "%s\n", message);
     else {
         NSAlert* alert = [[NSAlert alloc] init];
@@ -229,6 +229,33 @@ int main(int argc, char** argv) {
                 if (errno != EINTR)
                     return 1;
             return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+        }
+        if (!originalArguments.empty()) {
+            // Explicit argv is already the complete launch request. Starting an
+            // AppKit event loop here can also deliver startup open-file events;
+            // those must not replace or duplicate the caller's exact arguments.
+            for (int attempt = 0; attempt < 2; ++attempt) {
+                if (!native::prepare(application, session)) {
+                    failure("An update is busy or could not be safely activated. Try again after "
+                            "other OpenPaint windows close.");
+                    return exitCode;
+                }
+                const auto pid = spawnEditor(originalArguments);
+                int status = 0, code = 1;
+                if (pid > 0) {
+                    pid_t waited;
+                    do {
+                        waited = waitpid(pid, &status, 0);
+                    } while (waited < 0 && errno == EINTR);
+                    if (waited == pid && WIFEXITED(status))
+                        code = WEXITSTATUS(status);
+                }
+                const bool complete = !session.unconfirmed || native::healthy(session);
+                removeHealth();
+                if (complete || attempt != 0)
+                    return code;
+                session = {};
+            }
         }
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];

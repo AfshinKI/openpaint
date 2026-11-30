@@ -71,8 +71,9 @@ claims remain v2.2 until release acceptance is established.
 
 ### Maintainer decisions
 
-- Do not merge the PR or publish until the maintainer reviews and explicitly gives
-  a green light (2026-11-29).
+- Do not merge the PR, publish release artifacts or deploy the website until the
+  maintainer reviews and explicitly gives a green light (2026-11-29). Updates to
+  the existing draft PR are authorized for implementation and CI validation.
 - Signing is explicitly waived for this release. Automatic portable installation
   uses HTTPS release metadata, byte-count and SHA-256 validation; this is integrity
   checking, not publisher authentication. No signing claim is made.
@@ -125,13 +126,14 @@ header macro collision and a sanitizer-visible QApplication mismatch in the shel
 harness; both are fixed for the next run. The Mac updater was added after that
 checkpoint and still needs native lifecycle acceptance.
 
-CI run 46333231944 at `c5fb1fc36b51b971d4a2fc44a118510c55ab627f` passed
+CI run 46335046174 at `0b757d0d9f9c1130c534303c5dda6beb91952dd8` passed
 GCC development and X11 scaling, Clang Release and address-sanitizer tests,
 AppImage/DEB inventories, Ubuntu package lifecycle and Flatpak gates. Windows
-stopped before compilation when a dependency download failed with a TLS connection
-error. The Mac build, style checks, 94 editor suites and DMG/update-ZIP audit
-passed. Its updater lifecycle fixture exposed a launcher event-loop shutdown
-failure; the fix requires a native rerun. Neither platform is marked verified.
+linked the application but stopped at a test-harness SDK include-order error;
+native tests and packaging remain pending. The Mac build, style checks, 94 editor
+suites and DMG/update-ZIP audit passed. Its launcher shutdown fix worked; the
+remaining updater lifecycle failure concerns argument forwarding. Native updater
+and Windows delivery acceptance remain pending.
 
 Next unfinished step: native CI of the completed Windows and Mac launchers and
 installer/update lifecycle fixtures. Then complete the
