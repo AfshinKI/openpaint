@@ -2,6 +2,8 @@
 #include "Editor.h"
 #include "io/ImageIo.h"
 #include "io/OraIo.h"
+#include "tools/BackgroundRemoval.h"
+#include "tools/Gradient.h"
 #include "tools/Shape.h"
 #include "tools/Text.h"
 #include <QClipboard>
@@ -11,10 +13,20 @@
 #include <QInputMethod>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QPainter>
+#include <QSet>
+#include <QSettings>
 #include <QTextCursor>
 #include <QtConcurrent>
 #include <cmath>
 #include <numbers>
+void Editor::setEraserSquare(bool square) {
+    if (eraserSquare_ == square)
+        return;
+    eraserSquare_ = square;
+    emit eraserSquareChanged();
+    emit settingsChanged();
+}
 void Editor::setEditingSecondary(bool active) {
     if (active == editingSecondary_)
         return;
@@ -35,7 +47,7 @@ void Editor::setTool(Tool tool) {
     if (tool == tool_ ||
         (tool != Tool::Pencil && tool != Tool::Eraser && tool != Tool::ColorPicker &&
          tool != Tool::Fill && tool != Tool::Brush && tool != Tool::Shape && tool != Tool::Text &&
-         tool != Tool::Select && tool != Tool::Zoom))
+         tool != Tool::Select && tool != Tool::Zoom && tool != Tool::Gradient))
         return;
     if (filling_)
         cancelIo();
@@ -115,6 +127,19 @@ void Editor::begin(QPointF point, bool secondaryButton) {
         }
         return;
     }
+    if (tool_ == Tool::Gradient) {
+        if (busy_)
+            return;
+        finish();
+        if (busy_)
+            return;
+        if (!document.canPaint())
+            return;
+        gradientStart_ = gradientEnd_ = point;
+        gradientActive_ = true;
+        emit changed();
+        return;
+    }
     if (tool_ == Tool::Fill) {
         if (busy_)
             return;
@@ -179,12 +204,23 @@ void Editor::begin(QPointF point, bool secondaryButton) {
     if (document.beginStroke(
             point, eraser ? QColor(Qt::white) : (secondaryButton ? secondary : primary), brushSize,
             eraser && transparentEraser, tool_ == Tool::Brush ? brushStyle : -1,
-            (tool_ == Tool::Brush || tool_ == Tool::Pencil) ? opacity : 100)) {
+            (tool_ == Tool::Brush || tool_ == Tool::Pencil) ? opacity : 100,
+            {brushHardness, brushSpacing, brushFlow, brushStabilization},
+            eraser && eraserSquare_)) {
         emit pixelsChanged(QRect());
         emit changed();
     }
 }
 void Editor::extend(QPointF point, bool constrain, qreal snapTolerance) {
+    if (gradientActive_) {
+        if (!std::isfinite(point.x()) || !std::isfinite(point.y()) ||
+            std::abs(point.x()) > 1000000 || std::abs(point.y()) > 1000000)
+            return;
+        gradientEnd_ = point;
+        emit pixelsChanged({});
+        emit changed();
+        return;
+    }
     if (floatingActive_) {
         if (floatingDragging_ && std::isfinite(point.x()) && std::isfinite(point.y()) &&
             std::abs(point.x()) <= 1000000 && std::abs(point.y()) <= 1000000)
@@ -304,14 +340,56 @@ void Editor::setShapeGeometry(qreal x1, qreal y1, qreal x2, qreal y2) {
     }
     refreshShape();
 }
+void Editor::applyGradient() {
+    if (!gradientActive_)
+        return;
+    gradientActive_ = false;
+    const QImage snapshot = image();
+    fillRevision_ = document.revision();
+    cancellation_ = std::make_shared<std::atomic_bool>(false);
+    busy_ = filling_ = true;
+    emit changed();
+    emit pixelsChanged({});
+    fillWatcher_.setFuture(
+        QtConcurrent::run([snapshot, start = gradientStart_, end = gradientEnd_, first = primary,
+                           last = secondary, radial = gradientRadial, strength = opacity,
+                           selection = document.selection(), token = cancellation_] {
+            const auto patch = openpaint::renderGradient(snapshot, start, end, first, last, radial,
+                                                         strength, selection, token);
+            if (patch.failed)
+                return openpaint::FillResult{{}, {}, true};
+            if (patch.rect.isEmpty() || token->load())
+                return openpaint::FillResult{};
+            QImage output = snapshot;
+            QPainter painter(&output);
+            painter.setCompositionMode(QPainter::CompositionMode_Source);
+            painter.drawImage(patch.rect.topLeft(), patch.image);
+            painter.end();
+            return openpaint::FillResult{output, patch.rect, false};
+        }));
+}
+void Editor::removeBackground(int tolerance) {
+    if (!canEditLayers() || !document.canPaint() ||
+        document.layers()[size_t(activeLayer())].alphaLocked)
+        return;
+    fillRevision_ = document.revision();
+    const QImage snapshot = image();
+    cancellation_ = std::make_shared<std::atomic_bool>(false);
+    busy_ = filling_ = true;
+    emit changed();
+    fillWatcher_.setFuture(QtConcurrent::run(
+        [snapshot, tolerance, token = cancellation_, selection = document.selection()] {
+            return openpaint::removeBackground(snapshot, tolerance, token, selection);
+        }));
+}
 void Editor::refreshShape() {
     if (!shapeActive_)
         return;
-    const auto patch = openpaint::renderShape(document.previewBase(), shapeStart_, shapeEnd_,
-                                              shapeKind, shapeSecondary_ ? secondary : primary,
-                                              shapeSecondary_ ? primary : secondary, brushSize,
-                                              shapeOutline, shapeFill, curveBend1, curveBend2,
-                                              shapePoints_, opacity, shapeDashed, shapeTransform_);
+    const auto patch = openpaint::renderShape(
+        document.previewBase(), shapeStart_, shapeEnd_, shapeKind,
+        shapeSecondary_ ? secondary : primary, shapeSecondary_ ? primary : secondary, brushSize,
+        shapeOutline, shapeFill, curveBend1, curveBend2, shapePoints_, opacity, shapeLineStyle,
+        shapeTransform_);
     document.updatePreview(patch.image, patch.rect);
     emit pixelsChanged({});
     emit changed();
@@ -553,6 +631,8 @@ void Editor::selectAll() {
     if (loading() || textActive_)
         return;
     finish();
+    if (busy_)
+        return;
     setTool(Tool::Select);
     selectRect(0, 0, image().width(), image().height());
 }
@@ -579,6 +659,10 @@ void Editor::commitPreview() {
     finish();
 }
 void Editor::finish() {
+    if (gradientActive_) {
+        applyGradient();
+        return;
+    }
     clearGuides();
     finishSelection();
     if (shapeActive_ && shapeKind == openpaint::PolygonShape && shapePoints_.size() < 3) {
@@ -587,7 +671,7 @@ void Editor::finish() {
     }
     if (!document.active())
         return;
-    shapeActive_ = textActive_ = textDrawing_ = false;
+    gradientActive_ = shapeActive_ = textActive_ = textDrawing_ = false;
     document.commitStroke();
     if (floatingActive_) {
         document.setSelection(selection().intersected(image().rect()));
@@ -610,7 +694,7 @@ void Editor::cancel() {
     }
     if (loading())
         cancelIo();
-    shapeActive_ = textActive_ = textDrawing_ = false;
+    gradientActive_ = shapeActive_ = textActive_ = textDrawing_ = false;
     document.cancelStroke();
     if (floatingActive_) {
         document.setSelection(floatingOriginalSelection_);
@@ -664,13 +748,14 @@ Editor::Editor(QObject* parent) : QObject(parent) {
         busy_ = filling_ = false;
         if (!cancellation_->load()) {
             if (result.failed)
-                fail(tr("Fill could not be completed within the image limits."));
+                fail(tr("The edit could not be completed within the image limits."));
             else if (!result.rect.isEmpty()) {
                 if (document.applyPatch(result.image, result.rect, fillRevision_))
                     emit pixelsChanged(result.rect);
                 else
-                    fail(tr("Fill was not applied because the document changed or undo memory was "
-                            "exceeded."));
+                    fail(tr(
+                        "The edit was not applied because the document changed or undo memory was "
+                        "exceeded."));
             }
         }
         emit changed();
@@ -733,6 +818,10 @@ void Editor::newDocument() {
     if (busy_)
         return;
     finish();
+    if (busy_) {
+        fail(tr("Wait for the current edit to finish, then try again."));
+        return;
+    }
     QImage image({1152, 648}, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::white);
     document.reset(image);
@@ -749,6 +838,10 @@ void Editor::openFile(const QUrl& url) {
     if (busy_)
         return;
     finish();
+    if (busy_) {
+        fail(tr("Wait for the current edit to finish, then try again."));
+        return;
+    }
     if (!url.isLocalFile()) {
         fail(tr("Choose a local image file."));
         return;
@@ -770,6 +863,11 @@ void Editor::saveFile(const QUrl& url, int format) {
     if (busy_)
         return;
     finish();
+    if (busy_) {
+        fail(tr("Wait for the current edit to finish before saving."));
+        emit saved(false);
+        return;
+    }
     const auto suffix = QFileInfo(url.toLocalFile()).suffix().toLower();
     const bool project =
         format == 5 || (format == -1 && (suffix == "ora" || (suffix.isEmpty() && needsProject())));
@@ -801,7 +899,7 @@ void Editor::exportFile(const QUrl& url, int format, int quality, bool lossless,
                         QColor background) {
     if (busy_ || document.active() || previewActive())
         return;
-    if (!url.isLocalFile() || format < 0 || format > 4 ||
+    if (!url.isLocalFile() || format < 0 || format > 9 || format == 5 ||
         !openpaint::exportSuffix(url.toLocalFile(), openpaint::ExportFormat(format))) {
         fail(tr("Choose a local filename matching the export format."));
         emit exported(false);
@@ -831,7 +929,13 @@ QVariantList Editor::layers() const {
                                   {"id", QString::number(l.id)},
                                   {"name", l.name},
                                   {"visible", l.visible},
-                                  {"opacity", qRound(l.opacity * 100)}});
+                                  {"opacity", qRound(l.opacity * 100)},
+                                  {"blendMode", int(l.blendMode)},
+                                  {"pixelsLocked", l.pixelsLocked},
+                                  {"positionLocked", l.positionLocked},
+                                  {"alphaLocked", l.alphaLocked},
+                                  {"group", l.group},
+                                  {"groupVisible", l.groupVisible}});
     }
     return result;
 }
@@ -884,6 +988,28 @@ void Editor::mergeLayerDown() {
         layerChanged(document.mergeDown());
 }
 
+void Editor::setLayerBlendMode(int mode) {
+    if (canEditLayers() && mode != int(document.layers()[size_t(activeLayer())].blendMode))
+        layerChanged(document.setLayerBlendMode(openpaint::BlendMode(mode)));
+}
+void Editor::setLayerLocks(bool pixels, bool position, bool alpha) {
+    const auto& layer = document.layers()[size_t(activeLayer())];
+    if (canEditLayers() && (pixels != layer.pixelsLocked || position != layer.positionLocked ||
+                            alpha != layer.alphaLocked))
+        layerChanged(document.setLayerLocks(pixels, position, alpha));
+}
+void Editor::setLayerGroup(const QString& group) {
+    if (canEditLayers() && group.trimmed() != document.layers()[size_t(activeLayer())].group)
+        layerChanged(document.setLayerGroup(group));
+}
+void Editor::setGroupVisible(bool visible) {
+    if (canEditLayers() && visible != document.layers()[size_t(activeLayer())].groupVisible)
+        layerChanged(document.setGroupVisible(visible));
+}
+void Editor::moveLayerGroup(int direction) {
+    if (canEditLayers())
+        layerChanged(document.moveGroup(direction));
+}
 bool Editor::enableLayers() {
     if (!canEditLayers())
         return false;
@@ -912,4 +1038,116 @@ void Editor::reorderLayer(const QString& id, int target) {
         layerChanged(document.moveLayer(target));
         return;
     }
+}
+
+namespace {
+bool validBrushPreset(const QVariantMap& value) {
+    const auto name = value.value("name").toString();
+    if (name.isEmpty() || name.size() > 64 || name != name.trimmed())
+        return false;
+    for (const auto character : name)
+        if (!character.isPrint())
+            return false;
+    const auto inRange = [&](const char* key, int low, int high) {
+        bool ok = false;
+        const int number = value.value(QLatin1String(key)).toInt(&ok);
+        return ok && number >= low && number <= high;
+    };
+    return inRange("style", 0, 8) && inRange("size", 1, 128) && inRange("opacity", 0, 100) &&
+           inRange("hardness", 0, 100) && inRange("spacing", 1, 200) && inRange("flow", 0, 100) &&
+           inRange("stabilization", 0, 100);
+}
+QVariantList storedBrushPresets() {
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope, "OpenPaint", "OpenPaint");
+    const auto stored = settings.value("brushes/presets").toList();
+    QVariantList result;
+    QSet<QString> names;
+    for (const auto& item : stored) {
+        const auto value = item.toMap();
+        const auto name = value.value("name").toString();
+        if (result.size() >= 32)
+            break;
+        if (validBrushPreset(value) && !names.contains(name)) {
+            names.insert(name);
+            result.append(value);
+        }
+    }
+    return result;
+}
+bool writeBrushPresets(const QVariantList& presets) {
+    QSettings settings(QSettings::IniFormat, QSettings::UserScope, "OpenPaint", "OpenPaint");
+    settings.setValue("brushes/presets", presets);
+    settings.sync();
+    return settings.status() == QSettings::NoError;
+}
+} // namespace
+QStringList Editor::brushPresets() const {
+    QStringList names;
+    for (const auto& preset : storedBrushPresets())
+        names.append(preset.toMap().value("name").toString());
+    return names;
+}
+bool Editor::saveBrushPreset(const QString& name) {
+    QVariantMap value{{"name", name.trimmed()},    {"style", brushStyle},
+                      {"size", brushSize},         {"opacity", opacity},
+                      {"hardness", brushHardness}, {"spacing", brushSpacing},
+                      {"flow", brushFlow},         {"stabilization", brushStabilization}};
+    if (!validBrushPreset(value)) {
+        fail(tr("Choose a printable preset name up to 64 characters and valid brush settings."));
+        return false;
+    }
+    auto presets = storedBrushPresets();
+    bool replaced = false;
+    for (auto& preset : presets)
+        if (preset.toMap().value("name") == value.value("name")) {
+            preset = value;
+            replaced = true;
+            break;
+        }
+    if (!replaced) {
+        if (presets.size() >= 32) {
+            fail(tr("You can save up to 32 brush presets. Remove one before adding another."));
+            return false;
+        }
+        presets.append(value);
+    }
+    if (!writeBrushPresets(presets)) {
+        fail(tr("The brush preset could not be saved."));
+        return false;
+    }
+    emit brushPresetsChanged();
+    return true;
+}
+bool Editor::loadBrushPreset(const QString& name) {
+    if (busy() || interactionActive())
+        return false;
+    for (const auto& preset : storedBrushPresets()) {
+        const auto value = preset.toMap();
+        if (value.value("name").toString() != name)
+            continue;
+        brushStyle = value.value("style").toInt();
+        brushSize = value.value("size").toInt();
+        opacity = value.value("opacity").toInt();
+        brushHardness = value.value("hardness").toInt();
+        brushSpacing = value.value("spacing").toInt();
+        brushFlow = value.value("flow").toInt();
+        brushStabilization = value.value("stabilization").toInt();
+        emit settingsChanged();
+        return true;
+    }
+    return false;
+}
+bool Editor::removeBrushPreset(const QString& name) {
+    auto presets = storedBrushPresets();
+    for (qsizetype i = 0; i < presets.size(); ++i)
+        if (presets[i].toMap().value("name").toString() == name) {
+            presets.removeAt(i);
+            if (!writeBrushPresets(presets)) {
+                fail(tr("The brush preset could not be removed."));
+                return false;
+            }
+            emit brushPresetsChanged();
+            return true;
+        }
+    return false;
 }

@@ -9,6 +9,7 @@ import OpenPaint
 PaintMenu {
     id: brushMenuRoot
     required property Editor editor
+    signal settingsRequested
     implicitWidth: 292
     Instantiator {
         model: [qsTr("Brush"), qsTr("Calligraphy brush"), qsTr("Calligraphy pen"), qsTr("Airbrush"), qsTr("Oil brush"), qsTr("Crayon"), qsTr("Marker"), qsTr("Natural pencil"), qsTr("Watercolor brush")]
@@ -52,5 +53,11 @@ PaintMenu {
         }
         onObjectAdded: (index, object) => brushMenuRoot.insertItem(index, object)
         onObjectRemoved: (index, object) => brushMenuRoot.removeItem(object)
+    }
+    MenuSeparator {}
+    PaintMenuItem {
+        text: qsTr("Brush settings…")
+        symbol: "settings"
+        onTriggered: brushMenuRoot.settingsRequested()
     }
 }

@@ -7,6 +7,7 @@
 #include <QMap>
 #include <QPainter>
 #include <QSaveFile>
+#include <QSet>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <archive.h>
@@ -15,6 +16,7 @@
 #include <memory>
 namespace openpaint {
 namespace {
+const QString layerNamespace = QStringLiteral("https://openpaint.app/ns/layers/1");
 constexpr qint64 archiveLimit = 128 * 1024 * 1024;
 bool cancelled(const Cancellation& token) {
     return token && token->load();
@@ -92,22 +94,42 @@ ImageResult saveOra(const QString& path, const Layers& layers, const Cancellatio
     QXmlStreamWriter x(&xml);
     x.writeStartDocument();
     x.writeStartElement("image");
-    x.writeAttribute("version", "0.0.3");
+    x.writeNamespace(layerNamespace, "openpaint");
+    x.writeAttribute("version", "0.0.6");
     x.writeAttribute("w", QString::number(layers.front().pixels.width()));
     x.writeAttribute("h", QString::number(layers.front().pixels.height()));
     x.writeStartElement("stack");
+    QString openGroup;
     for (int i = int(layers.size()) - 1; i >= 0 && ok; --i) {
         const auto& layer = layers[size_t(i)];
+        if (layer.group != openGroup) {
+            if (!openGroup.isEmpty())
+                x.writeEndElement();
+            openGroup = layer.group;
+            if (!openGroup.isEmpty()) {
+                x.writeStartElement("stack");
+                x.writeAttribute("name", openGroup);
+                x.writeAttribute("isolation", "auto");
+                x.writeAttribute("composite-op", "svg:src-over");
+                x.writeAttribute("visibility", layer.groupVisible ? "visible" : "hidden");
+            }
+        }
         const auto name = QStringLiteral("data/layer%1.png").arg(i);
         x.writeStartElement("layer");
         x.writeAttribute("name", layer.name);
         x.writeAttribute("src", name);
         x.writeAttribute("opacity", QString::number(layer.opacity, 'g', 17));
         x.writeAttribute("visibility", layer.visible ? "visible" : "hidden");
-        x.writeAttribute("composite-op", "svg:src-over");
+        x.writeAttribute("composite-op", blendModeName(layer.blendMode));
+        x.writeAttribute(layerNamespace, "pixels-locked", layer.pixelsLocked ? "true" : "false");
+        x.writeAttribute(layerNamespace, "position-locked",
+                         layer.positionLocked ? "true" : "false");
+        x.writeAttribute(layerNamespace, "alpha-locked", layer.alphaLocked ? "true" : "false");
         x.writeEndElement();
         ok = entry(name.toUtf8().constData(), png(layer.pixels));
     }
+    if (!openGroup.isEmpty())
+        x.writeEndElement();
     x.writeEndElement();
     x.writeEndElement();
     x.writeEndDocument();
@@ -199,6 +221,10 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
     QSize canvas;
     int depth = 0;
     bool imageSeen = false, stackSeen = false;
+    QString group;
+    bool groupVisible = true;
+    size_t groupStart = 0;
+    QSet<QString> groupNames;
     while (!x.atEnd()) {
         x.readNext();
         if (cancelled(token))
@@ -206,6 +232,12 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
         if (x.isDTD() || x.isEntityReference())
             return error();
         if (x.isEndElement()) {
+            if (depth == 3 && x.name() == "stack") {
+                if (layers.size() == groupStart)
+                    return error();
+                group.clear();
+                groupVisible = true;
+            }
             --depth;
             continue;
         }
@@ -223,15 +255,44 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
             stackSeen = true;
             if (!a.isEmpty())
                 return error();
-        } else if (depth == 3 && stackSeen && x.name() == "layer") {
+        } else if (depth == 3 && stackSeen && x.name() == "stack") {
+            group = a.value("name").toString();
+            if (group.isEmpty() || group.size() > 128 || group != group.trimmed() ||
+                groupNames.contains(group) || a.value("isolation") != "auto" ||
+                (a.hasAttribute("composite-op") && a.value("composite-op") != "svg:src-over"))
+                return error();
+            bool valid = true;
+            if (a.hasAttribute("opacity") && (a.value("opacity").toDouble(&valid) != 1 || !valid))
+                return error();
+            for (const auto key : {"x", "y"})
+                if (a.hasAttribute(key) && (a.value(key).toInt(&valid) != 0 || !valid))
+                    return error();
+            const auto visibility = a.value("visibility");
+            if (!visibility.isEmpty() && visibility != "visible" && visibility != "hidden")
+                return error();
+            groupVisible = visibility != "hidden";
+            groupStart = layers.size();
+            groupNames.insert(group);
+        } else if ((depth == 3 || (depth == 4 && !group.isEmpty())) && stackSeen &&
+                   x.name() == "layer") {
             if (layers.size() >= 32 ||
                 qint64(canvas.width()) * canvas.height() * 4 * qint64(layers.size() + 1) >
                     128 * 1024 * 1024)
                 return error();
             const auto src = a.value("src").toString();
+            BlendMode blend = BlendMode::Normal;
             if (!safePath(src) || !files.contains(src) || !src.endsWith(".png") ||
-                (a.hasAttribute("composite-op") && a.value("composite-op") != "svg:src-over"))
+                (a.hasAttribute("composite-op") &&
+                 !parseBlendMode(a.value("composite-op").toString(), blend)))
                 return error();
+            bool locks[3] = {};
+            int lockIndex = 0;
+            for (const auto key : {"pixels-locked", "position-locked", "alpha-locked"}) {
+                const auto value = a.value(layerNamespace, QLatin1String(key));
+                if (!value.isNull() && value != "true" && value != "false")
+                    return error();
+                locks[lockIndex++] = value == "true";
+            }
             qreal opacity = 1;
             bool valid = true;
             if (a.hasAttribute("opacity"))
@@ -270,8 +331,14 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
                 QPainter p(&pixels);
                 p.drawImage(dx, dy, decoded.image);
             }
-            layers.insert(layers.begin(), Layer{quint64(layers.size() + 1), name, pixels,
-                                                visibility != "hidden", opacity});
+            Layer layer{quint64(layers.size() + 1), name, pixels, visibility != "hidden", opacity};
+            layer.blendMode = blend;
+            layer.pixelsLocked = locks[0];
+            layer.positionLocked = locks[1];
+            layer.alphaLocked = locks[2];
+            layer.group = group;
+            layer.groupVisible = groupVisible;
+            layers.insert(layers.begin(), std::move(layer));
         } else
             return error();
     }

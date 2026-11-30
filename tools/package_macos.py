@@ -5,15 +5,93 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import re
 import shutil
+import signal
+import stat
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 from package_appimage import digest, fetch, license_files, public_tar_info
 
 ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_RUNTIME = [
+    'Contents/MacOS/OpenPaint',
+    'Contents/MacOS/OpenPaintEditor',
+    'Contents/Resources/openpaint-update.json',
+    'Contents/PlugIns/platforms/libqcocoa.dylib',
+    'Contents/PlugIns/imageformats/libqtiff.dylib',
+    'Contents/PlugIns/imageformats/libqico.dylib',
+    *[f'Contents/Frameworks/Qt{module}.framework/Versions/A/Qt{module}'
+      for module in ('Svg', 'Widgets', 'PrintSupport')],
+]
+
+
+def prepare_launcher(bundle, launcher, version):
+    """Finish bundle metadata before deployment and the final integrity signature."""
+    if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?', version):
+        raise ValueError('Invalid version')
+    plist_path = bundle / 'Contents/Info.plist'
+    with plist_path.open('rb') as source:
+        metadata = plistlib.load(source)
+    if (metadata.get('CFBundleIdentifier') != 'io.github.AfshinKI.OpenPaint'
+            or metadata.get('CFBundleExecutable') != 'OpenPaint'):
+        raise ValueError('Unexpected application bundle identity')
+    executable = bundle / 'Contents/MacOS/OpenPaint'
+    executable.rename(executable.with_name('OpenPaintEditor'))
+    shutil.copy2(launcher, executable)
+    executable.chmod(0o755)
+    # Apple's standard version keys allow only numeric components. Keep the
+    # complete prerelease version in the OpenPaint marker and custom plist key.
+    metadata.update(CFBundleShortVersionString=version.split('-', 1)[0],
+                    CFBundleVersion=version.split('-', 1)[0], OpenPaintVersion=version)
+    with plist_path.open('wb') as destination:
+        plistlib.dump(metadata, destination)
+    resources = bundle / 'Contents/Resources'
+    resources.mkdir(exist_ok=True)
+    (resources / 'openpaint-update.json').write_text(json.dumps(
+        dict(schema=1, version=version, architecture='arm64', platform='macos')) + '\n', encoding='utf-8')
+
+
+def update_archive(bundle, output):
+    """Preserve the signed bundle, executable modes and relative framework links."""
+    with zipfile.ZipFile(output, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in [bundle, *sorted(bundle.rglob('*'))]:
+            mode = path.lstat().st_mode
+            name = path.relative_to(bundle.parent).as_posix()
+            if stat.S_ISDIR(mode):
+                name += '/'
+            info = zipfile.ZipInfo(name, (2020, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = mode << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            if stat.S_ISLNK(mode):
+                target = os.readlink(path)
+                if Path(target).is_absolute() or not path.resolve().is_relative_to(bundle.resolve()):
+                    raise ValueError('Update archive link escapes application')
+                archive.writestr(info, target.encode('utf-8'))
+            elif stat.S_ISDIR(mode):
+                info.external_attr |= 0x10
+                archive.writestr(info, b'')
+            elif stat.S_ISREG(mode) and not mode & (stat.S_ISUID | stat.S_ISGID):
+                with path.open('rb') as source, archive.open(info, 'w') as destination:
+                    shutil.copyfileobj(source, destination)
+            else:
+                raise ValueError('Unsupported file in update archive')
+
+
+def verify_update_archive(archive, expected_files):
+    """Exercise native extraction and verify that the signed bytes survived ZIP."""
+    with tempfile.TemporaryDirectory(prefix='openpaint-update-archive-') as temporary:
+        subprocess.run(['ditto', '-x', '-k', str(archive), temporary], check=True)
+        bundle = Path(temporary) / 'OpenPaint.app'
+        subprocess.run(['codesign', '--verify', '--deep', '--strict', str(bundle)], check=True)
+        if audit_bundle(bundle) != expected_files:
+            raise ValueError('Update ZIP changed the audited bundle')
+        smoke_fresh_copy(bundle)
 
 
 def stage_plugins(qt, bundle):
@@ -72,8 +150,9 @@ def audit_bundle(bundle):
                     raise ValueError('External runtime dependency in ' + str(path.relative_to(bundle))
                                      + ': ' + dependency)
         records.append({'path': str(path.relative_to(bundle)), 'bytes': len(data), 'sha256': digest(path)})
-    if not (bundle / 'Contents/PlugIns/platforms/libqcocoa.dylib').is_file():
-        raise ValueError('Missing Cocoa platform plugin')
+    for required in REQUIRED_RUNTIME:
+        if not (bundle / required).is_file():
+            raise ValueError('Missing runtime component: ' + required)
     return records
 
 
@@ -82,12 +161,17 @@ def smoke_fresh_copy(bundle):
     with tempfile.TemporaryDirectory(prefix='openpaint-package-') as temporary:
         installed = Path(temporary) / 'OpenPaint.app'
         shutil.copytree(bundle, installed, symlinks=True)
+        environment = dict(os.environ, QT_QPA_PLATFORM='cocoa', QT_QUICK_BACKEND='rhi',
+                           QSG_RHI_BACKEND='metal', XDG_CONFIG_HOME=str(Path(temporary) / 'settings'))
+        marker = json.loads((installed / 'Contents/Resources/openpaint-update.json').read_text())
+        actual = subprocess.check_output([str(installed / 'Contents/MacOS/OpenPaint'), '--version'],
+                                         env=environment, text=True, timeout=15).strip()
+        if actual != 'OpenPaint ' + marker['version']:
+            raise ValueError('Deployed launcher version mismatch')
         with tempfile.TemporaryFile() as output:
             process = subprocess.Popen([str(installed / 'Contents/MacOS/OpenPaint')],
-                env=dict(os.environ, QT_QPA_PLATFORM='cocoa', QT_QUICK_BACKEND='rhi',
-                         QSG_RHI_BACKEND='metal',
-                         XDG_CONFIG_HOME=str(Path(temporary) / 'settings')),
-                stdout=output, stderr=output)
+                env=environment,
+                stdout=output, stderr=output, start_new_session=True)
             try:
                 try:
                     process.wait(timeout=8)
@@ -96,11 +180,17 @@ def smoke_fresh_copy(bundle):
                 else:
                     raise ValueError('Fresh-copy Cocoa application exited during startup')
             finally:
-                process.terminate()
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
                 try:
                     process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    process.kill()
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
                     process.wait()
             output.seek(0)
             log = output.read().decode(errors='replace')
@@ -130,11 +220,13 @@ def main():
     stage.mkdir()
     bundle = stage / 'OpenPaint.app'
     shutil.copytree(args.build / 'OpenPaint.app', bundle, symlinks=True)
+    prepare_launcher(bundle, args.build / 'openpaint_mac_launcher', args.version)
     plugins = stage_plugins(args.qt, bundle)
     print('Deploying GUI, image and network plugins with Qt/QML dependencies.', flush=True)
     subprocess.run([str(args.qt / 'bin/macdeployqt'), str(bundle),
                     '-qmldir=' + str(ROOT / 'qml'), '-always-overwrite', '-no-plugins',
-                    '-verbose=1', *['-executable=' + str(p) for p in plugins]], check=True)
+                    '-verbose=1', '-executable=' + str(bundle / 'Contents/MacOS/OpenPaintEditor'),
+                    *['-executable=' + str(p) for p in plugins]], check=True)
     iconset = work / 'OpenPaint.iconset'
     subprocess.run([str(args.build / 'openpaint_icon_tool'), str(ROOT / 'qml/icons/app.svg'),
                     str(iconset)], env=dict(os.environ, QT_QPA_PLATFORM='offscreen'), check=True)
@@ -145,12 +237,11 @@ def main():
     # Ad-hoc signatures provide bundle integrity on Apple Silicon, not Developer ID trust.
     subprocess.run(['codesign', '--force', '--deep', '--sign', '-', str(bundle)], check=True)
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(bundle)], check=True)
-    actual = subprocess.check_output([str(bundle / 'Contents/MacOS/OpenPaint'), '--version'],
-                                     env=dict(os.environ, QT_QPA_PLATFORM='cocoa'), text=True).strip()
-    if actual != 'OpenPaint ' + args.version:
-        raise ValueError('Bundle version mismatch: ' + actual)
     files = audit_bundle(bundle)
     smoke_fresh_copy(bundle)
+    update_zip = public / f'OpenPaint-{args.version}-macos-arm64-update.zip'
+    update_archive(bundle, update_zip)
+    verify_update_archive(update_zip, files)
     (stage / 'Applications').symlink_to('/Applications')
     dmg = public / f'OpenPaint-{args.version}-macos-arm64.dmg'
     subprocess.run(['hdiutil', 'create', '-volname', 'OpenPaint', '-srcfolder', str(stage),
@@ -165,7 +256,7 @@ def main():
     inventory = dict(version=args.version, source_commit=subprocess.check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), architecture='arm64',
         minimum_macos='14.4', signing='ad-hoc; not Developer ID signed or notarized',
-        bundle_sha256=digest(dmg), upstreamSources=upstream, files=files,
+        bundle_sha256=digest(dmg), update_sha256=digest(update_zip), upstreamSources=upstream, files=files,
         system_dependencies='Apple SDK libarchive, zlib and system frameworks; not redistributed')
     (work / 'macos-inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
     compliance = public / f'OpenPaint-{args.version}-macos-sources-and-notices.tar'

@@ -79,7 +79,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y g++-13 clang-18 ninja-build python3-venv \
-            libarchive-dev zlib1g-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 xvfb xauth
+            libarchive-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 xvfb xauth
       - name: Install pinned development tools and Qt
         run: |
           python3 -m venv build/tooling
@@ -134,7 +134,7 @@ jobs:
           apt-get update
           # Bring inherited libraries to versions with matching source indexes.
           DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
-          DEBIAN_FRONTEND=noninteractive apt-get install -y g++-13 cmake ninja-build python3-venv libarchive-dev zlib1g-dev \
+          DEBIAN_FRONTEND=noninteractive apt-get install -y g++-13 cmake ninja-build python3-venv libarchive-dev zlib1g-dev libcups2-dev \
             ca-certificates file git dpkg-dev binutils \
             libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 \
             libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 desktop-file-utils appstream \
@@ -285,10 +285,47 @@ jobs:
           path: build/macos/public/*
 
 
+  windows:
+    name: Windows x64 installer and portable tests
+    needs: identity
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test and package Windows x64
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.identity.outputs.version }}
+          VERSION_SUFFIX: ${{ needs.identity.outputs.suffix }}
+        run: ./packaging/windows/build.ps1 -Version $env:RELEASE_VERSION -Suffix $env:VERSION_SUFFIX
+      - name: Retain Windows native test diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-native-test-diagnostics
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            build/windows/test-logs/*.txt
+            build/windows/test-results.xml
+            build/windows/Testing/Temporary/LastTest.log
+            build/windows/Testing/Temporary/LastTestsFailed.log
+            build/windows-package/diagnostics/*.log
+      - name: Retain Windows release candidates
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-development-x64
+          retention-days: 7
+          if-no-files-found: error
+          path: build/windows-package/public/*
+
+
   publish:
     name: Publish tested stable release
     if: needs.identity.outputs.publish == 'true'
-    needs: [identity, repository, native, appimage, deb-install, flatpak, macos]
+    needs: [identity, repository, native, appimage, deb-install, flatpak, macos, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -314,6 +351,7 @@ jobs:
           gh run download "$RUN_ID" --name deb-development-x86_64 --dir downloads/deb
           gh run download "$RUN_ID" --name flatpak-development-x86_64 --dir artifacts/flatpak
           gh run download "$RUN_ID" --name macos-development-arm64 --dir artifacts/macos
+          gh run download "$RUN_ID" --name windows-development-x64 --dir artifacts/windows
           mkdir -p artifacts
           mv downloads/portable/public artifacts/portable
           mv downloads/deb/public artifacts/deb

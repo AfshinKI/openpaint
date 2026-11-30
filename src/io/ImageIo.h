@@ -3,7 +3,8 @@
 #include "PngIo.h"
 #include <QColor>
 namespace openpaint {
-enum class ExportFormat { Png, Jpeg, Bmp, WebP, MonoBmp };
+// Value 5 is reserved for OpenRaster in the shared Save As format selector.
+enum class ExportFormat { Png, Jpeg, Bmp, WebP, MonoBmp, Tiff = 6, Ico, Pdf, MonoPng };
 struct ExportOptions {
     ExportFormat format = ExportFormat::Png;
     int quality = 90;

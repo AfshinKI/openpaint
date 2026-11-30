@@ -39,10 +39,22 @@ PaintDialog {
             Layout.fillWidth: true
         }
         PaintButton {
+            text: qsTr("Cancel download")
+            visible: dialog.service.downloading
+            Layout.bottomMargin: 12
+            onClicked: dialog.service.cancel()
+        }
+        PaintButton {
+            text: qsTr("Retry update")
+            visible: dialog.service.canRetryInstall
+            Layout.bottomMargin: 12
+            onClicked: dialog.service.retryInstall()
+        }
+        PaintButton {
             objectName: "skipUpdateVersion"
             text: qsTr("Skip this version")
             visible: dialog.service.available
-            enabled: !dialog.service.busy && !dialog.service.skipped
+            enabled: !dialog.service.busy && !dialog.service.skipped && !dialog.service.readyToLaunch
             Layout.bottomMargin: 12
             onClicked: {
                 if (!dialog.service.skipVersion())
@@ -97,10 +109,18 @@ PaintDialog {
                     wrapMode: Text.WordWrap
                 }
                 Label {
-                    text: dialog.service.skipped ? qsTr("Version %1 is skipped. You’ll be notified about newer releases. You can still get this version below.").arg(dialog.service.latestVersion) : dialog.service.available ? qsTr("Version %1 is ready. Get it on GitHub.").arg(dialog.service.latestVersion) : (dialog.service.supported ? qsTr("Updates are checked automatically.") : qsTr("Find the latest release on GitHub."))
+                    text: dialog.service.message
                     color: Theme.secondaryText
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
+                }
+                ProgressBar {
+                    visible: dialog.service.downloading
+                    from: 0
+                    to: 100
+                    value: dialog.service.downloadProgress
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("Update download progress")
                 }
                 PaintButton {
                     objectName: "viewReleasesButton"
@@ -111,7 +131,7 @@ PaintDialog {
                     }
                 }
                 Label {
-                    text: qsTr("Checks api.github.com. No artwork is sent.")
+                    text: dialog.service.installSupported ? qsTr("Downloads automatically from GitHub over HTTPS and verifies its SHA-256 digest. Activates on next launch. Publisher signing is not configured. No artwork is sent.") : qsTr("Checks api.github.com. Installation is managed by your package manager or a manual download. No artwork is sent.")
                     visible: dialog.service.supported
                     color: Theme.secondaryText
                     font.pixelSize: 11

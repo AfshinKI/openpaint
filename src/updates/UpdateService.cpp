@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "UpdateService.h"
 #include "BuildConfig.h"
+#include "WindowsUpdate.h"
+#ifdef Q_OS_MACOS
+#include "MacUpdate.h"
+#endif
 #include "platform/AppInfo.h"
 #include <QDateTime>
 #include <QDesktopServices>
@@ -8,10 +12,20 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QRegularExpression>
+#include <QStandardPaths>
+#include <QSysInfo>
 #include <QVersionNumber>
+#include <QtConcurrentRun>
 #include <algorithm>
 
 namespace {
+#ifdef Q_OS_WIN
+using InstallBackend = WindowsUpdate;
+#elif defined(Q_OS_MACOS)
+using InstallBackend = MacUpdate;
+#else
+using InstallBackend = PortableUpdate;
+#endif
 constexpr qsizetype MaxResponse = 256 * 1024;
 constexpr qint64 Day = 24 * 60 * 60;
 const QUrl
@@ -20,13 +34,54 @@ const QUrl
 UpdateService::UpdateService(QObject* parent)
     : UpdateService(nullptr, {}, [] { return QDateTime::currentSecsSinceEpoch(); }, parent) {}
 UpdateService::UpdateService(QNetworkAccessManager* network, const QString& file,
-                             std::function<qint64()> clock, QObject* parent)
+                             std::function<qint64()> clock, QObject* parent,
+                             const QString& portableTestRoot)
     : QObject(parent), network_(network ? network : new QNetworkAccessManager(this)),
       clock_(std::move(clock)) {
     settings_ = file.isEmpty()
                     ? std::make_unique<QSettings>(QSettings::IniFormat, QSettings::UserScope,
                                                   "OpenPaint", "OpenPaint")
                     : std::make_unique<QSettings>(file, QSettings::IniFormat);
+#ifdef Q_OS_WIN
+    if (QStringLiteral(OPENPAINT_INSTALL_KIND) == "windows" &&
+        QSysInfo::currentCpuArchitecture() == "x86_64")
+        installRoot_ = InstallBackend::installationRoot();
+#elif defined(Q_OS_MACOS)
+    if (QStringLiteral(OPENPAINT_INSTALL_KIND) == "macos" &&
+        QSysInfo::currentCpuArchitecture() == "arm64")
+        installRoot_ = InstallBackend::installationRoot();
+#else
+    if (QStringLiteral(OPENPAINT_INSTALL_KIND) == "portable" &&
+        QSysInfo::currentCpuArchitecture() == "x86_64" &&
+        !QStandardPaths::findExecutable("flock").isEmpty())
+        installRoot_ = InstallBackend::installationRoot();
+#endif
+    // The dependency-injected constructor can target an isolated synthetic
+    // installation for network/lifecycle tests. The QML constructor never does.
+    if (network && !file.isEmpty() && InstallBackend::safeRoot(portableTestRoot))
+        installRoot_ = portableTestRoot;
+    failedInstallVersion_ = settings_->value("updates/failedInstallVersion").toString();
+    const auto startupFailure = InstallBackend::failedVersion(installRoot_);
+    if (!startupFailure.isEmpty())
+        failedInstallVersion_ = startupFailure;
+    downloadTimeout_.setSingleShot(true);
+    downloadTimeout_.setInterval(10 * 60 * 1000);
+    connect(&downloadTimeout_, &QTimer::timeout, this, [this] {
+        if (downloadReply_) {
+            downloadFailed_ = true;
+            downloadReply_->abort();
+        }
+    });
+    connect(&installer_, &QFutureWatcher<PortableStageResult>::finished, this, [this] {
+        const auto result = installer_.result();
+        downloadFile_.reset();
+        readyToLaunch_ = result.ready;
+        if (result.ready)
+            setMessage(tr("The update is installed and will open automatically next time you "
+                          "launch OpenPaint. Your current artwork stays open."));
+        else
+            installationFailure(result.error);
+    });
     skippedVersion_ = settings_->value("updates/skippedVersion").toString();
     automatic_ = supported();
     lastAttempt_ = settings_->value("updates/lastAttempt", 0).toLongLong();
@@ -57,12 +112,21 @@ UpdateService::UpdateService(QNetworkAccessManager* network, const QString& file
             request();
     });
 }
+UpdateService::~UpdateService() {
+    if (installCancelled_)
+        installCancelled_->store(true);
+    installer_.waitForFinished();
+}
 bool UpdateService::supported() const {
     return QStringLiteral(OPENPAINT_INSTALL_KIND) != "flatpak";
 }
 QString UpdateService::summary() const {
     if (!supported())
         return tr("Latest releases");
+    if (downloading())
+        return installer_.isRunning() ? tr("Installing update…") : tr("Downloading update…");
+    if (readyToLaunch_)
+        return tr("Update installed for next launch");
     if (busy())
         return tr("Checking for updates…");
     if (skipped())
@@ -149,6 +213,21 @@ void UpdateService::request() {
     setMessage(tr("Checking GitHub for a newer stable release…"));
 }
 void UpdateService::cancel() {
+    if (installer_.isRunning() && installCancelled_) {
+        installCancelled_->store(true);
+        return;
+    }
+    if (downloadReply_) {
+        auto* download = downloadReply_.data();
+        downloadReply_ = nullptr;
+        disconnect(download, nullptr, this, nullptr);
+        download->abort();
+        download->deleteLater();
+        downloadTimeout_.stop();
+        downloadFile_.reset();
+        installationFailure(
+            tr("Update download cancelled. Your current installation is unchanged."));
+    }
     if (!reply_)
         return;
     auto* reply = reply_.data();
@@ -238,9 +317,27 @@ void UpdateService::finish() {
                      : tr("No newer stable release is available on GitHub."));
     if (notify && !skipped())
         emit updateFound();
+    if (newer && !skipped() && installSupported()) {
+        readyToLaunch_ = InstallBackend::ready(installRoot_, latestVersion_);
+        if (readyToLaunch_) {
+            setMessage(tr("The update is installed and will open automatically next time you "
+                          "launch OpenPaint."));
+        } else {
+            const auto candidate = InstallBackend::asset(object, latestVersion_);
+            asset_ = candidate;
+            if (failedInstallVersion_ == latestVersion_)
+                setMessage(tr("The previous automatic update attempt did not complete. Choose "
+                              "Retry update to try this version again."));
+            else if (candidate.valid())
+                startDownload(candidate);
+            else
+                setMessage(tr("This release has no compatible portable asset with a GitHub SHA-256 "
+                              "digest. Your installation is unchanged."));
+        }
+    }
 }
 bool UpdateService::skipVersion() {
-    if (!available_ || busy() || latestVersion_.isEmpty())
+    if (!available_ || busy() || readyToLaunch_ || latestVersion_.isEmpty())
         return false;
     settings_->setValue("updates/skippedVersion", latestVersion_);
     settings_->sync();
@@ -259,4 +356,135 @@ bool UpdateService::openRelease() const {
         return false;
     return QDesktopServices::openUrl(
         QUrl("https://github.com/AfshinKI/openpaint/releases/tag/v" + latestVersion_));
+}
+
+void UpdateService::startDownload(const PortableAsset& asset) {
+    if (!installSupported() || busy() || !asset.valid())
+        return;
+    asset_ = asset;
+    downloadBytes_ = 0;
+    redirects_ = 0;
+    downloadFailed_ = false;
+    downloadFile_ = std::make_unique<QTemporaryFile>();
+    if (!downloadFile_->open()) {
+        downloadFile_.reset();
+        installationFailure(tr("Could not create a private update download file."));
+        return;
+    }
+    downloadTimeout_.start();
+    downloadRequest(asset.url);
+}
+void UpdateService::downloadRequest(const QUrl& url) {
+    if (!PortableUpdate::allowedDownloadUrl(url)) {
+        downloadTimeout_.stop();
+        downloadFile_.reset();
+        installationFailure(
+            tr("The update download redirected outside the allowed HTTPS release hosts."));
+        return;
+    }
+    QNetworkRequest request(url);
+    request.setRawHeader("User-Agent", "OpenPaint-portable-update");
+    request.setRawHeader("Accept", "application/octet-stream");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::ManualRedirectPolicy);
+    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute,
+                         QNetworkRequest::AlwaysNetwork);
+    request.setTransferTimeout(30000);
+    downloadReply_ = network_->get(request);
+    downloadReply_->setReadBufferSize(256 * 1024);
+    connect(downloadReply_, &QNetworkReply::readyRead, this, &UpdateService::receiveDownload);
+    connect(downloadReply_, &QNetworkReply::finished, this, &UpdateService::finishDownload);
+    setMessage(tr("Downloading OpenPaint %1 automatically. The running editor will stay open.")
+                   .arg(asset_.version));
+}
+void UpdateService::receiveDownload() {
+    if (!downloadReply_ || !downloadFile_ || downloadFailed_)
+        return;
+    // Redirect response bodies are untrusted noise and are never part of the artifact.
+    const int status = downloadReply_->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status != 200) {
+        downloadReply_->readAll();
+        return;
+    }
+    const auto declared = downloadReply_->header(QNetworkRequest::ContentLengthHeader);
+    if (declared.isValid() && declared.toLongLong() != asset_.size) {
+        downloadFailed_ = true;
+        downloadReply_->abort();
+        return;
+    }
+    while (downloadReply_ && downloadReply_->bytesAvailable()) {
+        const auto data = downloadReply_->read(64 * 1024);
+        if (data.isEmpty())
+            break;
+        if (data.size() > asset_.size - downloadBytes_ ||
+            downloadFile_->write(data) != data.size()) {
+            downloadFailed_ = true;
+            downloadReply_->abort();
+            return;
+        }
+        downloadBytes_ += data.size();
+    }
+    emit changed();
+}
+void UpdateService::finishDownload() {
+    if (!downloadReply_)
+        return;
+    receiveDownload();
+    if (!downloadReply_)
+        return;
+    auto* reply = downloadReply_.data();
+    downloadReply_ = nullptr;
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const auto error = reply->error();
+    const auto redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+    const auto resolved = reply->url().resolved(redirect);
+    reply->deleteLater();
+    if (!downloadFailed_ && error == QNetworkReply::NoError &&
+        (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) &&
+        !redirect.isEmpty() && ++redirects_ <= 3 && downloadBytes_ == 0 &&
+        PortableUpdate::allowedDownloadUrl(resolved)) {
+        downloadRequest(resolved);
+        return;
+    }
+    downloadTimeout_.stop();
+    if (downloadFailed_ || error != QNetworkReply::NoError || status != 200 ||
+        downloadBytes_ != asset_.size || !downloadFile_ || !downloadFile_->flush()) {
+        downloadFile_.reset();
+        installationFailure(tr("The update download failed its secure-connection, redirect, size "
+                               "or write checks. Your installation is unchanged."));
+        return;
+    }
+    const auto path = downloadFile_->fileName();
+    downloadFile_->close();
+    installCancelled_ = std::make_shared<std::atomic_bool>(false);
+    const auto token = installCancelled_;
+    const auto asset = asset_;
+    const auto root = installRoot_;
+    installer_.setFuture(QtConcurrent::run(
+        [path, asset, root, token] { return InstallBackend::stage(path, asset, root, token); }));
+    setMessage(tr("Verifying and installing the update for your next launch…"));
+}
+void UpdateService::installationFailure(const QString& message) {
+    failedInstallVersion_ = asset_.version.isEmpty() ? latestVersion_ : asset_.version;
+    settings_->setValue("updates/failedInstallVersion", failedInstallVersion_);
+    settings_->sync();
+    setMessage(message);
+}
+void UpdateService::retryInstall() {
+    if (!canRetryInstall())
+        return;
+    if (!InstallBackend::clearFailure(installRoot_)) {
+        setMessage(tr("Another update operation is active. Try again after it finishes."));
+        return;
+    }
+    failedInstallVersion_.clear();
+    settings_->remove("updates/failedInstallVersion");
+    settings_->sync();
+    if (asset_.valid() && asset_.version == latestVersion_)
+        startDownload(asset_);
+    else
+        check();
 }

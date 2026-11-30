@@ -269,10 +269,18 @@ class PngTest : public QObject {
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), original);
         file.close();
-        QVERIFY(QFile::setPermissions(dir.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+#ifdef Q_OS_WIN
+        // Windows ignores the read-only attribute on directories. Protect the
+        // existing file instead so replacement encounters a real access denial.
+        const auto protectedPath = path;
+#else
+        const auto protectedPath = dir.path();
+#endif
+        const auto originalPermissions = QFile::permissions(protectedPath);
+        QVERIFY(
+            QFile::setPermissions(protectedPath, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
         const auto denied = openpaint::savePng(path, image);
-        QVERIFY(QFile::setPermissions(dir.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                                      QFileDevice::ExeOwner));
+        QVERIFY(QFile::setPermissions(protectedPath, originalPermissions));
         QVERIFY(!denied.ok());
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), original);

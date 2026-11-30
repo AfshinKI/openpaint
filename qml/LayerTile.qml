@@ -20,6 +20,7 @@ FocusScope {
     activeFocusOnTab: true
     Accessible.role: Accessible.ListItem
     Accessible.name: (backgroundLayer ? qsTr("Background") : layerData ? layerData.name : "") + (layerData && !layerData.visible ? qsTr(", hidden") : "")
+    Accessible.description: layerData ? layerData.group + (layerData.pixelsLocked ? qsTr(", pixels locked") : "") + (layerData.positionLocked ? qsTr(", position locked") : "") + (layerData.alphaLocked ? qsTr(", alpha locked") : "") : ""
     Accessible.selected: selected
     Accessible.onPressAction: editor.selectLayer(layerIndex)
     HoverHandler {
@@ -37,9 +38,20 @@ FocusScope {
     LayerThumbnail {
         anchors.fill: parent
         anchors.margins: 10
+        anchors.bottomMargin: 28
         editor: tile.editor
         layerIndex: tile.layerIndex
-        opacity: tile.layerData && tile.layerData.visible ? 1 : 0.35
+        opacity: tile.layerData && tile.layerData.visible && tile.layerData.groupVisible ? 1 : 0.35
+    }
+    Label {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 6
+        text: tile.layerData ? (tile.layerData.group ? tile.layerData.group + " / " : "") + tile.layerData.name : ""
+        color: Theme.text
+        font.pixelSize: 11
+        elide: Text.ElideRight
     }
     MouseArea {
         id: pointer
@@ -61,7 +73,7 @@ FocusScope {
                 tile.editor.selectLayer(tile.layerIndex);
         }
         onPositionChanged: mouse => {
-            if (!pressed || cancelledDrag || !(pressedButtons & Qt.LeftButton) || tile.backgroundLayer)
+            if (!pressed || cancelledDrag || !(pressedButtons & Qt.LeftButton) || tile.backgroundLayer || (tile.layerData && tile.layerData.positionLocked))
                 return;
             if (Math.abs(mouse.y - pressPoint.y) + Math.abs(mouse.x - pressPoint.x) > 10)
                 moving = true;

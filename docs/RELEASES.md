@@ -8,7 +8,8 @@ The current stable release is v2.2.0, published 2026-11-28 UTC. Release and plat
 [plan 0087](plans/0087-release-2.2.0.md); prior v1.3.0 evidence remains in
 [plan 0057](plans/0057-release-1.3.0.md). Ordinary CI runs validate development
 packages; explicit main-branch release runs publish only after every check passes.
-No signing keys, OpenPaint update feed or automatic in-app installer exists.
+The published v2 line has no signing keys, OpenPaint update feed or automatic
+in-app installer. The v3 implementation and its review gate are described below.
 
 ## Distribution strategy
 
@@ -79,8 +80,10 @@ installation gets a release-page link and manual instructions.
 All builds provide an Updates screen and an explicit “View releases” action.
 Network-capable builds check on startup, when Updates opens, and daily while running;
 Flatpak retains browser-only checking because it has no network permission.
-Automatic installation is not implemented. Do not show simulated
-network results or claim “up to date” without a successful authoritative check.
+The published v2 line uses manual installation. The v3 candidate adds automatic
+staging for eligible stable installations, as described in the
+[v3 exception and review gate](#v3-development-exception-and-review-gate). Do not show
+simulated network results or claim “up to date” without a successful authoritative check.
 
 Automatic checks default on, with one deferred startup attempt and at most daily
 checks while running. Cooldowns and server backoff survive restart. The old automatic-check preference is ignored.
@@ -195,17 +198,17 @@ without its installation and update evidence.
 ## Stable publishing automation
 
 In Actions → Repository checks → Run workflow, select `main` and enter the exact
-CMake version (for example `1.0.0`) in `release_version`. Blank means validation
+CMake version (for example `3.0.0`) in `release_version`. Blank means validation
 only. Tags and release titles are exactly `v<version>`; stable builds have no suffix.
 PR/push builds share a `dev.<run number>` suffix across all formats and never publish.
 
 The release job waits for repository checks, all three Linux native builds,
-portable, DEB, Flatpak, macOS bundle/native tests and clean Ubuntu
-install/upgrade/remove tests. It downloads artifacts
+portable, DEB, Flatpak, macOS bundle/native tests, Windows installer/portable
+checks and clean Ubuntu install/upgrade/remove tests. It downloads artifacts
 from that same run, verifies their checksums and source identities, then combines
-format-specific sources/notices/inventories into one compliance archive. The six
-public assets are DEB, Flatpak, portable tar.gz, macOS DMG,
-sources-and-notices.tar and SHA256SUMS.
+format-specific sources/notices/inventories into one compliance archive. The nine
+public assets are DEB, Flatpak, portable Linux tar.gz, macOS DMG and update ZIP,
+Windows installer EXE and portable ZIP, sources-and-notices.tar and SHA256SUMS.
 
 The job uploads to a draft first and then publishes it as stable/latest. A failed
 upload leaves a draft; rerun the same source commit to resume. Existing published
@@ -298,4 +301,32 @@ uses AppKit and needs no Linux extension command. Intel Mac packaging is deferre
 Updates → Skip this version remembers the current available release locally and
 suppresses its startup notice across launches. Checks continue; newer versions
 notify normally. Opening Updates manually still offers the skipped release’s
-GitHub download link. See [plan 0071](plans/0071-skip-update-version.md).
+GitHub download link. In the v3 candidate, skipping also suppresses automatic
+download of that version; it cannot undo an already staged update. See [plan 0071](plans/0071-skip-update-version.md).
+
+## v3 development exception and review gate
+
+The maintainer explicitly waived release signing for v3 automatic portable
+installation. The implementation uses GitHub HTTPS asset metadata, exact byte
+length and SHA-256 checks, private bounded extraction and next-launch activation.
+These integrity checks do not authenticate a publisher independently of GitHub.
+The signed M5 design above remains future work and must not be claimed as shipped.
+
+Recognized user-owned Linux portable installations and the new Windows per-user/
+portable layout use versioned update directories. Flatpak and Linux system files
+remain package-manager owned. macOS uses a native bootstrapper to exchange a
+complete verified bundle under an exclusive runtime lease, with a durable rollback
+journal. It requires an app and parent directory owned by the current user with
+private write authority; shared `/Applications`, translocated apps and read-only
+disk images retain manual installation. Development builds also remain manual.
+The Windows native launcher and ZIP backend are implemented in the v3 branch,
+with native CI/package acceptance still required before advertising support.
+Linux parser tests are not native Windows/macOS execution evidence. See
+[automatic-update acceptance](plans/0092-v3-automatic-updates.md) and
+[macOS whole-bundle lifecycle](plans/0094-macos-automatic-updates.md). No version is
+published merely because a recipe or backend exists.
+
+The maintainer's later instruction authorizes merging the combined v3 PR and
+publishing 3.0.0 after checks pass, superseding the earlier review hold. Protected
+branch checks and required reviews still apply. Verify the stable workflow and
+public downloads before describing v3 as published.

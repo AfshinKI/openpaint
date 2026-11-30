@@ -8,6 +8,8 @@
 class CanvasItem : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
+    Q_PROPERTY(bool gridVisible READ gridVisible WRITE setGridVisible NOTIFY gridChanged)
+    Q_PROPERTY(int gridSpacing READ gridSpacing WRITE setGridSpacing NOTIFY gridChanged)
     Q_PROPERTY(Editor* editor READ editor WRITE setEditor NOTIFY editorChanged)
     Q_PROPERTY(QPointF origin READ origin NOTIFY viewportChanged)
     Q_PROPERTY(qreal fitLeftInset READ fitLeftInset WRITE setFitLeftInset NOTIFY fitInsetsChanged)
@@ -42,6 +44,15 @@ class CanvasItem : public QQuickPaintedItem {
         return fitLeftInset_;
     }
     void setFitLeftInset(qreal inset);
+    bool gridVisible() const {
+        return gridVisible_;
+    }
+    int gridSpacing() const {
+        return gridSpacing_;
+    }
+    void setGridVisible(bool visible);
+    void setGridSpacing(int pixels);
+    Q_INVOKABLE void centerOn(QPointF point);
     Q_INVOKABLE void fit();
     Q_INVOKABLE void zoomBy(qreal factor);
     void zoomAt(qreal factor, QPointF anchor);
@@ -60,6 +71,7 @@ class CanvasItem : public QQuickPaintedItem {
     void keyReleaseEvent(QKeyEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
   signals:
+    void gridChanged();
     void fitInsetsChanged();
     void editorChanged();
     void viewportChanged();
@@ -67,6 +79,8 @@ class CanvasItem : public QQuickPaintedItem {
 
   private:
     void updateToolCursor();
+    bool gridVisible_ = false;
+    int gridSpacing_ = 1;
     bool zooming_ = false;
     QPointF zoomStart_, zoomEnd_;
     void zoomToRegion(QRectF region);

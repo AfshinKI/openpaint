@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -15,11 +16,11 @@ PaintDialog {
     property bool acceptedDraft: false
     readonly property int quality: qualityInput.value
     readonly property bool lossless: losslessInput.checked
-    readonly property bool requiresOpaque: formatIndex === 1 || formatIndex === 2 || formatIndex === 4
+    readonly property bool requiresOpaque: formatIndex === 1 || formatIndex === 2 || formatIndex === 4 || formatIndex === 9
     readonly property bool flatten: requiresOpaque || flattenInput.checked
     readonly property color backgroundColor: backgroundIndex === 0 ? "white" : backgroundIndex === 1 ? "black" : secondaryDraft
-    readonly property string suffix: ["png", "jpg", "bmp", "webp", "bmp", "ora"][formatIndex]
-    readonly property string fileFilter: [qsTr("PNG images (*.png)"), qsTr("JPEG images (*.jpg *.jpeg)"), qsTr("BMP images (*.bmp)"), qsTr("WebP images (*.webp)"), qsTr("Monochrome BMP images (*.bmp)"), qsTr("OpenRaster projects (*.ora)")][formatIndex]
+    readonly property string suffix: ["png", "jpg", "bmp", "webp", "bmp", "ora", "tiff", "ico", "pdf", "png"][formatIndex]
+    readonly property string fileFilter: [qsTr("PNG images (*.png)"), qsTr("JPEG images (*.jpg *.jpeg)"), qsTr("BMP images (*.bmp)"), qsTr("WebP images (*.webp)"), qsTr("Monochrome BMP images (*.bmp)"), qsTr("OpenRaster projects (*.ora)"), qsTr("TIFF images (*.tif *.tiff)"), qsTr("Icons (*.ico)"), qsTr("PDF documents (*.pdf)"), qsTr("Monochrome PNG images (*.png)")][formatIndex]
     signal chooseDestination
     title: saveAsMode ? qsTr("Save As") : qsTr("Export a copy")
     modal: true
@@ -54,18 +55,18 @@ PaintDialog {
         PaintButton {
             id: formatButton
             objectName: "exportFormat"
-            text: ["PNG", "JPEG", "BMP", qsTr("WebP"), qsTr("Monochrome BMP (1-bit)"), qsTr("OpenRaster project")][dialog.formatIndex] + " ▾"
+            text: ["PNG", "JPEG", "BMP", qsTr("WebP"), qsTr("Monochrome BMP (1-bit)"), qsTr("OpenRaster project"), "TIFF", "ICO", "PDF", qsTr("Monochrome PNG (1-bit)")][dialog.formatIndex] + " ▾"
             Accessible.name: dialog.saveAsMode ? qsTr("Save as format") : qsTr("Export format")
             contentItem: RowLayout {
                 spacing: 12
                 Label {
                     Layout.fillWidth: true
-                    text: [qsTr("PNG image"), qsTr("JPEG image"), qsTr("BMP image"), qsTr("WebP image"), qsTr("Monochrome BMP"), qsTr("OpenRaster project")][dialog.formatIndex]
+                    text: [qsTr("PNG image"), qsTr("JPEG image"), qsTr("BMP image"), qsTr("WebP image"), qsTr("Monochrome BMP"), qsTr("OpenRaster project"), "TIFF", "ICO", "PDF", qsTr("Monochrome PNG (1-bit)")][dialog.formatIndex]
                     color: Theme.text
                     elide: Text.ElideRight
                 }
                 Label {
-                    text: dialog.formatIndex === 4 ? "1-bit · .bmp" : "." + dialog.suffix
+                    text: (dialog.formatIndex === 4 || dialog.formatIndex === 9) ? "1-bit · ." + dialog.suffix : "." + dialog.suffix
                     color: Theme.secondaryText
                 }
                 Label {
@@ -115,6 +116,18 @@ PaintDialog {
                     checked: dialog.formatIndex === 4
                     onTriggered: dialog.formatIndex = 4
                 }
+                Repeater {
+                    model: ["TIFF", "ICO", "PDF", qsTr("Monochrome PNG (1-bit)")]
+                    delegate: PaintMenuItem {
+                        required property int index
+                        required property string modelData
+                        symbol: "save"
+                        text: modelData
+                        checkable: true
+                        checked: dialog.formatIndex === index + 6
+                        onTriggered: dialog.formatIndex = index + 6
+                    }
+                }
                 PaintMenuItem {
                     symbol: "layers"
                     text: qsTr("OpenRaster project")
@@ -130,7 +143,7 @@ PaintDialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: Theme.secondaryText
-            text: dialog.formatIndex === 5 ? qsTr("Keeps layers, visibility and opacity editable.") : dialog.formatIndex === 4 ? qsTr("1-bit black and white at 50% gray, without dithering.") : dialog.formatIndex === 1 ? qsTr("Compact files for photos. Transparency uses the background below.") : dialog.formatIndex === 2 ? qsTr("Uncompressed color image with a solid background.") : dialog.formatIndex === 3 ? qsTr("Choose lossless pixels or a smaller file with adjustable quality.") : qsTr("Lossless pixels with transparency.")
+            text: dialog.formatIndex === 5 ? qsTr("Keeps layers, visibility and opacity editable.") : (dialog.formatIndex === 4 || dialog.formatIndex === 9) ? qsTr("True 1-bit black and white at 50% gray, without dithering or antialiasing.") : dialog.formatIndex === 7 ? qsTr("One icon at the current pixel size. Maximum 256 × 256; resize a copy first.") : dialog.formatIndex === 8 ? qsTr("One PDF page with the visible image at 96 pixels per inch, on white paper.") : dialog.formatIndex === 6 ? qsTr("Single-page lossless TIFF with transparency.") : dialog.formatIndex === 1 ? qsTr("Compact files for photos. Transparency uses the background below.") : dialog.formatIndex === 2 ? qsTr("Uncompressed color image with a solid background.") : dialog.formatIndex === 3 ? qsTr("Choose lossless pixels or a smaller file with adjustable quality.") : qsTr("Lossless pixels with transparency.")
         }
         Rectangle {
             Layout.fillWidth: true

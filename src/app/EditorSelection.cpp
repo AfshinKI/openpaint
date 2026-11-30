@@ -178,7 +178,7 @@ bool Editor::pasteImage(const QImage& source) {
     floatingOriginalSelection_ = document.selection();
     setTool(Tool::Select);
     document.setSelection({});
-    if (!document.beginPreview()) {
+    if (!document.beginPreview(true)) {
         document.setSelection(floatingOriginalSelection_);
         floatingImage_ = {};
         return false;
@@ -207,7 +207,7 @@ void Editor::beginMove(QPoint point) {
     floatingRegion_ = floatingOriginalSelection_.translated(-floatingPosition_);
     floatingDragOffset_ = point - floatingPosition_;
     document.setSelection({});
-    if (!document.beginPreview()) {
+    if (!document.beginPreview(true)) {
         document.setSelection(floatingOriginalSelection_);
         floatingImage_ = {};
         return;

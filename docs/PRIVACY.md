@@ -1,8 +1,10 @@
 # Privacy and public-repository hygiene
 
 These are product requirements. The editor keeps core editing offline. Manual and default-on startup/daily release checks contact
-api.github.com; see the release-check disclosure below. It opens local PNG/JPEG/BMP/WebP images and bounded OpenRaster projects, saves PNG
-or OpenRaster files, and exports PNG/JPEG/BMP/WebP copies, normalizes EXIF orientation and strips source metadata. File → Updates opens the public GitHub Releases page only after the explicit View releases action. The browser makes an ordinary request to GitHub; no artwork or document information is included. Recovery remains planned; bounded release notifications are implemented.
+api.github.com; see the release-check disclosure below. It imports local PNG/JPEG/BMP/WebP/TIFF/ICO images, restricted static SVG and bounded
+OpenRaster projects, saves PNG or OpenRaster files, and exports raster/PDF copies,
+including one-bit PNG/BMP. Imports normalize EXIF orientation and exports strip
+source metadata. File → Updates opens the public GitHub Releases page only after the explicit View releases action. The browser makes an ordinary request to GitHub; no artwork or document information is included. Recovery remains planned; bounded release notifications are implemented.
 
 ## Current local settings
 
@@ -121,7 +123,62 @@ this before copying. Original settings are backed up before changes. OpenPaint
 does not capture desktop pixels or execute this setup itself.
 
 The optional “Skip this version” choice stores the skipped release version in
-local settings. It filters notifications only; it is not sent with update checks.
+local settings. It suppresses notifications and, in the v3 candidate, automatic
+download of that release. It does not undo an already staged update and is not
+sent with update checks.
 About offers explicit browser actions for the public project website and GitHub
 Issues contact page. Opening About itself makes no request. External links carry
 no artwork or document metadata; the browser supplies ordinary connection metadata.
+
+## v3 print and image interchange development
+
+Printing occurs only after File → Print or Print preview. The operating system
+receives the visible image snapshot when a job is submitted; the selected printer
+may be a network printer. Print preview itself does not upload artwork. Flatpak
+adds only the CUPS socket permission for this workflow, retaining no general
+network, host-filesystem, or host-shell permission. Native package/printer
+validation remains a release gate.
+
+SVG raster import rejects external references, embedded images, scripts,
+stylesheets, animation, DTDs and entities before rendering. It does not fetch
+resources. TIFF/ICO import and TIFF/ICO/PDF/monochrome exports run locally and
+retain the existing source-metadata removal and atomic export rules.
+
+
+## v3 saved brush presets
+
+Saving a brush preset writes its user-chosen name and numeric brush settings to
+local application preferences. The store is limited to 32 presets. It contains no
+artwork, image paths, color palette, installation identifier or credentials.
+Load and Remove operate on that local store. Presets are never sent with update
+checks and require no network access. Removing a preset removes that entry from
+the application preference store.
+
+## v3 automatic update installation
+
+Recognized stable user-owned Linux portable, Windows per-user/portable and macOS installations
+download eligible newer stable releases automatically. Requests contact GitHub's
+release API and HTTPS artifact hosts `github.com`,
+`release-assets.githubusercontent.com` or `objects.githubusercontent.com`. Hosts
+receive ordinary connection metadata, the requested version/platform asset URL
+and a fixed OpenPaint User-Agent. No artwork, file paths, credentials or installation
+identifier is sent. Publisher signing is not configured; SHA-256 verifies downloaded
+bytes against metadata obtained through GitHub HTTPS.
+
+Downloads are private temporary files. Validated runtimes are stored beside the
+recognized installation and become active on the next launch. Running artwork is
+never saved, discarded, uploaded or restarted by the updater. Previous versions,
+local failed-version/skip choices and transient startup-health markers stay local.
+Users can cancel a download; failed/cancelled installation is retried only through
+Retry or when a newer release becomes available. In-use versions are retained.
+
+Windows automatic installation uses no elevated process or setup executable.
+The manual per-user installer and running editor use local named mutexes to
+prevent replacing/removing files while an editor is open. macOS stages a complete
+bundle and exchanges it only after all editor processes have closed. Its private
+sibling state includes an activation journal and a previous complete bundle.
+No quarantine attributes or operating-system security settings are removed.
+Development builds, Linux package-managed installations and unsafe/shared/read-only
+locations retain manual/package-manager installation. See
+[update acceptance and limits](plans/0092-v3-automatic-updates.md) and
+[macOS authority and lifecycle](plans/0094-macos-automatic-updates.md).

@@ -239,7 +239,7 @@ void Editor::finishTransform() {
         floatingOriginalSelection_ = document.selection();
         floatingPosition_ = transformPosition_;
         document.setSelection({});
-        if (document.beginPreview()) {
+        if (document.beginPreview(true)) {
             floatingImage_ = result.image;
             floatingComposite_ = {};
             floatingRegion_ = result.mask;

@@ -60,6 +60,11 @@ GlassSurface {
         editor.selectLayer(index);
         layerName.text = currentLayer.name;
         layerOpacity.value = currentLayer.opacity;
+        blendMode.currentIndex = currentLayer.blendMode;
+        groupName.text = currentLayer.group;
+        lockPixels.checked = currentLayer.pixelsLocked;
+        lockPosition.checked = currentLayer.positionLocked;
+        lockAlpha.checked = currentLayer.alphaLocked;
         properties.open();
     }
     onVisibleChanged: if (!visible)
@@ -233,7 +238,7 @@ GlassSurface {
         PaintMenuItem {
             text: qsTr("Delete layer")
             symbol: "delete"
-            enabled: panel.editor.activeLayer > 0
+            enabled: panel.editor.activeLayer > 0 && panel.currentLayer && !panel.currentLayer.pixelsLocked
             onTriggered: panel.editor.deleteLayer()
         }
         MenuSeparator {}
@@ -248,6 +253,24 @@ GlassSurface {
             symbol: "layer-down"
             enabled: panel.editor.activeLayer > 1
             onTriggered: panel.editor.moveLayer(panel.editor.activeLayer - 1)
+        }
+        MenuSeparator {}
+        PaintMenuItem {
+            text: panel.currentLayer && panel.currentLayer.groupVisible ? qsTr("Hide group") : qsTr("Show group")
+            enabled: panel.currentLayer && panel.currentLayer.group.length > 0
+            onTriggered: panel.editor.setGroupVisible(!panel.currentLayer.groupVisible)
+        }
+        PaintMenuItem {
+            text: qsTr("Move group up")
+            symbol: "layer-up"
+            enabled: panel.currentLayer && panel.currentLayer.group.length > 0
+            onTriggered: panel.editor.moveLayerGroup(1)
+        }
+        PaintMenuItem {
+            text: qsTr("Move group down")
+            symbol: "layer-down"
+            enabled: panel.currentLayer && panel.currentLayer.group.length > 0
+            onTriggered: panel.editor.moveLayerGroup(-1)
         }
         PaintMenuItem {
             objectName: "layerPropertiesMenuItem"
@@ -270,13 +293,17 @@ GlassSurface {
         parent: Overlay.overlay
         anchors.centerIn: parent
         title: panel.editor.activeLayer === 0 ? qsTr("Background properties") : qsTr("Layer properties")
-        width: 320
+        width: 360
         modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: {
             if (layerName.text.trim().length > 0)
                 panel.editor.renameLayer(layerName.text);
             panel.editor.setLayerOpacity(layerOpacity.value);
+            panel.editor.setLayerBlendMode(blendMode.currentIndex);
+            if (panel.editor.activeLayer > 0)
+                panel.editor.setLayerGroup(groupName.text);
+            panel.editor.setLayerLocks(lockPixels.checked, lockPosition.checked, lockAlpha.checked);
         }
         ColumnLayout {
             anchors.fill: parent
@@ -302,6 +329,48 @@ GlassSurface {
                 to: 100
                 editable: true
                 Accessible.name: qsTr("Layer opacity percent")
+            }
+            Label {
+                text: qsTr("Blend mode")
+                color: Theme.text
+            }
+            ComboBox {
+                id: blendMode
+                objectName: "layerBlendMode"
+                palette.buttonText: Theme.text
+                palette.dark: Theme.text
+                Layout.fillWidth: true
+                model: [qsTr("Normal"), qsTr("Multiply"), qsTr("Screen"), qsTr("Overlay"), qsTr("Darken"), qsTr("Lighten")]
+                Accessible.name: qsTr("Layer blend mode")
+            }
+            Label {
+                text: qsTr("Group (matching names join a group)")
+                color: Theme.text
+            }
+            TextField {
+                id: groupName
+                objectName: "layerGroupName"
+                Layout.fillWidth: true
+                maximumLength: 128
+                enabled: panel.editor.activeLayer > 0 && panel.currentLayer && !panel.currentLayer.positionLocked
+                placeholderText: qsTr("Ungrouped")
+                placeholderTextColor: Theme.secondaryText
+                Accessible.name: qsTr("Layer group")
+            }
+            PaintCheckBox {
+                id: lockPixels
+                objectName: "layerLockPixels"
+                text: qsTr("Lock pixels")
+            }
+            PaintCheckBox {
+                id: lockPosition
+                objectName: "layerLockPosition"
+                text: qsTr("Lock position")
+            }
+            PaintCheckBox {
+                id: lockAlpha
+                objectName: "layerLockAlpha"
+                text: qsTr("Lock alpha (paint existing pixels)")
             }
         }
     }

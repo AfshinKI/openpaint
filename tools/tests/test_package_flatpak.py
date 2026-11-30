@@ -6,7 +6,7 @@ import unittest
 SPEC = importlib.util.spec_from_file_location('package_flatpak', Path(__file__).parents[1] / 'package_flatpak.py')
 PACKAGE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PACKAGE)
-BASE = '[Context]\nshared=ipc;\nsockets=x11;wayland;fallback-x11;\ndevices=dri;\n[Environment]\nQT_QPA_PLATFORMTHEME=xdgdesktopportal\n'
+BASE = '[Context]\nshared=ipc;\nsockets=x11;wayland;fallback-x11;cups;\ndevices=dri;\n[Environment]\nQT_QPA_PLATFORMTHEME=xdgdesktopportal\n'
 
 
 class FlatpakTests(unittest.TestCase):
@@ -16,6 +16,7 @@ class FlatpakTests(unittest.TestCase):
     def test_network_and_home_are_rejected(self):
         for text in (BASE.replace('shared=ipc;', 'shared=ipc;network;'),
                      BASE.replace('[Environment]', 'filesystems=home;\n[Environment]'),
+                     BASE.replace('sockets=x11;', 'sockets=ssh-auth;x11;'),
                      BASE + '[Session Bus Policy]\norg.example.Host=talk\n'):
             with self.assertRaises(ValueError):
                 PACKAGE.audit_permissions(text)

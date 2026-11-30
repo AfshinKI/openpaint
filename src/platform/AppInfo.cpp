@@ -15,6 +15,8 @@ QString AppInfo::channel() const {
 }
 QString AppInfo::installation() const {
     const auto kind = QStringLiteral(OPENPAINT_INSTALL_KIND);
+    if (kind == "windows")
+        return tr("Windows application");
     if (kind == "macos")
         return tr("macOS application");
     if (kind == "portable")
@@ -29,6 +31,9 @@ QString AppInfo::installation() const {
 }
 QString AppInfo::instructions() const {
     const auto kind = QStringLiteral(OPENPAINT_INSTALL_KIND);
+    if (kind == "windows")
+        return tr("Download the newer Windows installer or portable ZIP from GitHub Releases. Save "
+                  "your work and quit before replacing the application.");
     if (kind == "macos")
         return tr("Download the newer Mac disk image from GitHub Releases. Save your work, "
                   "quit OpenPaint, then replace OpenPaint in Applications.");

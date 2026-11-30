@@ -9,12 +9,12 @@
 #include "platform/WindowStartup.h"
 #include "render/CanvasItem.h"
 #include <QAccessible>
+#include <QApplication>
 #include <QClipboard>
 #include <QColorSpace>
 #include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QMimeData>
 #include <QPainter>
@@ -42,7 +42,20 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#ifdef Q_OS_WIN
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include <psapi.h>
+// The memory-usage probe does not need the SDK's legacy language aliases.
+#undef near
+#undef far
+#undef small
+#undef interface
+#else
 #include <sys/resource.h>
+#endif
 
 static QElapsedTimer startupTimer;
 
@@ -120,6 +133,102 @@ class ShellTest : public QObject {
         auto* slider = window->findChild<QQuickItem*>("zoomSlider");
         QTRY_VERIFY(qAbs(slider->property("value").toDouble() - std::log2(canvas->zoom())) < 0.001);
         QCOMPARE(editor->image(), original);
+    }
+    void brushSettingsWorkflow() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* dialog = window->findChild<QObject*>("brushOptions");
+        QVERIFY(editor && dialog);
+        editor->setTool(Editor::Tool::Brush);
+        const auto pixels = editor->image();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        for (const auto& name :
+             {"brushHardness", "brushSpacing", "brushStabilization", "brushFlow"}) {
+            auto* input = window->findChild<QQuickItem*>(name);
+            QVERIFY(input);
+            input->forceActiveFocus();
+            const int before = input->property("value").toInt();
+            keyClick(before == 100 ? Qt::Key_Down : Qt::Key_Up);
+            QVERIFY(input->property("value").toInt() != before);
+            QCOMPARE(editor->property(name).toInt(), input->property("value").toInt());
+        }
+        auto* name = window->findChild<QObject*>("brushPresetName");
+        auto* save = window->findChild<QObject*>("saveBrushPresetButton");
+        QVERIFY(name && save);
+        name->setProperty("text", "Generated review preset");
+        QVERIFY(save->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+        QVERIFY(editor->brushPresets().contains("Generated review preset"));
+        window->resize(1024, 640);
+        QVERIFY(capture("v3-brush-settings-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        editor->removeBrushPreset("Generated review preset");
+        QCOMPARE(editor->image(), pixels);
+        QVERIFY(!editor->dirty());
+    }
+    void gridAndNavigatorWorkflow() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        auto* navigator = window->findChild<QQuickItem*>("navigator");
+        auto* gridMenu = window->findChild<QObject*>("gridMenuItem");
+        auto* navigatorMenu = window->findChild<QObject*>("navigatorMenuItem");
+        QVERIFY(editor && canvas && navigator && gridMenu && navigatorMenu);
+        const auto pixels = editor->image();
+        QVERIFY(!canvas->gridVisible());
+        QVERIFY(!navigator->isVisible());
+        canvas->zoomBy(4 / canvas->zoom());
+        canvas->centerOn({400, 250});
+        const auto render = [&] {
+            QImage image(canvas->size().toSize(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            canvas->paint(&painter);
+            painter.end();
+            return image;
+        };
+        const auto withoutGrid = render();
+        canvas->setGridSpacing(8);
+        QVERIFY(QMetaObject::invokeMethod(gridMenu, "triggered"));
+        QVERIFY(canvas->gridVisible());
+        QVERIFY(render() != withoutGrid);
+        QVERIFY(QMetaObject::invokeMethod(navigatorMenu, "triggered"));
+        QTRY_VERIFY(navigator->isVisible());
+        const auto center = [&] {
+            return canvas->toDocument({canvas->width() / 2, canvas->height() / 2});
+        };
+        const auto overviewSize =
+            QSizeF(editor->imageSize()).scaled(navigator->size(), Qt::KeepAspectRatio);
+        const QPointF origin((navigator->width() - overviewSize.width()) / 2,
+                             (navigator->height() - overviewSize.height()) / 2);
+        const auto point = [&](qreal x, qreal y) {
+            return navigator
+                ->mapToScene(origin + QPointF(x * overviewSize.width(), y * overviewSize.height()))
+                .toPoint();
+        };
+        QTest::mouseClick(window, Qt::LeftButton, {}, point(.75, .5));
+        QVERIFY(QLineF(center(), QPointF(editor->imageSize().width() * .75,
+                                         editor->imageSize().height() * .5))
+                    .length() < 8);
+        QVERIFY(navigator->hasActiveFocus());
+        const auto beforeKey = center();
+        keyClick(Qt::Key_Right);
+        QVERIFY(QLineF(center(), beforeKey + QPointF(10, 0)).length() < .001);
+        keyClick(Qt::Key_Down, Qt::ShiftModifier);
+        QVERIFY(QLineF(center(), beforeKey + QPointF(10, 100)).length() < .001);
+        QTest::mousePress(window, Qt::LeftButton, {}, point(.75, .5));
+        QTest::mouseMove(window, point(.25, .25), 20);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, point(.25, .25));
+        QVERIFY(QLineF(center(), QPointF(editor->imageSize().width() * .25,
+                                         editor->imageSize().height() * .25))
+                    .length() < 8);
+        QVERIFY(capture("v3-grid-navigator-light.png"));
+        QCOMPARE(editor->image(), pixels);
+        QVERIFY(!editor->dirty());
+        QVERIFY(!editor->canUndo());
+        QVERIFY(QMetaObject::invokeMethod(gridMenu, "triggered"));
+        QVERIFY(!canvas->gridVisible());
+        QVERIFY(QMetaObject::invokeMethod(navigatorMenu, "triggered"));
+        QVERIFY(!navigator->isVisible());
     }
     void rulersWorkflow() {
         auto* editor = window->findChild<Editor*>("editor");
@@ -446,6 +555,38 @@ class ShellTest : public QObject {
         const auto shielded = editor->image();
         QTest::mouseClick(window, Qt::LeftButton, {}, panel->mapToScene({2, 200}).toPoint());
         QCOMPARE(editor->image(), shielded);
+        // The v3 controls edit persisted properties through document commands.
+        editor->selectLayer(2);
+        QVERIFY(QMetaObject::invokeMethod(panel, "openProperties", Q_ARG(int, 2)));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        auto* blend = window->findChild<QObject*>("layerBlendMode");
+        auto* group = window->findChild<QObject*>("layerGroupName");
+        auto* pixelsLock = window->findChild<QObject*>("layerLockPixels");
+        auto* positionLock = window->findChild<QObject*>("layerLockPosition");
+        auto* alphaLock = window->findChild<QObject*>("layerLockAlpha");
+        QVERIFY(blend && group && pixelsLock && positionLock && alphaLock);
+        QVERIFY(blend->setProperty("currentIndex", 1));
+        QVERIFY(group->setProperty("text", QStringLiteral("Illustration")));
+        QVERIFY(pixelsLock->setProperty("checked", true));
+        QVERIFY(positionLock->setProperty("checked", true));
+        QVERIFY(alphaLock->setProperty("checked", true));
+        QVERIFY(capture("v3-layer-properties-dark.png"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(editor->layers()[0].toMap()["blendMode"].toInt(), 1);
+        QCOMPARE(editor->layers()[0].toMap()["group"].toString(), QString("Illustration"));
+        QVERIFY(editor->layers()[0].toMap()["pixelsLocked"].toBool());
+        QVERIFY(editor->layers()[0].toMap()["positionLocked"].toBool());
+        QVERIFY(editor->layers()[0].toMap()["alphaLocked"].toBool());
+        const auto protectedPixels = editor->image();
+        editor->begin({30, 30}, false);
+        editor->finish();
+        QCOMPARE(editor->image(), protectedPixels);
+        editor->undo(); // Locks.
+        editor->undo(); // Group.
+        editor->undo(); // Blending.
+        QCOMPARE(editor->layers()[0].toMap()["blendMode"].toInt(), 0);
+        QVERIFY(editor->layers()[0].toMap()["group"].toString().isEmpty());
+        QVERIFY(!editor->layers()[0].toMap()["pixelsLocked"].toBool());
         const auto directory = qEnvironmentVariable("OPENPAINT_CAPTURE_DIR");
         if (!directory.isEmpty()) {
             editor->saveFile(QUrl::fromLocalFile(QDir(directory).filePath("layers-synthetic.ora")));
@@ -481,8 +622,7 @@ class ShellTest : public QObject {
         QPainter painter(&cursors);
         int column = 0;
         QImage previous;
-        for (auto tool : {Editor::Tool::Pencil, Editor::Tool::ColorPicker, Editor::Tool::Eraser,
-                          Editor::Tool::Brush}) {
+        for (auto tool : {Editor::Tool::Pencil, Editor::Tool::ColorPicker, Editor::Tool::Brush}) {
             editor->setTool(tool);
             QCOMPARE(canvas->cursor().shape(), Qt::BitmapCursor);
             QVERIFY(!canvas->cursor().pixmap().isNull());
@@ -602,16 +742,15 @@ class ShellTest : public QObject {
         QCOMPARE(transparent->property("symbol").toString(), QString("eraser"));
         auto* eraser = window->findChild<QObject*>("eraserButton");
         QCOMPARE(eraser->property("symbol").toString(), QString("eraser-paper"));
-        const auto paperCursor =
-            window->findChild<CanvasItem*>("canvas")->cursor().pixmap().toImage();
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        QCOMPARE(canvas->cursor().shape(), Qt::BlankCursor);
         QVERIFY(paper->property("checked").toBool());
         keyClick(Qt::Key_Down);
         keyClick(Qt::Key_Down);
         keyClick(Qt::Key_Return);
         QTRY_VERIFY(editor->transparentEraser);
         QCOMPARE(eraser->property("symbol").toString(), QString("eraser"));
-        QVERIFY(window->findChild<CanvasItem*>("canvas")->cursor().pixmap().toImage() !=
-                paperCursor);
+        QCOMPARE(canvas->cursor().shape(), Qt::BlankCursor);
         QVERIFY(transparent->property("checked").toBool());
         QVERIFY(!paper->property("checked").toBool());
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
@@ -619,6 +758,88 @@ class ShellTest : public QObject {
         QVERIFY(capture("eraser-menu.png"));
         QVERIFY(QMetaObject::invokeMethod(paper, "click"));
         QVERIFY(!editor->transparentEraser);
+        auto* round = window->findChild<QObject*>("eraseRoundItem");
+        auto* square = window->findChild<QObject*>("eraseSquareItem");
+        QVERIFY(round && square);
+        QVERIFY(round->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        auto* squareItem = qobject_cast<QQuickItem*>(square);
+        QVERIFY(squareItem);
+        squareItem->forceActiveFocus();
+        keyClick(Qt::Key_Return);
+        QTRY_VERIFY(editor->eraserSquare());
+        QCOMPARE(editor->tool(), Editor::Tool::Eraser);
+        QVERIFY(!editor->transparentEraser);
+        QVERIFY(square->property("checked").toBool());
+        QVERIFY(!round->property("checked").toBool());
+        editor->setProperty("transparentEraser", true);
+        editor->setTool(Editor::Tool::Pencil);
+        QVERIFY(QMetaObject::invokeMethod(round, "triggered"));
+        QCOMPARE(editor->tool(), Editor::Tool::Eraser);
+        QVERIFY(!editor->eraserSquare());
+        QVERIFY(editor->transparentEraser);
+
+        QVERIFY(tabTo("strokeSize"));
+        editor->setProperty("brushSize", 48);
+        keyClick(Qt::Key_Up);
+        auto* preview = window->findChild<QQuickItem*>("toolAdjustmentPreview");
+        auto* outline = window->findChild<QQuickItem*>("eraserAdjustmentOutline");
+        auto* circle = window->findChild<QQuickItem*>("toolPreviewCircle");
+        QVERIFY(preview && outline && circle);
+        QTRY_VERIFY(preview->isVisible());
+        QVERIFY(outline->isVisible());
+        QVERIFY(!circle->isVisible());
+        QCOMPARE(outline->width(), editor->brushSize * canvas->zoom());
+        QCOMPARE(outline->height(), outline->width());
+        QVERIFY(!outline->property("square").toBool());
+        QCOMPARE(outline->x() + outline->width() / 2, preview->width() / 2);
+        QCOMPARE(outline->y() + outline->height() / 2, preview->height() / 2);
+        canvas->zoomAt(2.5, {canvas->width() / 2, canvas->height() / 2});
+        QCOMPARE(outline->width(), editor->brushSize * canvas->zoom());
+        editor->setEraserSquare(true);
+        QVERIFY(outline->property("square").toBool());
+        for (auto* border : outline->childItems())
+            QCOMPARE(border->property("color").value<QColor>().alpha(), 0);
+        // The center preview follows the visible artwork, even when it is panned.
+        canvas->centerOn({50, 50});
+        const QRectF artwork(canvas->origin(), QSizeF(editor->imageSize()) * canvas->zoom());
+        const auto visible = artwork.intersected(canvas->boundingRect());
+        const auto previewCenter = [&] {
+            return outline->mapToItem(canvas, {outline->width() / 2, outline->height() / 2});
+        };
+        const auto centerDiagnostics = [&] {
+            QString result;
+            QDebug stream(&result);
+            stream << "actual" << previewCenter() << "expected" << visible.center() << "origin"
+                   << canvas->origin() << "canvas" << canvas->position() << canvas->size()
+                   << "bounds" << canvas->boundingRect() << "preview" << preview->position()
+                   << preview->size() << "outline" << outline->position() << outline->size();
+            return result;
+        };
+        QTRY_VERIFY2(QLineF(previewCenter(), visible.center()).length() < 0.001,
+                     qPrintable(centerDiagnostics()));
+        QTRY_VERIFY(!preview->isVisible());
+        // A pointer adjustment also keeps the center preview visible while held.
+        auto* slider = window->findChild<QQuickItem*>("strokeSize");
+        QVERIFY(slider);
+        const auto sliderPoint =
+            slider->mapToScene({slider->width() / 2, slider->height() / 3}).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, sliderPoint);
+        QTRY_VERIFY(preview->isVisible());
+        QCOMPARE(outline->width(), editor->brushSize * canvas->zoom());
+        QTest::mouseRelease(window, Qt::LeftButton, {}, sliderPoint);
+        auto* centerMarker = window->findChild<QQuickItem*>("eraserPreviewCenterMarker");
+        QVERIFY(centerMarker);
+        QVERIFY(!centerMarker->isVisible());
+        editor->setProperty("brushSize", 128);
+        canvas->zoomBy(32 / canvas->zoom());
+        canvas->centerOn(QPointF(editor->imageSize().width(), editor->imageSize().height()) / 2);
+        for (bool squareTip : {false, true}) {
+            editor->setEraserSquare(squareTip);
+            QTRY_VERIFY(centerMarker->isVisible());
+            QCOMPARE(outline->width(), 4096.0); // The cue never shrinks the actual outline.
+        }
         QCOMPARE(window->findChild<QQuickItem*>("mainToolbar")->width(), toolbarWidth);
         QCOMPARE(editor->image(), original);
         QVERIFY(!editor->dirty());
@@ -694,8 +915,8 @@ class ShellTest : public QObject {
         auto* editor = window->findChild<Editor*>("editor");
         const auto image = editor->image();
         window->resize(1024, 640);
-#ifdef Q_OS_MACOS
-        // Cocoa owns the native frame/corners; do not apply the Linux client mask.
+#ifndef Q_OS_LINUX
+        // Native frames own corners outside Linux; do not apply the Linux client mask.
         QCOMPARE(window->property("clientRadius").toDouble(), 0.0);
         QVERIFY(window->mask().isEmpty());
         QVERIFY(!window->grabWindow().isNull());
@@ -2677,9 +2898,9 @@ class ShellTest : public QObject {
                                       {1152, 648},
                                       {0, 648}});
         painter.end();
-        QImage near(art.size(), QImage::Format_ARGB32_Premultiplied);
-        near.fill(Qt::transparent);
-        painter.begin(&near);
+        QImage mountainRidge(art.size(), QImage::Format_ARGB32_Premultiplied);
+        mountainRidge.fill(Qt::transparent);
+        painter.begin(&mountainRidge);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor("#375F7C"));
@@ -2710,7 +2931,7 @@ class ShellTest : public QObject {
         const openpaint::Layers artwork{
             {1, "Background", art.convertToFormat(QImage::Format_ARGB32_Premultiplied), true, 1.0},
             {2, "Distant peaks", distant, true, 1.0},
-            {3, "Mountain ridge", near, true, 1.0},
+            {3, "Mountain ridge", mountainRidge, true, 1.0},
             {4, "Foreground hills", hills, true, 1.0}};
         QVERIFY(openpaint::saveOra(path, artwork).error.isEmpty());
         auto* editor = window->findChild<Editor*>("editor");
@@ -2787,6 +3008,103 @@ class ShellTest : public QObject {
             QTRY_VERIFY(!outlineMenu->property("visible").toBool());
         }
         editor->cancel();
+        editor->setTool(Editor::Tool::Brush);
+        editor->setProperty("brushHardness", 35);
+        editor->setProperty("brushFlow", 40);
+        editor->setProperty("brushStabilization", 25);
+        auto* brushDialog = window->findChild<QObject*>("brushOptions");
+        auto* layerDialog = window->findChild<QObject*>("layerPropertiesDialog");
+        auto* layersPanel = window->findChild<QObject*>("layersPanel");
+        QVERIFY(brushDialog && layerDialog && layersPanel);
+        for (const auto& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>(theme + "ThemeAction"),
+                                              "trigger", Q_ARG(QObject*, nullptr)));
+            QVERIFY(QMetaObject::invokeMethod(brushDialog, "open"));
+            QTRY_VERIFY(brushDialog->property("visible").toBool());
+            QTest::qWait(250);
+            QVERIFY(releaseCapture(prefix + "-brush-settings-" + theme + ".png"));
+            QVERIFY(QMetaObject::invokeMethod(brushDialog, "close"));
+            QTRY_VERIFY(!brushDialog->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(layersPanel, "openProperties", Q_ARG(int, 2)));
+            QTRY_VERIFY(layerDialog->property("visible").toBool());
+            QTest::qWait(250);
+            QVERIFY(releaseCapture(prefix + "-layer-properties-" + theme + ".png"));
+            QVERIFY(QMetaObject::invokeMethod(layerDialog, "close"));
+            QTRY_VERIFY(!layerDialog->property("visible").toBool());
+        }
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>("lightThemeAction"),
+                                          "trigger", Q_ARG(QObject*, nullptr)));
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        QVERIFY(canvas);
+        const auto originalZoom = canvas->zoom();
+        canvas->setGridSpacing(32);
+        canvas->setGridVisible(true);
+        window->setProperty("navigatorVisible", true);
+        canvas->zoomBy(2 / originalZoom);
+        canvas->centerOn({785, 208});
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-grid-navigator-light.png"));
+        canvas->zoomBy(originalZoom / canvas->zoom());
+        canvas->centerOn(QPointF(art.width(), art.height()) / 2);
+        canvas->setGridVisible(false);
+        window->setProperty("navigatorVisible", false);
+        QVERIFY(QMetaObject::invokeMethod(exportOptions, "open"));
+        QTRY_VERIFY(exportOptions->property("visible").toBool());
+        exportOptions->setProperty("formatIndex", 9);
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-monochrome-light.png"));
+        auto* formatsMenu = window->findChild<QObject*>("exportFormatsMenu");
+        QVERIFY(QMetaObject::invokeMethod(formatsMenu, "open"));
+        QTRY_VERIFY(formatsMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-formats-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(formatsMenu, "close"));
+        QTRY_VERIFY(!formatsMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(exportOptions, "close"));
+        QTRY_VERIFY(!exportOptions->property("visible").toBool());
+        auto* backgroundDialog = window->findChild<QObject*>("backgroundOptions");
+        QVERIFY(QMetaObject::invokeMethod(backgroundDialog, "open"));
+        QTRY_VERIFY(backgroundDialog->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-background-removal-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(backgroundDialog, "close"));
+        QTRY_VERIFY(!backgroundDialog->property("visible").toBool());
+        auto* fileMenu = window->findChild<QObject*>("fileMenu");
+        QVERIFY(QMetaObject::invokeMethod(fileMenu, "open"));
+        QTRY_VERIFY(fileMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-file-print-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(fileMenu, "close"));
+        QTRY_VERIFY(!fileMenu->property("visible").toBool());
+        editor->setTool(Editor::Tool::Eraser);
+        auto* eraserMenu = window->findChild<QObject*>("eraserMenu");
+        auto* sizeSlider = window->findChild<QQuickItem*>("strokeSize");
+        auto* sizePreview = window->findChild<QQuickItem*>("toolAdjustmentPreview");
+        QVERIFY(eraserMenu && sizeSlider && sizePreview);
+        const auto sliderCenter =
+            sizeSlider->mapToScene({sizeSlider->width() / 2, sizeSlider->height() / 2}).toPoint();
+        QTest::mouseMove(window, sliderCenter);
+        QVERIFY(QMetaObject::invokeMethod(eraserMenu, "open"));
+        QTRY_VERIFY(eraserMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-eraser-shapes-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(eraserMenu, "close"));
+        QTRY_VERIFY(!eraserMenu->property("visible").toBool());
+        for (bool square : {false, true}) {
+            const QString theme = square ? "dark" : "light";
+            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>(theme + "ThemeAction"),
+                                              "trigger", Q_ARG(QObject*, nullptr)));
+            editor->setEraserSquare(square);
+            editor->setProperty("brushSize", 80);
+            QTest::mouseMove(window, sliderCenter);
+            sizeSlider->forceActiveFocus();
+            keyClick(Qt::Key_Up);
+            QTRY_VERIFY(sizePreview->isVisible());
+            QTest::qWait(150);
+            QVERIFY(releaseCapture(
+                prefix + (square ? "-eraser-square-dark.png" : "-eraser-round-light.png")));
+        }
+        QVERIFY(!editor->dirty());
     }
     void fileMenuBackdropBlur_data() {
         QTest::addColumn<bool>("dark");
@@ -3156,7 +3474,7 @@ class ShellTest : public QObject {
         auto* menu = window->findChild<QObject*>(QStringLiteral("brushesMenu"));
         QVERIFY(menu);
         QTRY_VERIFY(menu->property("visible").toBool());
-        QCOMPARE(menu->property("count").toInt(), 9);
+        QCOMPARE(menu->property("count").toInt(), 11); // Nine styles, separator and brush settings.
         window->resize(1024, 640);
         QVERIFY(capture(QStringLiteral("brush-menu-light.png")));
         window->resize(1280, 800);
@@ -3204,13 +3522,13 @@ class ShellTest : public QObject {
         auto* none = window->findChild<QObject*>("noOutlineItem");
         QVERIFY(dashed && solid && none);
         QVERIFY(QMetaObject::invokeMethod(dashed, "triggered"));
-        QVERIFY(editor->shapeOutline && editor->shapeDashed);
+        QVERIFY(editor->shapeOutline && editor->shapeDashed());
         QVERIFY(dashed->property("checked").toBool());
         QVERIFY(!solid->property("checked").toBool());
         QVERIFY(QMetaObject::invokeMethod(none, "triggered"));
         QVERIFY(!editor->shapeOutline);
         QVERIFY(QMetaObject::invokeMethod(solid, "triggered"));
-        QVERIFY(editor->shapeOutline && !editor->shapeDashed);
+        QVERIFY(editor->shapeOutline && !editor->shapeDashed());
         QVERIFY(solid->property("checked").toBool());
     }
 
@@ -3254,9 +3572,11 @@ class ShellTest : public QObject {
     void toolIconCursors() {
         auto* editor = window->findChild<Editor*>("editor");
         auto* canvas = window->findChild<CanvasItem*>("canvas");
-        for (auto tool : {Editor::Tool::Pencil, Editor::Tool::Brush, Editor::Tool::Eraser,
-                          Editor::Tool::Fill, Editor::Tool::ColorPicker, Editor::Tool::Select,
-                          Editor::Tool::Text, Editor::Tool::Shape, Editor::Tool::Zoom}) {
+        editor->setTool(Editor::Tool::Eraser);
+        QCOMPARE(canvas->cursor().shape(), Qt::BlankCursor);
+        for (auto tool : {Editor::Tool::Pencil, Editor::Tool::Brush, Editor::Tool::Fill,
+                          Editor::Tool::ColorPicker, Editor::Tool::Select, Editor::Tool::Text,
+                          Editor::Tool::Shape, Editor::Tool::Zoom}) {
             editor->setTool(tool);
             QVERIFY(!canvas->cursor().pixmap().isNull());
             const QPoint expectedTip =
@@ -3650,9 +3970,20 @@ class ShellTest : public QObject {
         const auto loaded = openpaint::loadPng(path);
         QVERIFY2(loaded.ok(), qPrintable(loaded.error));
         QCOMPARE(loaded.image, snapshot);
+#ifdef Q_OS_WIN
+        PROCESS_MEMORY_COUNTERS usage{};
+        QVERIFY(GetProcessMemoryInfo(GetCurrentProcess(), &usage, sizeof(usage)));
+        const double peakMiB = usage.PeakWorkingSetSize / (1024.0 * 1024.0);
+#else
         rusage usage{};
         QVERIFY(getrusage(RUSAGE_SELF, &usage) == 0);
-        qInfo("M1 peak_rss_mib %.3f peak_history_mib %.3f", usage.ru_maxrss / 1024.0,
+#ifdef Q_OS_MACOS
+        const double peakMiB = usage.ru_maxrss / (1024.0 * 1024.0);
+#else
+        const double peakMiB = usage.ru_maxrss / 1024.0;
+#endif
+#endif
+        qInfo("M1 peak_rss_mib %.3f peak_history_mib %.3f", peakMiB,
               peakHistory / (1024.0 * 1024.0));
     }
 
@@ -3737,9 +4068,10 @@ int main(int argc, char* argv[]) {
     if (!settings.isValid())
         return 1;
     qputenv("XDG_CONFIG_HOME", settings.path().toUtf8());
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     QQuickWindow::setDefaultAlphaBuffer(true);
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.styleHints()->setTabFocusBehavior(Qt::TabFocusAllControls);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     ShellTest test;

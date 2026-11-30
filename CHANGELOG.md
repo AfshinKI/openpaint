@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0
+
+- Add five outline patterns with icon previews, brush hardness/spacing/flow/stabilization,
+  named local presets, and linear/radial gradients.
+- Add six layer blend modes, pass-through groups, and pixel/position/alpha protection.
+- Deduplicate shared-raster history memory without increasing image limits.
+- Add canvas grid, navigator, lightweight plain-background removal, printing and preview.
+- Add round and square eraser tips with zoom-scaled pointer outlines and a centered size-slider preview.
+- Add TIFF/ICO, safe static SVG raster import, PDF and exact one-bit PNG export.
+- Add next-launch automatic updates for eligible installations and Windows installer/portable packages.
+
 ## 2.2.0 — 2026-11-28
 
 - Expand the canvas for larger pasted images, with one-step undo and cancellation.

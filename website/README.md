@@ -43,3 +43,16 @@ Crop away the surrounding desktop and use transparent rounded outer corners.
 Keep plain copy, rounded controls and soft translucent surfaces; preserve contrast
 and visible keyboard focus. App screenshots remain real captures, not mockups.
 A matching version number is not proof of accurate images: inspect every capture.
+
+## v3 release preview
+
+The page uses 23 v3.0.0 captures from source
+`6d1b1954449d1c466402df570d692ba999b55f5d`; see [image provenance](../docs/assets/README.md).
+The screenshots show the final eraser controls, brush/layer settings and supported
+formats with generated artwork. Windows has installer and portable guidance.
+Final native checks and stable publication remain recorded in
+[the v3 release plan](../docs/plans/0088-version-3.md).
+
+The staged page was visually checked at 1440×1000 and 390×844, including the
+Windows download guidance and keyboard-operated Updates FAQ. No horizontal
+overflow, broken loaded images or invalid internal anchors were found.

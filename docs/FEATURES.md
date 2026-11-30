@@ -37,23 +37,23 @@ OpenPaint requirement, not a claim about Microsoft behavior.
 | F08 | Rectangle/free-form/color selection; copy/cut/paste | R1 | M2 | Implemented: rectangle/free-form selection, inversion, color-key transparency, numeric bounds, selection clearing on tool changes and undoable background-color deletion; [plan 0016](plans/0016-rectangular-selection.md). Move and PNG clipboard: [plan 0017](plans/0017-selection-clipboard.md); free-form and transparent selection: [plan 0018](plans/0018-freeform-selection.md). |
 | F09 | Crop, resize/skew, flip, right-angle rotate, invert colors | R1 supports crop/resize/flip/rotate; skew needs observation | M2 | Implemented: crop, flips and right-angle rotations for image/selection, with dimension-aware undo; [plan 0019](plans/0019-crop-rotate-flip.md). Canvas crop/expand and active selection, shape and text corner handles: [alpha polish](plans/0028-alpha-ui-polish.md). Active-layer color inversion shipped in v2; see [plan 0059](plans/0059-invert-colors.md). Pixel/percent resize, resampling and bounded skew: [plan 0020](plans/0020-resize-skew.md). |
 | F10 | Freeform rotation of active content | R4: Paint 11.2601.391.0 preview | M4 | Planned |
-| F11 | Zoom, pan, status, rulers, grid | R1; exact parity not claimed | M1–M4 | Implemented: zoom/pan, region zoom, presets, synchronized 1–3200% slider, Fit, status and persistent pixel rulers; [rulers](plans/0069-canvas-rulers.md), [region zoom](plans/0079-region-zoom-tool.md). Grid and thumbnail remain planned. |
+| F11 | Zoom, pan, status, rulers, grid | R1; exact parity not claimed | M1–M4 | Implemented: zoom/pan, region zoom, presets, synchronized 1–3200% slider, Fit, status and persistent pixel rulers; [rulers](plans/0069-canvas-rulers.md), [region zoom](plans/0079-region-zoom-tool.md). The v3 candidate adds a view-only grid and navigator thumbnail; see [v3 development](#v3-implementation). |
 | F12 | Add/delete/rename/reorder/duplicate/merge layers | R1 covers layers/reorder/merge; other operations are product choices pending audit | M3 | Shipped in v2: bounded raster layers, undoable stack operations and OpenRaster persistence; [plan 0058](plans/0058-layers.md), [release evidence and platform limits](plans/0062-macos-v2-release.md). |
 | F13 | Transparent canvas, layer visibility/opacity | R1 plus OpenPaint contract; detailed parity needs observation | M3 | Shipped in v2: bounded raster layers, undoable stack operations and OpenRaster persistence; [plan 0058](plans/0058-layers.md), [release evidence and platform limits](plans/0062-macos-v2-release.md). |
 | F14 | Editable layered project save/reopen | R2; OpenPaint uses .ora initially | M3 | Shipped in v2: bounded raster layers, undoable stack operations and OpenRaster persistence; [plan 0058](plans/0058-layers.md), [release evidence and platform limits](plans/0062-macos-v2-release.md). |
 | F15 | PNG, JPEG, BMP, WebP interchange; static GIF import | R1 documents some formats; exact supported subset is our choice | M1–M4 | In progress: static PNG open/save, EXIF orientation normalization and failure checks implemented; see [PNG validation](plans/0007-png-validation.md); JPEG/BMP/WebP import: [plan 0021](plans/0021-image-import.md). Explicit export copies: [plan 0022](plans/0022-image-export.md). Static GIF import remains M4. |
 | F16 | Undo/redo, crash recovery, atomic saves | Product choice; reference workflow requires hands-on audit | M1–M3 | In progress: stroke history and atomic PNG saves tested; crash recovery pending. |
 | F17 | Stylus pressure, touch and fractional scaling | R1 confirms stylus; precise pressure behavior needs observation | M4 | Planned |
-| F18 | One-click background removal | R1 | M6 | Planned |
+| F18 | One-click background removal | R1 | M6 | v3 candidate: local plain, border-connected background removal with tolerance, cancellation and undo. Semantic person/object segmentation remains planned; see [v3 scope](plans/0088-version-3.md). |
 | F19 | Object selection | R5, hardware-dependent in reference | M6 | Planned |
 | F20 | Generative erase/fill | R6; separate model/license feasibility gate | M6 | Planned |
 | F21 | Text-to-image and sketch-guided generation | R1, R6; independently implemented providers | M6 | Planned |
 | F22 | Sticker generation | R5 | M6 | Planned |
 | F23 | Coloring-page generation | R3 preview, hardware/account restrictions in reference | M6 | Planned |
 | F24 | Collapsible command toolbar | Persistent/auto-hide modes specified visually; timing and focus behavior need validation | M4 | Planned |
-| F25 | Linux/macOS installers, portable downloads and Updates screen | Platform product choice | M2–M5 | Updates screen, bounded manual and default-on startup/daily release checks ([plan 0037](plans/0037-release-notifications.md)) and install metadata implemented in [plan 0024](plans/0024-install-updates.md); AppImage recipe in [plan 0025](plans/0025-appimage-package.md); Flatpak recipe in [plan 0026](plans/0026-flatpak-package.md); alpha downloads and validation in [plan 0027](plans/0027-alpha-release.md); Ubuntu DEB installer in [plan 0030](plans/0030-debian-installer.md); v1.0.0 publication and Ubuntu 24.04 GNOME/X11 evidence in [plan 0031](plans/0031-stable-release.md); Apple silicon DMG and native glass shipped in [v2](plans/0062-macos-v2-release.md); signed automatic installation remains M5. |
+| F25 | Linux/macOS/Windows installers, portable downloads and Updates screen | Platform product choice | M2–M5 | Updates screen, bounded manual and default-on startup/daily release checks ([plan 0037](plans/0037-release-notifications.md)) and install metadata implemented in [plan 0024](plans/0024-install-updates.md); AppImage recipe in [plan 0025](plans/0025-appimage-package.md); Flatpak recipe in [plan 0026](plans/0026-flatpak-package.md); alpha downloads and validation in [plan 0027](plans/0027-alpha-release.md); Ubuntu DEB installer in [plan 0030](plans/0030-debian-installer.md); v1.0.0 publication and Ubuntu 24.04 GNOME/X11 evidence in [plan 0031](plans/0031-stable-release.md); Apple silicon DMG and native glass shipped in [v2](plans/0062-macos-v2-release.md); the v3 candidate adds Windows packaging and unsigned automatic staging for eligible stable Linux portable, Windows and macOS installations, with native updater tests recorded and final package acceptance pending; [update plan](plans/0092-v3-automatic-updates.md). Signed automatic installation remains M5. |
 | F26 | Privacy controls, metadata removal, accessible keyboard UI | Product choice | M1–M5 | In progress: offline PNG metadata removal, keyboard lifecycle, accessible names/roles and GNOME portal workflow tested; see [desktop workflow](plans/0008-keyboard-desktop-workflow.md); Orca usability certification remains M4. |
-| F27 | Printing through the Linux print dialog | Product choice; reference details need observation | M4 | Planned |
+| F27 | Native printing and preview | Product choice; reference details need observation | M4 | v3 candidate: frozen visible composite fitted to one page, with Linux, macOS and Windows cancellation/PDF tests. Installed-package and physical-printer acceptance remain pending; [print plan](plans/0090-v3-formats-print.md). |
 
 No percentage-complete claim until each row has a finite acceptance checklist.
 Move through Planned → In progress → Implemented → Verified, linking the feature
@@ -147,20 +147,27 @@ use stronger frost and light outlines. Checkmarks use neutral frosted colors, an
 selected color swatches use a bright outer ring without recoloring the swatch.
 The font picker retains its searchable per-family previews.
 
-Pencil, brush, eraser and eyedropper cursors identify the active tool over the canvas,
-with white contrast edges and tip-aligned hotspots. Right-button/Space/middle-button panning
+Pencil, brush and eyedropper cursors identify the active tool over the canvas,
+with white contrast edges and tip-aligned hotspots. The eraser uses its footprint outline. Right-button/Space/middle-button panning
 uses a hand and restores the tool cursor afterward. Shape controls show a solid
 filled drop when solid fill is active, and a small × on the outline icon when
 outline is off. See [refinement acceptance](plans/0050-appearance-refinements.md).
 
 Eraser modes are Paper white (opaque white, independent of the background/fill
-swatch) and Transparent. A small dropdown beside the eraser replaces the separate
-ribbon options group. The eraser cursor's + marks the actual erase point. Left-button
-erasing honors the chosen mode; right-drag pans in v2; strokes retain undo/redo and cancellation.
-See [eraser acceptance](plans/0051-eraser-target.md).
+swatch) and Transparent. The dropdown also offers Round and Square tips; choosing
+a tip activates the eraser without changing its mode. Round remains the default.
+The canvas cursor is an unfilled white/black outline centered on the erase point,
+with diameter or side length equal to the Size value multiplied by canvas zoom.
+The same outline appears at the center of the visible artwork while hovering or
+adjusting the Size slider, including keyboard changes. Neither preview changes
+artwork or undo history. Panning, leaving the canvas, disabling it, or starting a
+worker hides the pointer outline. Left-button strokes retain undo/redo and
+cancellation; right-button/Space/middle-button gestures pan.
+See [eraser acceptance](plans/0091-v3-drawing-tools.md).
 
-The eraser button/cursor shows a small filled patch in Paper white mode; Transparent
-uses the hollow eraser. Both menu choices carry the corresponding eraser icon.
+The eraser button shows a small filled patch in Paper white mode; Transparent
+uses the hollow eraser. Mode choices retain those icons; tip choices show an
+original circle or square outline. Both choices are independent and accessible.
 
 The selected original Open palette application icon has light and dark variants.
 The running window and Updates dialog follow Light/Dark/System immediately. The
@@ -182,7 +189,7 @@ Disabled glass controls link to the on-demand Enable Glass panel. Initial setup 
 one copyable, user-run block to install/configure Blur My Shell, followed by
 Check again ([plan 0060](plans/0060-zoom-and-blur-setup.md)).
 
-Updates refinement: automatic startup/open checks with cooldown/backoff, concise status, and an angled app-corner card. Legacy automatic-check preference is superseded; installation remains manual. Validation is recorded in plan 0054.
+Updates refinement: automatic startup/open checks with cooldown/backoff, concise status, and an angled app-corner card. Legacy automatic-check preference is superseded. Installation remains manual in the published v2 line; v3 eligibility is described below. Historical validation is recorded in plan 0054.
 
 Select by color adds an exact RGBA, image-wide selection mode with a magic-wand icon. Implementation and validation are tracked in [plan 0055](plans/0055-color-selection.md).
 
@@ -240,3 +247,37 @@ Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
 snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
 cancels. A transient C++ affine transform composes rotation/move/resize before
 rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).
+
+## v3 implementation
+
+The maintainer requested the combined [v3 plan](plans/0088-version-3.md).
+The implementation adds:
+
+- Round/square erasers with zoom-scaled pointer outlines and centered size previews.
+- Five icon-preview outline patterns: solid, dash, dot, dash-dot and dash-dot-dot.
+- Brush hardness, stamp spacing, flow and stabilization controls; quick presets
+  and up to 32 locally saved named brush-setting presets.
+- Linear/radial foreground-to-background gradients: drag direction/radius, then
+  render on a cancellable worker and commit one undoable edit.
+- Normal, Multiply, Screen, Overlay, Darken and Lighten layer compositing;
+  named contiguous pass-through groups; pixel, position and alpha locks.
+- Shared-raster history accounting to retain more layer-property history under
+  the existing memory budget. Image/layer limits remain unchanged; no tiled engine.
+- View-only pixel/custom-spacing grid and navigator with pointer/keyboard panning.
+- Native printing/preview and fit-to-page rendering from a frozen composite.
+- Classic single-page TIFF, ICO, restricted static SVG raster import, PDF export,
+  and thresholded one-bit PNG alongside monochrome BMP.
+- Lightweight plain-background removal using dominant perimeter color and
+  border-connected tolerance matching; no model, networking or semantic AI.
+- Automatic update staging for eligible stable Linux portable, Windows per-user/portable
+  and private macOS installations, with HTTPS/digest checks and rollback on next launch.
+  macOS waits until all editors have closed before exchanging the complete bundle.
+  Signing was waived by the maintainer; ownership limits and native
+  acceptance are tracked in the [update plan](plans/0092-v3-automatic-updates.md)
+  and [macOS plan](plans/0094-macos-automatic-updates.md).
+- Windows installer and portable ZIP packaging, with a native launcher and
+  version leases. Native application tests and installer lifecycle assertions pass;
+  the final GUI-executable package gate remains pending in the Windows plan.
+
+These are development scope statements, not release/platform certification.
+The maintainer has authorized protected merge and publication after successful checks.

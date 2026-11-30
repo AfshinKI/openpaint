@@ -327,7 +327,7 @@ not append extensions after selection. An explicit mismatched extension reports
 failure and preserves the drawing and saved state. Extensionless destinations
 use the selected encoding, including OpenRaster projects.
 
-Updates checks automatically on startup and opening, respecting cooldowns, with a compact status and View releases/Get update action. There is no check button or checkbox. A newer stable release produces a dismissible in-app notice; it never interrupts or restarts editing. Flatpak retains manual browser links.
+Updates checks automatically on startup and opening, respecting cooldowns, with a compact status and View releases/Get update action. There is no check button or checkbox. A newer stable release produces a dismissible in-app notice; it never interrupts or restarts editing. Flatpak retains manual browser links. The v3 download controls and eligibility are specified below.
 
 Settings includes Glass appearance with a persistent toggle, 40–100% surface opacity slider, Restore defaults and Close. Defaults are enabled/40%; disabling restores opaque surfaces. No artwork edit or history entry occurs.
 
@@ -389,20 +389,27 @@ use stronger frost and light outlines. Checkmarks use neutral frosted colors, an
 selected color swatches use a bright outer ring without recoloring the swatch.
 The font picker retains its searchable per-family previews.
 
-Pencil, brush, eraser and eyedropper cursors identify the active tool over the canvas,
-with white contrast edges. Pencil, brush and picker use their icon tips; eraser uses a small cross. Right-button/Space/middle-button panning
+Pencil, brush and eyedropper cursors identify the active tool over the canvas,
+with white contrast edges and icon-tip hotspots. The eraser uses its footprint outline. Right-button/Space/middle-button panning
 uses a hand and restores the tool cursor afterward. Shape controls show a solid
 filled drop when solid fill is active, and a small × on the outline icon when
 outline is off. See [refinement acceptance](plans/0050-appearance-refinements.md).
 
 Eraser modes are Paper white (opaque white, independent of the background/fill
-swatch) and Transparent. A small dropdown beside the eraser replaces the separate
-ribbon options group. The eraser cursor's + marks the actual erase point. Both
-mouse buttons honor the chosen mode; strokes retain undo/redo and cancellation.
-See [eraser acceptance](plans/0051-eraser-target.md).
+swatch) and Transparent. The dropdown also offers Round and Square tips; choosing
+a tip activates the eraser without changing its mode. Round remains the default.
+The canvas cursor is an unfilled white/black outline centered on the erase point,
+with diameter or side length equal to the Size value multiplied by canvas zoom.
+The same outline appears at the center of the visible artwork while hovering or
+adjusting the Size slider, including keyboard changes. Neither preview changes
+artwork or undo history. Panning, leaving the canvas, disabling it, or starting a
+worker hides the pointer outline. Left-button strokes retain undo/redo and
+cancellation; right-button/Space/middle-button gestures pan.
+See [eraser acceptance](plans/0091-v3-drawing-tools.md).
 
-The eraser button/cursor shows a small filled patch in Paper white mode; Transparent
-uses the hollow eraser. Both menu choices carry the corresponding eraser icon.
+The eraser button shows a small filled patch in Paper white mode; Transparent
+uses the hollow eraser. Mode choices retain those icons; tip choices show an
+original circle or square outline. Both choices are independent and accessible.
 
 The selected original Open palette application icon has light and dark variants.
 The running window and Updates dialog follow Light/Dark/System immediately. The
@@ -564,8 +571,8 @@ Expansion and paste form one undo step; Escape restores the original dimensions.
 New background space uses the background/fill color; other layers stay transparent.
 
 Pencil, brush and eyedropper cursors use the visible icon tip as their drawing or
-sampling point, with white contrast edging and no detached crosshair. Other tool
-cursors retain the cross marker. Panning restores the same tool cursor.
+sampling point, with white contrast edging and no detached crosshair. The eraser
+uses its scaled footprint outline; other tool cursors retain the cross marker. Panning restores the same tool cursor.
 
 Shape outlines support No outline, Solid outline and Dashed outline, including
 live previews and the Shape options dialog. [Plan 0083](plans/0083-dashed-shape-outlines.md).
@@ -580,3 +587,63 @@ Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
 snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
 cancels. A transient C++ affine transform composes rotation/move/resize before
 rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).
+
+## v3 development controls (pending release)
+
+Outline menus show original line-pattern icons for Solid, Dashed, Dotted,
+Dash-dot and Dash-dot-dot. The selected icon appears on the ribbon; No outline
+remains available. Shape Options uses the same pattern inventory.
+
+Brushes → Brush settings opens hardness (0–100%), spacing (1–200% of diameter),
+flow (0–100%) and stabilization controls, quick presets and named preset Save,
+Load and Remove actions. Up to 32 named presets retain brush settings locally.
+Settings affect subsequent strokes;
+existing artwork is unchanged. Stroke opacity remains the whole-stroke ceiling.
+
+Edit → Gradient offers Linear and Radial. Drag from the first color to the second
+(or center to radius), using the foreground/background pair. The direction line
+is transient; release renders on a worker, clipped to the current selection.
+Escape cancels the drag or pending render. A completed gradient is one undo step.
+Edit → Remove plain background opens a tolerance control (0–255, default 24)
+and explicitly explains its plain, border-connected background limitation.
+
+Layer Properties adds blend mode, group name and pixel/position/alpha locks.
+Contiguous named groups support moving and visibility together. These properties
+are undoable and saved with OpenRaster. Groups are one-level pass-through groups;
+unsupported nested/isolated stacks are rejected rather than flattened silently.
+
+View → Canvas grid toggles a grid; Grid spacing offers 1/8/16/32/64 pixels. Lines
+hide when spacing is below six viewport pixels to prevent a dense overlay.
+View → Navigator toggles a composite thumbnail with visible viewport outline.
+Click/drag to pan or focus it and use arrows (10 pixels; Shift 100). Neither
+control changes artwork, undo history or saved state.
+
+File → Print / Print preview use the native printer interface and a frozen visible
+composite, fitted to printable page bounds. The platform Print shortcut is enabled
+only with no active edit. Cancel preserves the document. Save As/Export add TIFF,
+ICO, PDF and one-bit PNG. ICO export requires at most 256×256 pixels and does not
+silently resize. One-bit output is thresholded without dithering or gray edges.
+
+
+### v3 Updates controls
+
+Eligible stable Linux portable, Windows per-user/portable and private macOS
+installations automatically download an eligible newer stable release after a
+successful check. Updates shows download progress and Cancel download; the same
+cancel action remains available during verification/staging. Cancellation or failure
+leaves the installed runtime intact and enables Retry update for that version.
+Automatic retries wait for an explicit retry or a newer release.
+
+After staging, the status explains that the update opens on the next launch;
+there is no forced restart or save/discard action. macOS activation additionally
+waits for every editor to close. Skip this version suppresses both the notice
+and automatic download, but is disabled while busy or after staging. It cannot
+undo a selected update. View releases/Get update remains an explicit browser
+link, including for skipped versions and manually managed installations.
+
+The dialog discloses GitHub HTTPS downloads, SHA-256 integrity checks and the lack
+of publisher signing. Development packages and unsafe/shared/read-only locations
+remain manual; Linux system packages and Flatpak retain package ownership. These
+are candidate behaviors; native acceptance is tracked in the
+[update plan](plans/0092-v3-automatic-updates.md) and
+[macOS plan](plans/0094-macos-automatic-updates.md).

@@ -19,6 +19,7 @@ CanvasItem::CanvasItem(QQuickItem* parent) : QQuickPaintedItem(parent) {
     setClip(true);
     setCursor(Qt::CrossCursor);
     connect(this, &QQuickItem::windowChanged, this, [this] { updateToolCursor(); });
+    connect(this, &QQuickItem::enabledChanged, this, [this] { updateToolCursor(); });
 }
 void CanvasItem::setEditor(Editor* editor) {
     if (editor_ == editor)
@@ -45,14 +46,31 @@ void CanvasItem::setEditor(Editor* editor) {
             updateToolCursor();
             update();
         });
+        connect(editor_, &Editor::changed, this, [this] {
+            if (editor_->tool() == Editor::Tool::Eraser)
+                updateToolCursor();
+        });
     }
     updateToolCursor();
     emit editorChanged();
     fit();
 }
 void CanvasItem::updateToolCursor() {
+    if (!isEnabled()) {
+        unsetCursor();
+        update();
+        return;
+    }
     if (space_ || panning_) {
         setCursor(panning_ ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
+        if (editor_ && editor_->tool() == Editor::Tool::Eraser)
+            update();
+        return;
+    }
+    if (editor_ && editor_->tool() == Editor::Tool::Eraser) {
+        // Draw the exact zoomed footprint in the canvas, beyond native cursor size limits.
+        setCursor(editor_->busy() ? Qt::CrossCursor : Qt::BlankCursor);
+        update();
         return;
     }
     QString symbol;
@@ -63,7 +81,6 @@ void CanvasItem::updateToolCursor() {
             symbol = "pencil";
             break;
         case Editor::Tool::Eraser:
-            symbol = editor_->transparentEraser ? "eraser" : "eraser-paper";
             break;
         case Editor::Tool::ColorPicker:
             symbol = "eyedropper";
@@ -78,6 +95,9 @@ void CanvasItem::updateToolCursor() {
             symbol = editor_->colorSelection      ? "wand"
                      : editor_->freeFormSelection ? "lasso"
                                                   : "selection";
+            break;
+        case Editor::Tool::Gradient:
+            symbol = "gradient";
             break;
         case Editor::Tool::Fill:
             symbol = editor_->fillAllMatching ? "fill-all" : "fill";
@@ -164,6 +184,31 @@ void CanvasItem::updateToolCursor() {
     }
     setCursor(cursors.value(key));
 }
+void CanvasItem::setGridVisible(bool visible) {
+    if (gridVisible_ == visible)
+        return;
+    gridVisible_ = visible;
+    emit gridChanged();
+    update();
+}
+void CanvasItem::setGridSpacing(int pixels) {
+    if (pixels < 1 || pixels > 1024 || pixels == gridSpacing_)
+        return;
+    gridSpacing_ = pixels;
+    emit gridChanged();
+    update();
+}
+void CanvasItem::centerOn(QPointF point) {
+    if (!editor_ || !std::isfinite(point.x()) || !std::isfinite(point.y()))
+        return;
+    finishGesture();
+    point.setX(std::clamp(point.x(), 0.0, double(editor_->imageSize().width())));
+    point.setY(std::clamp(point.y(), 0.0, double(editor_->imageSize().height())));
+    origin_ = QPointF(width() / 2, height() / 2) - point * zoom_;
+    fitted_ = false;
+    emit viewportChanged();
+    update();
+}
 void CanvasItem::setFitLeftInset(qreal inset) {
     if (!std::isfinite(inset) || inset < 0 || inset == fitLeftInset_)
         return;
@@ -221,6 +266,36 @@ void CanvasItem::paint(QPainter* painter) {
     painter->fillRect(target, QBrush(checks));
     painter->setRenderHint(QPainter::SmoothPixmapTransform, zoom_ < 1);
     painter->drawImage(target, image);
+    if (gridVisible_ && gridSpacing_ * zoom_ >= 6) {
+        painter->save();
+        painter->setClipRect(target.intersected(boundingRect()));
+        painter->setRenderHint(QPainter::Antialiasing, false);
+        painter->setPen(QPen(QColor(80, 80, 80, 150), 1));
+        const auto visible = QRectF(toDocument({0, 0}), toDocument({width(), height()}))
+                                 .intersected(QRectF(image.rect()));
+        const int left = std::max(0, int(std::floor(visible.left() / gridSpacing_)) * gridSpacing_);
+        const int top = std::max(0, int(std::floor(visible.top() / gridSpacing_)) * gridSpacing_);
+        for (int x = left; x <= visible.right(); x += gridSpacing_)
+            painter->drawLine(fromDocument({qreal(x), visible.top()}),
+                              fromDocument({qreal(x), visible.bottom()}));
+        for (int y = top; y <= visible.bottom(); y += gridSpacing_)
+            painter->drawLine(fromDocument({visible.left(), qreal(y)}),
+                              fromDocument({visible.right(), qreal(y)}));
+        painter->restore();
+    }
+    if (editor_->gradientActive()) {
+        painter->save();
+        painter->setPen(QPen(Qt::white, 3));
+        const auto start = fromDocument(editor_->gradientStart());
+        const auto end = fromDocument(editor_->gradientEnd());
+        painter->drawLine(start, end);
+        painter->setPen(QPen(Qt::black, 1));
+        painter->drawLine(start, end);
+        painter->setBrush(Qt::white);
+        painter->drawEllipse(start, 4, 4);
+        painter->drawEllipse(end, 4, 4);
+        painter->restore();
+    }
     if (editor_->hasSelection()) {
         const auto offset = editor_->floatingActive() ? editor_->floatingPosition() : QPoint();
         const auto localRegion = editor_->selection().translated(-offset);
@@ -269,6 +344,36 @@ void CanvasItem::paint(QPainter* painter) {
         painter->drawLine(QPointF(target.left(), y), QPointF(target.right(), y));
     }
     const auto samplePoint = toDocument(hoverPoint_);
+    if (hovering_ && isEnabled() && !space_ && !panning_ && !editor_->busy() &&
+        editor_->tool() == Editor::Tool::Eraser) {
+        const qreal diameter = editor_->brushSize * zoom_;
+        const QRectF footprint(hoverPoint_ - QPointF(diameter / 2, diameter / 2),
+                               QSizeF(diameter, diameter));
+        bool outlineClipped = boundingRect().contains(hoverPoint_);
+        if (editor_->eraserSquare()) {
+            outlineClipped &= footprint.adjusted(2, 2, -2, -2).contains(boundingRect());
+        } else {
+            const auto viewport = boundingRect();
+            for (const auto& corner : {viewport.topLeft(), viewport.topRight(),
+                                       viewport.bottomLeft(), viewport.bottomRight()})
+                outlineClipped &= QLineF(hoverPoint_, corner).length() < diameter / 2 - 2;
+        }
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setBrush(Qt::NoBrush);
+        for (const auto& pen : {QPen(Qt::white, 3), QPen(Qt::black, 1)}) {
+            painter->setPen(pen);
+            if (editor_->eraserSquare())
+                painter->drawRect(footprint);
+            else
+                painter->drawEllipse(footprint);
+            if (outlineClipped) {
+                painter->drawLine(hoverPoint_ - QPointF(4, 0), hoverPoint_ + QPointF(4, 0));
+                painter->drawLine(hoverPoint_ - QPointF(0, 4), hoverPoint_ + QPointF(0, 4));
+            }
+        }
+        painter->restore();
+    }
     if (hovering_ && !space_ && !panning_ && !editor_->busy() &&
         editor_->tool() == Editor::Tool::ColorPicker &&
         QRectF(image.rect()).contains(samplePoint)) {
@@ -311,6 +416,10 @@ void CanvasItem::mousePressEvent(QMouseEvent* event) {
         editor_->begin(toDocument(event->position()), event->button() == Qt::RightButton);
     gestureButton_ = event->button();
     last_ = event->position();
+    hovering_ = true;
+    hoverPoint_ = last_;
+    cursor_ = toDocument(last_);
+    emit cursorPositionChanged();
     panning_ = space_ || gestureButton_ == Qt::MiddleButton || gestureButton_ == Qt::RightButton;
     updateToolCursor();
     if (!panning_ && editor_ && editor_->tool() == Editor::Tool::Zoom) {
@@ -345,7 +454,8 @@ void CanvasItem::updateGesture(QPointF point, bool constrain, bool bypassSnap) {
     hoverPoint_ = point;
     cursor_ = toDocument(point);
     emit cursorPositionChanged();
-    if (editor_ && editor_->tool() == Editor::Tool::ColorPicker)
+    if (editor_ &&
+        (editor_->tool() == Editor::Tool::ColorPicker || editor_->tool() == Editor::Tool::Eraser))
         update();
 }
 void CanvasItem::mouseMoveEvent(QMouseEvent* event) {
@@ -389,13 +499,15 @@ void CanvasItem::hoverMoveEvent(QHoverEvent* event) {
     hoverPoint_ = event->position();
     cursor_ = toDocument(event->position());
     emit cursorPositionChanged();
-    if (editor_ && editor_->tool() == Editor::Tool::ColorPicker)
+    if (editor_ &&
+        (editor_->tool() == Editor::Tool::ColorPicker || editor_->tool() == Editor::Tool::Eraser))
         update();
 }
 void CanvasItem::hoverLeaveEvent(QHoverEvent* event) {
     hovering_ = false;
     emit cursorPositionChanged();
-    if (editor_ && editor_->tool() == Editor::Tool::ColorPicker)
+    if (editor_ &&
+        (editor_->tool() == Editor::Tool::ColorPicker || editor_->tool() == Editor::Tool::Eraser))
         update();
     QQuickPaintedItem::hoverLeaveEvent(event);
 }

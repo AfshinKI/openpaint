@@ -193,3 +193,37 @@ desktop-compositor certification. The 1449 × 1008 app client captures preserve
 UI pixels with a 22px antialiased transparent outer-corner mask. Reproduce using
 `OPENPAINT_RELEASE_GLASS=1`, `OPENPAINT_CAPTURE_DIR`, and the Release shell-test
 `websiteReleasePreview` function with X11/OpenGL. Historical captures are unchanged.
+
+## v3.0.0 website and README captures
+
+Twenty-three `openpaint-3.0.0-*.png` images were freshly captured on 2026-11-30 UTC
+from application source `6d1b1954449d1c466402df570d692ba999b55f5d`, Qt 6.12.1 Release,
+using `websiteReleasePreview` on isolated Xvfb/Mesa OpenGL at 100% scale.
+These are actual QML/C++ harness captures, not installed-executable or desktop
+compositor certification. Both themes use glass at **40% surface opacity** with
+an original four-layer landscape and staged gradient backdrop. No user artwork
+or settings were changed. The artwork, icons and backdrop are GPL-3.0-or-later.
+
+The app-only images are 1449 × 1008 pixels with a 22px antialiased transparent
+outer-corner mask. Original UI pixels and glass appearance are preserved. They
+show light/dark workspaces, color and resize dialogs, fill/gradient and zoom menus,
+Save As, shape rotation and line patterns, brush and layer properties, grid and
+navigator, monochrome/formats, plain-background removal, File print actions,
+and round/square eraser choices with centered size previews. The pointer is
+parked over the size slider for the eraser previews so their area is unambiguous.
+
+All 23 final images were visually inspected. The dark dropdown arrows were
+corrected before this capture. PNG chunks contain no text or EXIF metadata;
+only image data and resolution metadata are present. Earlier release images
+remain historically named. These captures do not establish native Windows/macOS
+visual certification or desktop compositor blur.
+
+Reproduce with the Release shell-test executable, `websiteReleasePreview`,
+`OPENPAINT_RELEASE_GLASS=1`, `OPENPAINT_CAPTURE_DIR`, `QT_QPA_PLATFORM=xcb`,
+`QT_QUICK_BACKEND=rhi` and `QSG_RHI_BACKEND=opengl` inside a private X11 display.
+The final capture passed in 8.947 seconds. Website deployment and public-download
+verification follow the final protected CI and stable release workflow.
+
+The staged page was visually checked at 1440×1000 and 390×844, including the
+Windows download guidance and keyboard-operated Updates FAQ. No horizontal
+overflow, broken loaded images or invalid internal anchors were found.

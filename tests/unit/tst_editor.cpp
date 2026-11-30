@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/Editor.h"
 #include "io/ImageIo.h"
+#include "tools/BackgroundRemoval.h"
 #include "tools/Fill.h"
 #include "tools/Shape.h"
 #include <QColorSpace>
 #include <QFileInfo>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <limits>
@@ -17,6 +20,145 @@ class SampleEditor : public Editor {
 class EditorTest : public QObject {
     Q_OBJECT
   private slots:
+    void gradientUndoCancelAndSelection() {
+        SampleEditor editor;
+        QImage base(20, 20, QImage::Format_ARGB32_Premultiplied);
+        base.fill(Qt::white);
+        editor.reset(base);
+        base = editor.image();
+        editor.setTool(Editor::Tool::Gradient);
+        editor.selectRect(2, 2, 10, 10);
+        editor.primary = Qt::black;
+        editor.secondary = Qt::red;
+        editor.begin({2, 2}, false);
+        editor.extend({11, 2});
+        QVERIFY(editor.gradientActive());
+        QCOMPARE(editor.image(), base);
+        QCOMPARE(editor.image().pixel(15, 15), base.pixel(15, 15));
+        editor.cancel();
+        QCOMPARE(editor.image(), base);
+        editor.begin({2, 2}, false);
+        editor.extend({11, 2});
+        editor.endGesture();
+        QTRY_VERIFY(!editor.busy());
+        const auto applied = editor.image();
+        QVERIFY(applied != base);
+        editor.undo();
+        QCOMPARE(editor.image(), base);
+        editor.redo();
+        QCOMPARE(editor.image(), applied);
+    }
+    void persistentBrushPresets() {
+        QSettings original(QSettings::IniFormat, QSettings::UserScope, "OpenPaint", "OpenPaint");
+        const auto oldRoot =
+            QFileInfo(QFileInfo(original.fileName()).absolutePath()).absolutePath();
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temporary.path());
+        const auto restore = qScopeGuard(
+            [&] { QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, oldRoot); });
+        Editor first;
+        const auto before = first.image();
+        first.brushStyle = 3;
+        first.brushSize = 17;
+        first.opacity = 63;
+        first.brushHardness = 23;
+        first.brushSpacing = 9;
+        first.brushFlow = 42;
+        first.brushStabilization = 77;
+        QVERIFY(first.saveBrushPreset("Soft ink"));
+        QCOMPARE(first.brushPresets(), QStringList{"Soft ink"});
+        Editor reopened;
+        QVERIFY(reopened.loadBrushPreset("Soft ink"));
+        QCOMPARE(reopened.brushStyle, 3);
+        QCOMPARE(reopened.brushSize, 17);
+        QCOMPARE(reopened.opacity, 63);
+        QCOMPARE(reopened.brushHardness, 23);
+        QCOMPARE(reopened.brushSpacing, 9);
+        QCOMPARE(reopened.brushFlow, 42);
+        QCOMPARE(reopened.brushStabilization, 77);
+        reopened.brushFlow = 11;
+        QVERIFY(reopened.saveBrushPreset("Soft ink"));
+        QCOMPARE(reopened.brushPresets().size(), 1);
+        QVERIFY(first.loadBrushPreset("Soft ink"));
+        QCOMPARE(first.brushFlow, 11);
+        QVERIFY(!first.saveBrushPreset("\n"));
+        first.brushFlow = 101;
+        QVERIFY(!first.saveBrushPreset("Invalid"));
+        QVERIFY(!first.loadBrushPreset("Missing"));
+        QVERIFY(first.removeBrushPreset("Soft ink"));
+        QVERIFY(reopened.brushPresets().isEmpty());
+        QCOMPARE(first.image(), before);
+        QVERIFY(!first.dirty());
+        QVERIFY(!first.canUndo());
+    }
+
+    void gradientFileLifecycleWaits() {
+        QTemporaryDir directory;
+        for (int action = 0; action < 3; ++action) {
+            SampleEditor editor;
+            QImage base(20, 20, QImage::Format_ARGB32_Premultiplied);
+            base.fill(Qt::white);
+            editor.reset(base);
+            base = editor.image();
+            editor.setTool(Editor::Tool::Gradient);
+            editor.primary = Qt::black;
+            editor.secondary = Qt::red;
+            editor.begin({0, 0}, false);
+            editor.extend({19, 0});
+            QSignalSpy saved(&editor, &Editor::saved);
+            const auto path = QUrl::fromLocalFile(
+                directory.filePath(QStringLiteral("gradient%1.png").arg(action)));
+            if (action == 0)
+                editor.newDocument();
+            else if (action == 1)
+                editor.openFile(path);
+            else
+                editor.saveFile(path);
+            // Finishing the gesture starts a worker. Never reset/open/save its old snapshot.
+            QVERIFY(editor.busy());
+            QCOMPARE(editor.imageSize(), QSize(20, 20));
+            QVERIFY(!QFileInfo::exists(path.toLocalFile()));
+            if (action == 2) {
+                QCOMPARE(saved.count(), 1);
+                QVERIFY(!saved.takeFirst()[0].toBool());
+            }
+            QTRY_VERIFY(!editor.busy());
+            QVERIFY(editor.image() != base);
+            QVERIFY(editor.dirty());
+            editor.saveFile(path);
+            QTRY_VERIFY(!editor.busy());
+            QVERIFY(QFileInfo::exists(path.toLocalFile()));
+            QVERIFY(!editor.dirty());
+        }
+    }
+    void backgroundRemovalPreservesEnclosedAndUndo() {
+        SampleEditor editor;
+        QImage base(20, 20, QImage::Format_ARGB32_Premultiplied);
+        base.fill(Qt::white);
+        for (int y = 5; y < 15; ++y)
+            for (int x = 5; x < 15; ++x)
+                base.setPixelColor(x, y, Qt::black);
+        base.setPixelColor(10, 10, Qt::white);
+        editor.reset(base);
+        base = editor.image();
+        editor.removeBackground(0);
+        QTRY_VERIFY(!editor.busy());
+        QCOMPARE(editor.image().pixelColor(0, 0).alpha(), 0);
+        QCOMPARE(editor.image().pixelColor(10, 10), QColor(Qt::white));
+        QCOMPARE(editor.image().pixelColor(5, 5), QColor(Qt::black));
+        editor.undo();
+        QCOMPARE(editor.image(), base);
+        const auto token = std::make_shared<std::atomic_bool>(true);
+        const auto cancelled = openpaint::removeBackground(base, 24, token);
+        QVERIFY(cancelled.image.isNull());
+        token->store(false);
+        const auto invalid = openpaint::removeBackground(base, 256, token);
+        QVERIFY(invalid.failed);
+        const auto clipped = openpaint::removeBackground(base, 0, token, QRegion(0, 0, 2, 2));
+        QCOMPARE(clipped.image.pixelColor(3, 0), QColor(Qt::white));
+        QCOMPARE(clipped.image.pixelColor(0, 0).alpha(), 0);
+    }
     void dashedShapePreviewHistory() {
         Editor editor;
         const auto base = editor.image();
@@ -364,6 +506,57 @@ class EditorTest : public QObject {
                 editor.begin({12, 12}, rightButton);
                 editor.cancel();
                 QCOMPARE(editor.image(), fixture);
+            }
+        }
+    }
+    void eraserShapeSettingsAndStrokeCapture() {
+        SampleEditor editor;
+        QImage fixture(48, 32, QImage::Format_ARGB32_Premultiplied);
+        fixture.fill(Qt::red);
+        fixture.setColorSpace(QColorSpace::SRgb);
+        editor.reset(fixture);
+        QVERIFY(!editor.eraserSquare());
+        QSignalSpy settings(&editor, &Editor::settingsChanged);
+        QSignalSpy shape(&editor, &Editor::eraserSquareChanged);
+        QVERIFY(editor.setProperty("eraserSquare", true));
+        QVERIFY(editor.eraserSquare());
+        QCOMPARE(settings.count(), 1);
+        QCOMPARE(shape.count(), 1);
+        editor.setEraserSquare(true);
+        QCOMPARE(settings.count(), 1);
+        QCOMPARE(editor.image(), fixture);
+        QVERIFY(!editor.dirty());
+        QVERIFY(!editor.canUndo());
+        editor.setTool(Editor::Tool::Eraser);
+        for (const bool square : {false, true}) {
+            for (const bool transparent : {false, true}) {
+                editor.setEraserSquare(square);
+                editor.transparentEraser = transparent;
+                editor.brushSize = 10;
+                editor.begin({12, 12}, false);
+                // Settings remain available, but a running stroke retains its tip,
+                // width and paper/transparent mode until release or cancellation.
+                editor.setEraserSquare(!square);
+                editor.transparentEraser = !transparent;
+                editor.brushSize = 2;
+                editor.extend({26, 12});
+                editor.endGesture();
+                const auto erased = editor.image();
+                const auto target = transparent ? QColor(Qt::transparent) : QColor(Qt::white);
+                QCOMPARE(erased.pixelColor(26, 12), target);
+                QCOMPARE(erased.pixelColor(30, 16), square ? target : QColor(Qt::red));
+                QCOMPARE(erased.pixelColor(31, 16), QColor(Qt::red));
+                editor.undo();
+                QCOMPARE(editor.image(), fixture);
+                QVERIFY(!editor.canUndo());
+                editor.redo();
+                QCOMPARE(editor.image(), erased);
+                editor.undo();
+                editor.begin({12, 12}, false);
+                editor.extend({26, 12});
+                editor.cancel();
+                QCOMPARE(editor.image(), fixture);
+                QVERIFY(!editor.canUndo());
             }
         }
     }

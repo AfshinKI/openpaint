@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QPolygon>
 #include <QQuickTextDocument>
+#include <QStringList>
 #include <QTransform>
 #include <QUrl>
 #include <QVariantList>
@@ -61,7 +62,17 @@ class Editor : public QObject {
     Q_PROPERTY(QPointF shapeEnd READ shapeEnd NOTIFY changed)
     Q_PROPERTY(int shapeKind MEMBER shapeKind NOTIFY settingsChanged)
     Q_PROPERTY(bool shapeOutline MEMBER shapeOutline NOTIFY settingsChanged)
-    Q_PROPERTY(bool shapeDashed MEMBER shapeDashed NOTIFY settingsChanged)
+    Q_PROPERTY(bool shapeDashed READ shapeDashed WRITE setShapeDashed NOTIFY settingsChanged)
+    Q_PROPERTY(int shapeLineStyle MEMBER shapeLineStyle NOTIFY settingsChanged)
+    Q_PROPERTY(int brushHardness MEMBER brushHardness NOTIFY settingsChanged)
+    Q_PROPERTY(int brushSpacing MEMBER brushSpacing NOTIFY settingsChanged)
+    Q_PROPERTY(int brushFlow MEMBER brushFlow NOTIFY settingsChanged)
+    Q_PROPERTY(int brushStabilization MEMBER brushStabilization NOTIFY settingsChanged)
+    Q_PROPERTY(QStringList brushPresets READ brushPresets NOTIFY brushPresetsChanged)
+    Q_PROPERTY(bool gradientRadial MEMBER gradientRadial NOTIFY settingsChanged)
+    Q_PROPERTY(bool gradientActive READ gradientActive NOTIFY changed)
+    Q_PROPERTY(QPointF gradientStart READ gradientStart NOTIFY changed)
+    Q_PROPERTY(QPointF gradientEnd READ gradientEnd NOTIFY changed)
     Q_PROPERTY(int curveBend1 MEMBER curveBend1 NOTIFY settingsChanged)
     Q_PROPERTY(int curveBend2 MEMBER curveBend2 NOTIFY settingsChanged)
     Q_PROPERTY(bool shapeFill MEMBER shapeFill NOTIFY settingsChanged)
@@ -89,6 +100,7 @@ class Editor : public QObject {
     Q_PROPERTY(int brushSize MEMBER brushSize NOTIFY settingsChanged)
     Q_PROPERTY(Tool tool READ tool WRITE setTool NOTIFY settingsChanged)
     Q_PROPERTY(bool transparentEraser MEMBER transparentEraser NOTIFY settingsChanged)
+    Q_PROPERTY(bool eraserSquare READ eraserSquare WRITE setEraserSquare NOTIFY eraserSquareChanged)
   public:
     QVariantList layers() const;
     QImage layerImage(int index) const {
@@ -117,12 +129,32 @@ class Editor : public QObject {
     Q_INVOKABLE void setLayerVisible(bool visible);
     Q_INVOKABLE void setLayerOpacity(int opacity);
     Q_INVOKABLE void mergeLayerDown();
-    enum class Tool { Pencil, Eraser, ColorPicker, Fill, Brush, Shape, Text, Select, Zoom };
+    Q_INVOKABLE void setLayerBlendMode(int mode);
+    Q_INVOKABLE void setLayerLocks(bool pixels, bool position, bool alpha);
+    Q_INVOKABLE void setLayerGroup(const QString& group);
+    Q_INVOKABLE void setGroupVisible(bool visible);
+    Q_INVOKABLE void moveLayerGroup(int direction);
+    enum class Tool {
+        Pencil,
+        Eraser,
+        ColorPicker,
+        Fill,
+        Brush,
+        Shape,
+        Text,
+        Select,
+        Zoom,
+        Gradient
+    };
     Q_ENUM(Tool)
     Tool tool() const {
         return tool_;
     }
     void setTool(Tool tool);
+    bool eraserSquare() const {
+        return eraserSquare_;
+    }
+    void setEraserSquare(bool square);
     bool editingSecondary() const {
         return editingSecondary_;
     }
@@ -239,7 +271,7 @@ class Editor : public QObject {
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void invertSelection();
     bool canInvertColors() const {
-        return canEditLayers() && document.layers()[size_t(activeLayer())].visible;
+        return canEditLayers() && document.canPaint();
     }
     Q_INVOKABLE void invertColors();
     const QPolygon& selectionDraft() const {
@@ -285,7 +317,7 @@ class Editor : public QObject {
     void removeShapePoint();
     void endGesture();
     bool previewActive() const {
-        return shapeActive_ || textActive_ || floatingActive_;
+        return shapeActive_ || textActive_ || floatingActive_ || gradientActive_;
     }
     QPointF shapeStart() const {
         return shapeTransform_.map(shapeStart_);
@@ -301,16 +333,42 @@ class Editor : public QObject {
     Q_INVOKABLE void redo();
     QColor primary = Qt::black, secondary = Qt::white;
     int brushSize = 3, brushStyle = 0, opacity = 100;
+    int shapeLineStyle = 0;
+    int brushHardness = 100, brushSpacing = 15, brushFlow = 100, brushStabilization = 0;
+    QStringList brushPresets() const;
+    Q_INVOKABLE bool saveBrushPreset(const QString& name);
+    Q_INVOKABLE bool loadBrushPreset(const QString& name);
+    Q_INVOKABLE bool removeBrushPreset(const QString& name);
+    bool gradientRadial = false;
+    bool gradientActive() const {
+        return gradientActive_;
+    }
+    QPointF gradientStart() const {
+        return gradientStart_;
+    }
+    QPointF gradientEnd() const {
+        return gradientEnd_;
+    }
+    bool shapeDashed() const {
+        return shapeLineStyle == 1;
+    }
+    void setShapeDashed(bool enabled) {
+        shapeLineStyle = enabled ? 1 : 0;
+        emit settingsChanged();
+    }
+    Q_INVOKABLE void removeBackground(int tolerance = 24);
     bool fillAllMatching = false;
     bool colorSelection = false;
     bool freeFormSelection = false, transparentSelection = false;
-    bool transparentEraser = false, shapeOutline = true, shapeFill = false, shapeDashed = false;
+    bool transparentEraser = false, shapeOutline = true, shapeFill = false;
     int shapeKind = 0, curveBend1 = 30, curveBend2 = -30;
     QString textFamily = QStringLiteral("Sans Serif");
     int textSize = 20, textAlignment = 0;
     bool textBold = false, textItalic = false, textUnderline = false, textStrikeout = false,
          textBackground = false;
   signals:
+    void eraserSquareChanged();
+    void brushPresetsChanged();
     void guidesChanged();
     void changed();
     void textDraftChanged();
@@ -326,6 +384,7 @@ class Editor : public QObject {
     void pixelsChanged(QRect rect);
 
   private:
+    bool eraserSquare_ = false;
     bool smartGuides_ = false;
     QPointF guidePosition_{-1, -1};
     void layerChanged(bool success);
@@ -341,6 +400,9 @@ class Editor : public QObject {
     bool transforming_ = false, transformSelection_ = false, transformFromFloating_ = false;
     QPoint transformPosition_;
     void refreshShape();
+    void applyGradient();
+    bool gradientActive_ = false;
+    QPointF gradientStart_, gradientEnd_;
     void refreshText();
     bool startCopy(bool cut, bool merged = false);
     void finishCopy();
