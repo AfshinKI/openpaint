@@ -9,12 +9,12 @@
 #include "platform/WindowStartup.h"
 #include "render/CanvasItem.h"
 #include <QAccessible>
+#include <QApplication>
 #include <QClipboard>
 #include <QColorSpace>
 #include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QMimeData>
 #include <QPainter>
@@ -3948,9 +3948,10 @@ int main(int argc, char* argv[]) {
     if (!settings.isValid())
         return 1;
     qputenv("XDG_CONFIG_HOME", settings.path().toUtf8());
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     QQuickWindow::setDefaultAlphaBuffer(true);
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.styleHints()->setTabFocusBehavior(Qt::TabFocusAllControls);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     ShellTest test;
