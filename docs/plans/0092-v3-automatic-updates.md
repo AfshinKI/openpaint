@@ -124,9 +124,30 @@ Tests also assert the promoted marker and absence of residual staging directorie
 and report the service's actual failure message instead of waiting for readiness.
 
 The rebuilt Linux-host `windows-updates` and `updates` suites passed in 26.43
-seconds after this fix. Native Windows confirmation of the corrected promotion
-and complete updater success path remains pending; the passing launcher fixture
-does not establish installed-package or public-release upgrade acceptance.
+seconds after this fix. Native run
+[46344265741](https://github.com/AfshinKI/openpaint/actions/runs/46344265741), commit
+`8a22a913fe1dbaef3874fd96e8bc55fe1367eff7`, then passed 25 of 26 Windows suites,
+including all 29 `UpdatesTest` cases and the positive Windows staging cases.
+The remaining failure was `unsafeZipPaths(app/back\\slash)`: the
+[pinned libarchive 3.8.9 ZIP writer](https://github.com/libarchive/libarchive/blob/v3.8.9/libarchive/archive_write_set_format_zip.c#L883-L891)
+replaces backslashes with forward slashes on Windows, so the fixture contained a
+permitted pathname. The test now writes a safe same-length placeholder and replaces
+both local-header and central-directory pathname bytes after ZIP generation.
+It verifies the header signatures, pathname lengths and exact hostile bytes before
+recomputing the asset digest, then requires the unsafe-path rejection specifically.
+Production path validation is unchanged; no case is skipped. The rebuilt
+Linux-host `windows-updates` suite passed in 0.05 seconds. The corrected fixture
+still requires the next native Windows run. These results do not establish
+installed-package or public-release upgrade acceptance.
+
+A completion-race follow-up keeps the service busy while its temporary download
+owns the operation, including after the worker finishes but before the queued
+completion callback publishes success or failure. The generated network success
+fixture deterministically withholds queued GUI events after staging, finishes the
+worker, and verifies manual/automatic checks and Skip cannot start another operation.
+It then delivers completion and verifies readiness and idle state. The rebuilt
+Linux-host `updates` suite passed in 25.85 seconds; this follow-up still needs the
+next native CI run.
 
 ## Progress and handoff
 
@@ -136,5 +157,5 @@ does not establish installed-package or public-release upgrade acceptance.
 - [x] Native macOS activation/rollback and whole-bundle package checks; [recorded evidence](0094-macos-automatic-updates.md).
 - [x] Additional macOS hostile-archive, unsafe-permission and concurrent-GUI lease fixtures; run 46339328192 at `3b32b252ed1b45925527472a47d41d79eed26aeb`.
 - [x] Native Windows launcher lifecycle, including aliases, rollback and version leases.
-- [ ] Native Windows updater success/ownership suite after the marker-handle fix.
+- [ ] Complete native Windows updater suite after the remaining archive fixture and completion-race checks.
 - [ ] Clean-machine and public-release update checks; no release claim before these pass.

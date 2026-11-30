@@ -169,6 +169,21 @@ root/ancestor-junction fixtures cover installer path guards. Native validation o
 these corrections remains pending. Local formatting/QML lint, 56 tooling tests,
 repository checks and diff hygiene passed.
 
+Run 46344265741 at `8a22a913fe1dbaef3874fd96e8bc55fe1367eff7` passed
+all Linux gates and 95 macOS suites (293.93 seconds), including the 3.96-second
+updater lifecycle, followed by complete Mac package audits. Windows passed 25 of
+26 suites: positive staging and all 29 integrated update cases now pass. The
+remaining backslash-path fixture was normalized by libarchive's Windows ZIP
+writer before extraction, so the fixture is being corrected to preserve its
+intended raw pathname. Inno Setup compiled the installer successfully; the first
+installation returned an error requiring setup logs before lifecycle acceptance.
+A separate completion-state correction keeps the updater busy until its queued
+worker result is published, preventing intervening checks or Skip actions. Its
+deterministic Linux updater regression passed (25.85 seconds). Windows packaged
+notices now use short filenames with an original-path/hash index, avoiding a
+264-character installed notice path; setup/uninstall logs are retained for native
+confirmation. Formatting/QML lint, 58 tooling tests and repository checks passed.
+
 Next unfinished step: Windows native test, installer and package/update lifecycle
 acceptance. Then complete the
 review handoff in PR #94. Merge, stable publication and deployed-site verification

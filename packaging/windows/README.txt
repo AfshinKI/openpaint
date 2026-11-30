@@ -8,7 +8,7 @@ Uninstall removes installed application files, not your separately saved artwork
 
 This build is not Authenticode signed. Compatible automatic updates are staged
 in versioned folders beside the launcher. The original app/ runtime is retained
-for rollback. Save your work before accepting an update restart.
+for rollback. Updates activate on the next launch; no running editor is restarted.
 
 Runtime dependencies
 - Qt 6.12.1: LGPL/GPL components; corresponding sources and license notices ship

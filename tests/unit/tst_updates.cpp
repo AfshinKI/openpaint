@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QtTest>
 #include <algorithm>
 #include <archive.h>
@@ -21,6 +22,7 @@ struct Response {
     QList<QPair<QByteArray, QByteArray>> headers;
     bool finish = true;
     QUrl redirect;
+    std::function<void()> afterFinish;
 };
 class FakeReply : public QNetworkReply {
   public:
@@ -46,6 +48,8 @@ class FakeReply : public QNetworkReply {
                     return;
                 setFinished(true);
                 emit finished();
+                if (response.afterFinish)
+                    response.afterFinish();
             });
     }
     void abort() override {
@@ -169,15 +173,37 @@ class UpdatesTest : public QObject {
         download.body = archiveBytes;
         download.headers = {{"Content-Length", QByteArray::number(archiveBytes.size())}};
         FakeNetwork network;
-        network.queued = {metadata, redirect, download};
         qint64 now = 1700000000;
         UpdateService service(
             &network, directory.filePath("settings.ini"), [&] { return now; }, nullptr,
             directory.path());
         QVERIFY(service.installSupported());
+        bool completionObserved = false;
+        download.afterFinish = [&] {
+            // finishDownload has submitted staging. Finish the worker without
+            // delivering the queued QFutureWatcher notification on this thread.
+            QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+            QVERIFY(!service.readyToLaunch());
+            QVERIFY(service.busy());
+            QVERIFY(service.downloading());
+            const auto requests = network.requests.size();
+            now += 86401;
+            service.check();
+            service.refresh();
+            service.checkAutomatic();
+            QVERIFY(!service.skipVersion());
+            QCOMPARE(network.requests.size(), requests);
+            completionObserved = true;
+        };
+        network.queued = {metadata, redirect, download};
         service.check();
-        QTRY_VERIFY(!service.busy());
+        // The worker can stop before its queued finished callback publishes the
+        // result. Wait for a terminal service state, not just an idle worker.
+        QTRY_VERIFY(service.readyToLaunch() || service.canRetryInstall());
         QVERIFY2(service.readyToLaunch(), qPrintable(service.message()));
+        QVERIFY(!service.busy());
+        QVERIFY(!service.downloading());
+        QVERIFY(completionObserved);
         QCOMPARE(network.requests.size(), 3);
         QVERIFY(QFile::exists(directory.filePath(".openpaint-updates/current")));
         QVERIFY(!service.skipVersion()); // Installed candidates cannot be represented as skipped.

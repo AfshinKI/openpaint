@@ -37,7 +37,7 @@ class UpdateService : public QObject {
         return automatic_;
     }
     bool busy() const {
-        return !reply_.isNull() || !downloadReply_.isNull() || installer_.isRunning();
+        return !reply_.isNull() || downloading();
     }
     bool available() const {
         return available_;
@@ -50,7 +50,9 @@ class UpdateService : public QObject {
         return !installRoot_.isEmpty();
     }
     bool downloading() const {
-        return !downloadReply_.isNull() || installer_.isRunning();
+        // The worker may finish before its queued callback publishes the result.
+        // Retain operation ownership until that callback releases the download.
+        return downloadFile_ || !downloadReply_.isNull() || installer_.isRunning();
     }
     bool readyToLaunch() const {
         return readyToLaunch_;

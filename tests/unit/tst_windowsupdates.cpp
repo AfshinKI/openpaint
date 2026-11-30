@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtTest>
 #include <archive.h>
 #include <archive_entry.h>
@@ -267,9 +268,38 @@ class WindowsUpdatesTest : public QObject {
         QTemporaryDir root, downloads;
         write(root.filePath("openpaint-portable.json"), marker("3.0.0"));
         const auto archive = downloads.filePath("update.zip");
-        const auto asset = zip(archive, {{path, "unsafe", {}}});
+        auto storedPath = path;
+        storedPath.replace('\\', '_');
+        auto asset = zip(archive, {{storedPath, "unsafe", {}}});
+        if (storedPath != path) {
+            // libarchive's Windows ZIP writer normalizes backslashes. Insert the
+            // raw hostile name after writing, preserving both ZIP header lengths.
+            const auto storedName = ("OpenPaint-3.1.0-windows-x64/" + storedPath).toUtf8();
+            const auto hostileName = ("OpenPaint-3.1.0-windows-x64/" + path).toUtf8();
+            auto bytes = read(archive);
+            QCOMPARE(storedName.size(), hostileName.size());
+            QCOMPARE(bytes.count(storedName), 2);
+            const auto localName = bytes.indexOf(storedName);
+            const auto centralName = bytes.lastIndexOf(storedName);
+            QVERIFY(localName >= 30 && centralName > localName && centralName >= 46);
+            QCOMPARE(bytes.mid(localName - 30, 4), QByteArray::fromHex("504b0304"));
+            QCOMPARE(bytes.mid(centralName - 46, 4), QByteArray::fromHex("504b0102"));
+            QCOMPARE(qFromLittleEndian<quint16>(bytes.constData() + localName - 4),
+                     quint16(storedName.size()));
+            QCOMPARE(qFromLittleEndian<quint16>(bytes.constData() + centralName - 18),
+                     quint16(storedName.size()));
+            bytes.replace(storedName, hostileName);
+            QCOMPARE(bytes.count(hostileName), 2);
+            QVERIFY(!bytes.contains(storedName));
+            write(archive, bytes);
+            QCOMPARE(read(archive), bytes);
+            asset.sha256 = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+            QCOMPARE(bytes.size(), asset.size);
+        }
         const auto result = WindowsUpdate::stage(archive, asset, rootPath(root));
         QVERIFY2(!result.ready, qPrintable(path));
+        if (storedPath != path)
+            QVERIFY2(result.error.contains("unsafe path"), qPrintable(result.error));
         QVERIFY(!QFile::exists(root.filePath(".openpaint-updates/current")));
         QVERIFY(QDir(root.filePath(".openpaint-updates"))
                     .entryList({"staging-*"}, QDir::Dirs)

@@ -178,6 +178,22 @@ lifecycle fixtures replace both the installation root and its parent with
 junctions, require installation and uninstall refusal, and compare every target
 file hash before restoring the original directory. Native execution is pending.
 
+[Run 46344265741](https://github.com/AfshinKI/openpaint/actions/runs/46344265741)
+on commit `8a22a913fe1dbaef3874fd96e8bc55fe1367eff7` passed 25 of 26 CTests and compiled the installer successfully
+in 21.110 seconds. Initial installation then exited with code 5 (installation
+abort, not the code 7 used for a preparation refusal). Its full setup log was not
+retained. Static inspection found a concrete path limit: the longest notice path
+was 258 characters in staging and 264 under the unchanged installation fixture;
+Inno 6.7.1 uses [plain CreateFile](https://github.com/jrsoftware/issrc/blob/is-6_7_1/Projects/Src/Shared.FileClass.pas)
+without a [longPathAware manifest opt-in](https://github.com/jrsoftware/issrc/blob/is-6_7_1/Projects/Src/SetupLdrAndSetup.XPTheme-x86.manifest).
+Windows notice files now use short content-hash filenames, with an index mapping
+every original archive path and checksum to unchanged bytes. Full source archives
+remain unchanged. Setup and uninstall now receive distinct retained `/LOG` files;
+nonzero exits print the log tail, and path guards log the exact rejection class
+without weakening checks. Six local packaging tests pass, including indexed notice
+preservation and retained Unicode failure logs. A new native run must establish
+whether the path correction resolves installation and complete all guard cases.
+
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64
 CTest tests and the pre-updater DMG audit/fresh-copy startup. This is separate

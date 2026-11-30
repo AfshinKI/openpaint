@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 from ctypes import wintypes
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from package_appimage import digest, fetch, license_files, public_tar_info
+from package_appimage import digest, fetch, public_tar_info
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?')
@@ -83,6 +84,51 @@ def portable_zip(stage, output):
                 archive.write(path, stage.name + '/' + path.relative_to(stage).as_posix())
 
 
+def collect_notices(archive, destination):
+    """Keep every notice byte and original path without deep installed paths."""
+    destination.mkdir(parents=True, exist_ok=True)
+    records = []
+    with tarfile.open(archive) as source:
+        for member in source:
+            path = Path(member.name)
+            if path.is_absolute() or '..' in path.parts:
+                raise ValueError('Unsafe source archive path')
+            name = path.name.lower()
+            if not member.isfile() or not (name.startswith(('license', 'copying')) or name == 'qt_attribution.json'):
+                continue
+            if member.size > 4 * 1024 * 1024:
+                raise ValueError('Oversized license file')
+            with source.extractfile(member) as content:
+                data = content.read()
+            checksum = hashlib.sha256(data).hexdigest()
+            filename = checksum + '.txt'
+            (destination / filename).write_bytes(data)
+            records.append({'original_path': member.name, 'file': filename,
+                            'sha256': checksum, 'bytes': len(data)})
+    (destination / 'index.json').write_text(json.dumps(
+        {'source_archive': archive.name, 'notices': records}, indent=2) + '\n', encoding='utf-8')
+
+
+def run_installer(command, diagnostics, name, *, check=False, timeout=60):
+    diagnostics.mkdir(parents=True, exist_ok=True)
+    log = diagnostics / (name + '.log')
+    result = None
+    try:
+        result = subprocess.run([*command, '/LOG=' + str(log)], timeout=timeout)
+    finally:
+        if result is None or result.returncode != 0:
+            print('Installer diagnostic: ' + name, flush=True)
+            if log.is_file():
+                data = log.read_bytes()
+                encoding = 'utf-16' if data.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8-sig'
+                print('\n'.join(data.decode(encoding, errors='replace').splitlines()[-160:]), flush=True)
+            else:
+                print('The installer did not create its requested log.', flush=True)
+    if check:
+        result.check_returncode()
+    return result
+
+
 def isolated_environment():
     system = Path(os.environ['SystemRoot'])
     env = dict(os.environ, PATH=str(system / 'System32') + os.pathsep + str(system),
@@ -117,7 +163,7 @@ def smoke(executable, version):
             raise ValueError('Windows deployed QML/runtime failed to load')
 
 
-def lifecycle(installer, portable, version):
+def lifecycle(installer, portable, version, diagnostics):
     with tempfile.TemporaryDirectory(prefix='openpaint-install-') as temporary:
         root = Path(temporary)
         install = root / 'install-parent/installed'
@@ -125,7 +171,7 @@ def lifecycle(installer, portable, version):
         artwork.write_bytes(b'generated fixture retained outside installation')
         command = [str(installer), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/DIR=' + str(install)]
         for attempt in range(2):
-            subprocess.run(command, check=True, timeout=120)
+            run_installer(command, diagnostics, f'install-{attempt}', check=True, timeout=120)
             smoke(install / 'openpaint.exe', version)
             updates = install / '.openpaint-updates'
             if attempt == 0:
@@ -139,14 +185,14 @@ def lifecycle(installer, portable, version):
         kernel.CreateMutexW.restype = wintypes.HANDLE
         kernel.CloseHandle.argtypes = [wintypes.HANDLE]
         before = digest(install / 'app/openpaint.exe')
-        for mutex in ('Local\\OpenPaint.Editor', 'Local\\OpenPaint.Installing'):
+        for index, mutex in enumerate(('Local\\OpenPaint.Editor', 'Local\\OpenPaint.Installing')):
             handle = kernel.CreateMutexW(None, False, mutex)
             if not handle:
                 raise ValueError('Cannot create synthetic maintenance guard')
             try:
-                refused = subprocess.run(command, timeout=60)
-                refused_uninstall = subprocess.run([str(install / 'unins000.exe'), '/VERYSILENT',
-                    '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=60)
+                refused = run_installer(command, diagnostics, f'mutex-{index}-setup')
+                refused_uninstall = run_installer([str(install / 'unins000.exe'), '/VERYSILENT',
+                    '/SUPPRESSMSGBOXES', '/NORESTART'], diagnostics, f'mutex-{index}-uninstall')
                 if refused.returncode == 0 or refused_uninstall.returncode == 0 or digest(install / 'app/openpaint.exe') != before:
                     raise ValueError('Installer/uninstaller ignored a maintenance guard')
             finally:
@@ -160,9 +206,9 @@ def lifecycle(installer, portable, version):
                 junction_created = True
                 snapshot = {p.relative_to(target).as_posix(): digest(p)
                             for p in target.rglob('*') if p.is_file()}
-                refused = subprocess.run(command, timeout=60)
-                refused_uninstall = subprocess.run([str(install / 'unins000.exe'), '/VERYSILENT',
-                    '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=60)
+                refused = run_installer(command, diagnostics, target.name + '-setup')
+                refused_uninstall = run_installer([str(install / 'unins000.exe'), '/VERYSILENT',
+                    '/SUPPRESSMSGBOXES', '/NORESTART'], diagnostics, target.name + '-uninstall')
                 after = {p.relative_to(target).as_posix(): digest(p)
                          for p in target.rglob('*') if p.is_file()}
                 if refused.returncode == 0 or refused_uninstall.returncode == 0 or after != snapshot:
@@ -178,9 +224,9 @@ def lifecycle(installer, portable, version):
         shutil.rmtree(updates, ignore_errors=True)
         subprocess.run(['cmd', '/c', 'mklink', '/J', str(updates), str(outside)], check=True)
         try:
-            refused = subprocess.run(command, timeout=60)
-            refused_uninstall = subprocess.run([str(install / 'unins000.exe'), '/VERYSILENT',
-                '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=60)
+            refused = run_installer(command, diagnostics, 'update-junction-setup')
+            refused_uninstall = run_installer([str(install / 'unins000.exe'), '/VERYSILENT',
+                '/SUPPRESSMSGBOXES', '/NORESTART'], diagnostics, 'update-junction-uninstall')
             if refused.returncode == 0 or refused_uninstall.returncode == 0 or (outside / 'keep.bin').read_bytes() != b'outside fixture':
                 raise ValueError('Installer followed an update-directory junction')
         finally:
@@ -188,8 +234,8 @@ def lifecycle(installer, portable, version):
         generated = install / '.openpaint-updates/generated-slot'
         generated.mkdir(parents=True, exist_ok=True)
         (generated / 'fixture.bin').write_bytes(b'generated update fixture')
-        subprocess.run([str(install / 'unins000.exe'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'],
-                       check=True, timeout=120)
+        run_installer([str(install / 'unins000.exe'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'],
+                      diagnostics, 'uninstall', check=True, timeout=120)
         if (install / 'openpaint.exe').exists() or (install / '.openpaint-updates').exists() or artwork.read_bytes() != b'generated fixture retained outside installation':
             raise ValueError('Windows uninstall lifecycle failed')
         with zipfile.ZipFile(portable) as archive:
@@ -256,7 +302,7 @@ def main():
     for entry in upstream:
         source = fetch(entry, cache)
         shutil.copyfile(source, source_dir / source.name)
-        license_files(source, notices / source.name)
+        collect_notices(source, notices / entry['name'].split('-everywhere-', 1)[0])
     for source in (args.vcpkg / 'downloads').iterdir():
         if source.is_file() and source.name.endswith(('.tar.gz', '.tar.xz', '.tar.bz2', '.zip', '.tgz')):
             shutil.copyfile(source, source_dir / source.name)
@@ -279,7 +325,7 @@ def main():
                     '/DAppVersion=' + args.version, '/DVersionCore=' + core,
                     str(ROOT / 'packaging/windows/OpenPaint.iss')], check=True)
     installer = public / f'OpenPaint-{args.version}-windows-x64-setup.exe'
-    lifecycle(installer, portable, args.version)
+    lifecycle(installer, portable, args.version, work / 'diagnostics')
     inventory = {'version': args.version, 'source_commit': subprocess.check_output(
         ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip(),
         'architecture': 'x64', 'qt': '6.12.1', 'vcpkg_commit': vcpkg_commit,
