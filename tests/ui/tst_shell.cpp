@@ -3081,6 +3081,9 @@ class ShellTest : public QObject {
         auto* sizeSlider = window->findChild<QQuickItem*>("strokeSize");
         auto* sizePreview = window->findChild<QQuickItem*>("toolAdjustmentPreview");
         QVERIFY(eraserMenu && sizeSlider && sizePreview);
+        const auto sliderCenter =
+            sizeSlider->mapToScene({sizeSlider->width() / 2, sizeSlider->height() / 2}).toPoint();
+        QTest::mouseMove(window, sliderCenter);
         QVERIFY(QMetaObject::invokeMethod(eraserMenu, "open"));
         QTRY_VERIFY(eraserMenu->property("visible").toBool());
         QTest::qWait(250);
@@ -3093,6 +3096,7 @@ class ShellTest : public QObject {
                                               "trigger", Q_ARG(QObject*, nullptr)));
             editor->setEraserSquare(square);
             editor->setProperty("brushSize", 80);
+            QTest::mouseMove(window, sliderCenter);
             sizeSlider->forceActiveFocus();
             keyClick(Qt::Key_Up);
             QTRY_VERIFY(sizePreview->isVisible());
