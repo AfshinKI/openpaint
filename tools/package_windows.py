@@ -86,7 +86,7 @@ def portable_zip(stage, output):
 def isolated_environment():
     system = Path(os.environ['SystemRoot'])
     env = dict(os.environ, PATH=str(system / 'System32') + os.pathsep + str(system),
-               QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
+               QT_QPA_PLATFORM='windows', QT_QUICK_BACKEND='software')
     for name in ('QT_PLUGIN_PATH', 'QML2_IMPORT_PATH', 'QML_IMPORT_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH'):
         env.pop(name, None)
     return env

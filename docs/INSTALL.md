@@ -21,8 +21,8 @@ release's HTTPS asset metadata and SHA-256 digest.
 ## Windows x64 (v3 candidate)
 
 Download `OpenPaint-<version>-windows-x64-setup.exe` for a per-user installation,
-or `OpenPaint-<version>-windows-x64.zip` for a portable folder. Compare the
-PowerShell output of `Get-FileHash .\OpenPaint-<version>-windows-x64.zip -Algorithm SHA256`
+or `OpenPaint-<version>-windows-x64-portable.zip` for a portable folder. Compare the
+PowerShell output of `Get-FileHash .\OpenPaint-<version>-windows-x64-portable.zip -Algorithm SHA256`
 (or the setup filename) with its entry in the release's `SHA256SUMS`.
 Windows packages are unsigned. Native build and lifecycle acceptance are recorded
 in [the Windows plan](plans/0093-windows-packages.md); no Windows release is
@@ -32,8 +32,9 @@ The installer uses your local application-data directory, needs no administrator
 account and adds Start menu/uninstall entries. For the portable version, extract
 the entire ZIP into a folder you own and start `openpaint.exe` at its root.
 Keep the `app` directory and accompanying files together. Do not launch the
-internal editor directly. Both layouts stage automatic updates in private
+internal editor directly. Recognized stable installations in either layout stage automatic updates in private
 version directories and activate them on a later launch without closing artwork.
+Development packages and locations writable by other ordinary users remain manual.
 
 For a manual installer update or uninstall, save work and close every OpenPaint
 window first. Setup refuses to modify an installation with running editors.

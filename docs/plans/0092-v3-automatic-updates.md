@@ -87,7 +87,10 @@ state and Windows console aliases, superscript COM/LPT device names and existing
 file aliases. The integrated success case
 `UpdatesTest::automaticDownloadStagesForNextLaunch` exercises metadata, an allowed
 HTTPS redirect, streaming, verification/staging and duplicate-download prevention;
-its integrated run is pending alongside the final reserved-state regression case.
+it and the reserved-state regressions passed in the integrated Linux updater
+suites. The [integrated v3 checkpoint](0088-version-3.md#integrated-v3-candidate-checkpoint)
+records the source revision and full test result. This does not establish native
+Windows ACL/locking or macOS activation acceptance.
 
 The seven `UpdatesTest::portableDownloadFailures` cases passed in the integrated
 Linux build, covering truncated/oversized downloads, checksum mismatch, foreign
@@ -106,5 +109,6 @@ and [Qt redirect policy](https://doc.qt.io/qt-6/qnetworkrequest.html).
 
 - [x] Scope, trust limitation and acceptance cases defined before implementation.
 - [x] Downloader, extraction, launcher and UI implementation.
-- [ ] Automated adversarial/lifecycle checks.
+- [x] Linux-host automated adversarial/download/staging checks and synthetic Linux launcher lifecycle.
+- [ ] Native Windows/macOS lifecycle and ownership checks.
 - [ ] Clean-machine and public-release update checks; no release claim before these pass.

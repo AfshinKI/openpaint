@@ -28,7 +28,14 @@ cmake --build build/windows --parallel 3
 cmake --build build/windows --target format-check qml-lint
 $env:QT_QPA_PLATFORM = 'offscreen'
 $env:QT_QUICK_BACKEND = 'software'
-ctest --test-dir build/windows --output-on-failure --no-tests=error
+$testFailed = $false
+try {
+    ctest --test-dir build/windows --output-on-failure --no-tests=error
+} catch {
+    $testFailed = $true
+    Write-Warning "Native tests failed; packaging will still run for diagnosis. $($_.Exception.Message)"
+}
 $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
 if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 is required' }
 & build/tooling/Scripts/python.exe tools/package_windows.py --qt "$qt" --build "$root/build/windows" --vcpkg "$root/build/vcpkg" --installed "$root/build/windows-deps" --version "$Version" --iscc "$iscc"
+if ($testFailed) { throw 'Windows native tests failed; packaging diagnostics do not make this build releasable.' }

@@ -50,13 +50,14 @@ Apple references: [updating Mac software](https://developer.apple.com/documentat
 - [ ] An active editor prevents replacement and cleanup; no process is killed.
 - [ ] CLI Unicode arguments and exit status, Finder open events, and health checks
   work with generated native fixtures.
-- [ ] Package signature verification and fresh-copy startup pass on native macOS.
+- [x] Package signature verification and fresh-copy startup pass on native macOS.
 
 ## Validation and evidence
 
-Implementation is being developed on Linux. Native macOS compilation, bundle
-signature, filesystem exchange and AppKit event results remain unverified until
-the macOS CI lane runs. No release or notarization claim follows from source review.
+The first native macOS run compiled the implementation, passed format/QML checks,
+passed 94 of 95 tests, and completed the DMG/update-ZIP signature, inventory and
+fresh-copy Cocoa startup audits. Native update lifecycle completion remains
+pending; no release or notarization claim follows from those partial results.
 
 ## Progress and handoff
 
@@ -74,6 +75,16 @@ Native lifecycle fixtures cover lease-preserved staging, automatic downgrade
 rejection, valid activation, startup failure, interrupted exchange recovery,
 partially persisted acknowledgement, CLI arguments and Finder file delivery.
 Those native fixtures are implemented but have not run in this Linux environment.
+
+PR #94 commit `c5fb1fc36b51b971d4a2fc44a118510c55ab627f`,
+[run 46333231944, macOS job](https://github.com/AfshinKI/openpaint/actions/runs/46333231944/job/141567692838)
+recorded 94/95 passing tests and successful package audits. The remaining
+`macos-update-lifecycle` fixture timed out waiting for the launcher to exit after
+its generated editor child closed. AppKit's documented `stop:` behavior requires
+an actual event after a timer callback. The launcher now posts a final application
+event in both shutdown paths, and fixture cleanup uses a bounded process-group
+termination while preserving an earlier assertion. A subsequent native run must
+verify this fix and complete the activation, rollback and Finder cases.
 
 Direct execution from the updater's internal version-slot directories is rejected;
 users open the installed application. Finder/Open With requests create a separate

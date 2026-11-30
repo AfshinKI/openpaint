@@ -21,6 +21,22 @@ bool commandOnly = false;
 bool launched = false;
 int attempts = 0;
 
+void stopEventLoop() {
+    [NSApp stop:nil];
+    // AppKit checks stop only after dispatching an NSEvent. Timer/dispatch
+    // callbacks alone do not wake run(), so explicitly post one final event.
+    NSEvent* event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                        location:NSZeroPoint
+                                   modifierFlags:0
+                                       timestamp:0
+                                    windowNumber:0
+                                         context:nil
+                                         subtype:0
+                                           data1:0
+                                           data2:0];
+    [NSApp postEvent:event atStart:YES];
+}
+
 void failure(const char* message) {
     if (commandOnly)
         std::fprintf(stderr, "%s\n", message);
@@ -129,7 +145,7 @@ bool retry() {
               if (!retry()) {
                   failure(
                       "The editor could not be launched. The previous application is retained.");
-                  [NSApp stop:nil];
+                  stopEventLoop();
                   return;
               }
               exitCode = 0;
@@ -160,7 +176,7 @@ bool retry() {
                                                  return;
                                              }
                                              [timer invalidate];
-                                             [NSApp stop:nil];
+                                             stopEventLoop();
                                          }
                                        }];
         });

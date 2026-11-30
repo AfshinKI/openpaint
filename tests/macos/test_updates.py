@@ -8,8 +8,10 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -30,9 +32,34 @@ def main():
             root = installed / 'OpenPaint.app'
             state = installed / '.OpenPaint.app.openpaint-updates'
 
+            def communicate(process, timeout, preserve_error=False):
+                try:
+                    return process.communicate(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    # Every directly spawned test command has its own session;
+                    # cleanup can only reach this generated process tree.
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        output = process.communicate(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                        output = process.communicate(timeout=3)
+                    if not preserve_error:
+                        raise
+                    return output
+
             def command(*values, expected=0, timeout=25):
-                result = subprocess.run([str(value) for value in values], capture_output=True,
-                                        text=True, encoding='utf-8', timeout=timeout)
+                process = subprocess.Popen([str(value) for value in values], stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, text=True, encoding='utf-8',
+                                           start_new_session=True)
+                stdout, stderr = communicate(process, timeout)
+                result = subprocess.CompletedProcess(values, process.returncode, stdout, stderr)
                 assert result.returncode == expected, (values, result.returncode,
                                                        result.stdout, result.stderr)
                 return result
@@ -100,7 +127,7 @@ def main():
             assert version(root) == '3.0.0'
             process = subprocess.Popen([str(executable), 'existing-generated.png'],
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       text=True, encoding='utf-8')
+                                       text=True, encoding='utf-8', start_new_session=True)
             try:
                 deadline = time.monotonic() + 12
                 while not (state / 'probe-events.txt').exists():
@@ -116,8 +143,16 @@ def main():
                 command(state / pending / 'OpenPaint.app/Contents/MacOS/OpenPaint',
                         '--version', expected=1)
             finally:
-                (state / 'release').touch()
-                stdout, stderr = process.communicate(timeout=15)
+                pending_error = sys.exc_info()[0] is not None
+                release_error = None
+                try:
+                    (state / 'release').touch()
+                except OSError as error:
+                    release_error = error
+                stdout, stderr = communicate(process, 15,
+                                             preserve_error=pending_error or release_error is not None)
+                if release_error and not pending_error:
+                    raise release_error
             assert process.returncode == 0, stderr
             assert stdout == 'arg=existing-generated.png\n'
             (state / 'release').unlink()

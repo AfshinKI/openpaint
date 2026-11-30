@@ -327,7 +327,7 @@ not append extensions after selection. An explicit mismatched extension reports
 failure and preserves the drawing and saved state. Extensionless destinations
 use the selected encoding, including OpenRaster projects.
 
-Updates checks automatically on startup and opening, respecting cooldowns, with a compact status and View releases/Get update action. There is no check button or checkbox. A newer stable release produces a dismissible in-app notice; it never interrupts or restarts editing. Flatpak retains manual browser links.
+Updates checks automatically on startup and opening, respecting cooldowns, with a compact status and View releases/Get update action. There is no check button or checkbox. A newer stable release produces a dismissible in-app notice; it never interrupts or restarts editing. Flatpak retains manual browser links. The v3 download controls and eligibility are specified below.
 
 Settings includes Glass appearance with a persistent toggle, 40–100% surface opacity slider, Restore defaults and Close. Defaults are enabled/40%; disabling restores opaque surfaces. No artwork edit or history entry occurs.
 
@@ -616,3 +616,27 @@ composite, fitted to printable page bounds. The platform Print shortcut is enabl
 only with no active edit. Cancel preserves the document. Save As/Export add TIFF,
 ICO, PDF and one-bit PNG. ICO export requires at most 256×256 pixels and does not
 silently resize. One-bit output is thresholded without dithering or gray edges.
+
+
+### v3 Updates controls
+
+Eligible stable Linux portable, Windows per-user/portable and private macOS
+installations automatically download an eligible newer stable release after a
+successful check. Updates shows download progress and Cancel download; the same
+cancel action remains available during verification/staging. Cancellation or failure
+leaves the installed runtime intact and enables Retry update for that version.
+Automatic retries wait for an explicit retry or a newer release.
+
+After staging, the status explains that the update opens on the next launch;
+there is no forced restart or save/discard action. macOS activation additionally
+waits for every editor to close. Skip this version suppresses both the notice
+and automatic download, but is disabled while busy or after staging. It cannot
+undo a selected update. View releases/Get update remains an explicit browser
+link, including for skipped versions and manually managed installations.
+
+The dialog discloses GitHub HTTPS downloads, SHA-256 integrity checks and the lack
+of publisher signing. Development packages and unsafe/shared/read-only locations
+remain manual; Linux system packages and Flatpak retain package ownership. These
+are candidate behaviors; native acceptance is tracked in the
+[update plan](plans/0092-v3-automatic-updates.md) and
+[macOS plan](plans/0094-macos-automatic-updates.md).

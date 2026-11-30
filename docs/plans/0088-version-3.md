@@ -36,18 +36,22 @@ No independent publisher-authentication claim is made.
 - Canvas navigation, shared-raster history accounting and background removal.
 - Automatic installation: [0092](0092-v3-automatic-updates.md).
 - Windows installer, portable ZIP and native launcher: [0093](0093-windows-packages.md).
+- macOS whole-bundle activation and native launcher: [0094](0094-macos-automatic-updates.md).
 
 ## Acceptance cases
 
-- [ ] Outline previews match saved line patterns, undo and reopen.
-- [ ] Brush controls visibly affect output; gradients clip to selection and cancel cleanly.
-- [ ] Blend modes and layer metadata survive undo and ORA save/reopen.
-- [ ] Protected layers reject all relevant mutation paths.
-- [ ] Grid/navigator alter only viewport; click and keyboard navigation work.
-- [ ] Print/preview use an immutable composite and preserve saved state.
-- [ ] TIFF/ICO/SVG/PDF and binary monochrome have generated-fixture round trips.
-- [ ] Large-document improvements have measured evidence without raising unsafe limits.
-- [ ] Background removal is local, cancellable and undoable; limits are disclosed.
+Checked editing cases refer to the recorded Linux and Mac development evidence
+below; final native delivery and publication gates remain separate.
+
+- [x] Outline previews match saved line patterns, undo and reopen.
+- [x] Brush controls visibly affect output; gradients clip to selection and cancel cleanly.
+- [x] Blend modes and layer metadata survive undo and ORA save/reopen.
+- [x] Protected layers reject all relevant mutation paths.
+- [x] Grid/navigator alter only viewport; click and keyboard navigation work.
+- [x] Print/preview use an immutable composite and preserve saved state.
+- [x] TIFF/ICO/SVG/PDF and binary monochrome have generated-fixture round trips.
+- [x] Large-document improvements have measured evidence without raising unsafe limits.
+- [x] Background removal is local, cancellable and undoable; limits are disclosed.
 - [ ] Automatic-update adversarial/failure tests pass, including unsaved work and rollback.
 - [ ] Full build/tests, formatting/lint, packaging and protected CI pass.
 - [ ] Release UI captures, website, README, public downloads and upgrade verified.
@@ -61,8 +65,8 @@ No v3 binaries or website assets have been published.
 ## Progress and handoff
 
 Branch created from fetched origin/main; draft PR #94 holds the combined work.
-Next: finish native packaging/update validation, prepare v3 release captures and
-metadata, and submit the completed PR for maintainer review. Public release
+Next: finish native packaging/update validation and submit the completed PR for
+maintainer review. Candidate captures and metadata are prepared. Public release
 claims remain v2.2 until release acceptance is established.
 
 ### Maintainer decisions
@@ -121,7 +125,15 @@ header macro collision and a sanitizer-visible QApplication mismatch in the shel
 harness; both are fixed for the next run. The Mac updater was added after that
 checkpoint and still needs native lifecycle acceptance.
 
-Next unfinished step: native CI of the completed Windows and Mac launchers,
-installer/update lifecycle fixtures and sanitizer correction. Then complete the
+CI run 46333231944 at `c5fb1fc36b51b971d4a2fc44a118510c55ab627f` passed
+GCC development and X11 scaling, Clang Release and address-sanitizer tests,
+AppImage/DEB inventories, Ubuntu package lifecycle and Flatpak gates. Windows
+stopped before compilation when a dependency download failed with a TLS connection
+error. The Mac build, style checks, 94 editor suites and DMG/update-ZIP audit
+passed. Its updater lifecycle fixture exposed a launcher event-loop shutdown
+failure; the fix requires a native rerun. Neither platform is marked verified.
+
+Next unfinished step: native CI of the completed Windows and Mac launchers and
+installer/update lifecycle fixtures. Then complete the
 review handoff in PR #94. Merge, stable publication and deployed-site verification
 remain explicitly blocked on the maintainer's green light.

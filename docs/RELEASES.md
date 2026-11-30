@@ -80,8 +80,10 @@ installation gets a release-page link and manual instructions.
 All builds provide an Updates screen and an explicit “View releases” action.
 Network-capable builds check on startup, when Updates opens, and daily while running;
 Flatpak retains browser-only checking because it has no network permission.
-Automatic installation is not implemented. Do not show simulated
-network results or claim “up to date” without a successful authoritative check.
+The published v2 line uses manual installation. The v3 candidate adds automatic
+staging for eligible stable installations, as described in the
+[v3 exception and review gate](#v3-development-exception-and-review-gate). Do not show
+simulated network results or claim “up to date” without a successful authoritative check.
 
 Automatic checks default on, with one deferred startup attempt and at most daily
 checks while running. Cooldowns and server backoff survive restart. The old automatic-check preference is ignored.
@@ -299,7 +301,8 @@ uses AppKit and needs no Linux extension command. Intel Mac packaging is deferre
 Updates → Skip this version remembers the current available release locally and
 suppresses its startup notice across launches. Checks continue; newer versions
 notify normally. Opening Updates manually still offers the skipped release’s
-GitHub download link. See [plan 0071](plans/0071-skip-update-version.md).
+GitHub download link. In the v3 candidate, skipping also suppresses automatic
+download of that version; it cannot undo an already staged update. See [plan 0071](plans/0071-skip-update-version.md).
 
 ## v3 development exception and review gate
 

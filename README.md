@@ -58,7 +58,7 @@ ad-hoc signed, without Apple notarization; see the first-launch instructions.
 Windows x64 candidates include a **per-user installer** and **portable ZIP**.
 See the [installation guide](docs/INSTALL.md) for requirements, checksums and updates.
 
-Recognized user-owned installations stage eligible updates for a later launch,
+Recognized stable, user-owned installations stage eligible updates for a later launch,
 without closing open artwork. Package-managed builds retain their package manager.
 Publisher signing is not included; download integrity uses HTTPS and SHA-256.
 Crash recovery and semantic AI cutouts are not included.

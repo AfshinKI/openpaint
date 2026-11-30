@@ -121,7 +121,9 @@ this before copying. Original settings are backed up before changes. OpenPaint
 does not capture desktop pixels or execute this setup itself.
 
 The optional “Skip this version” choice stores the skipped release version in
-local settings. It filters notifications only; it is not sent with update checks.
+local settings. It suppresses notifications and, in the v3 candidate, automatic
+download of that release. It does not undo an already staged update and is not
+sent with update checks.
 About offers explicit browser actions for the public project website and GitHub
 Issues contact page. Opening About itself makes no request. External links carry
 no artwork or document metadata; the browser supplies ordinary connection metadata.
