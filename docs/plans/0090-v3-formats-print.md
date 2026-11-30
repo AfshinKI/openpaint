@@ -47,7 +47,8 @@ owns the frozen snapshot and printer for the lifetime of a modal dialog.
 - [x] Print fitting preserves aspect ratio and snapshot output; canceling print and
       preview dialogs preserves pixels, dirty state and backing URL in Qt offscreen tests.
 - [x] Native macOS print/preview dialog cancellation and PDF snapshot checks.
-- [ ] Physical printer and installed-package print validation; native Windows checks.
+- [x] Windows print/preview dialog cancellation and PDF snapshot checks.
+- [ ] Physical printer and installed-package print validation.
 
 ## Validation and evidence
 
@@ -67,7 +68,8 @@ CTest tests (323.52 seconds), including `printing` (0.60 seconds) and `image-io`
 (1.62 seconds). The same job passed DMG packaging, runtime/privacy audits,
 strict ad-hoc signature verification and fresh-copy Cocoa startup. This records
 native Mac dialog cancellation and codec behavior, not a physical print job.
-Later macOS updater/bootstrapper packaging changes require a new native run.
+Later macOS updater/bootstrapper packaging evidence is tracked in the
+[macOS automatic-update plan](0094-macos-automatic-updates.md).
 
 Windows x64 run [46339328192](https://github.com/AfshinKI/openpaint/actions/runs/46339328192),
 commit `3b32b252ed1b45925527472a47d41d79eed26aeb`, passed `printing` (1.03 seconds)
@@ -75,6 +77,16 @@ and `image-io` (1.51 seconds). CTest's first Windows QtTest run did not retain
 individual assertion or skip output; explicit file logs are being added before
 claiming detailed native-dialog coverage. Six other tests and package
 validation still failed. This is not installed-package or physical-printer evidence.
+
+Windows x64 run [46341987577](https://github.com/AfshinKI/openpaint/actions/runs/46341987577),
+commit `c369689698f96e2b4ab8c46e0e9ad2405e37b5c7`, retained detailed logs:
+`printing` passed 6 cases, `image-io` passed 20, and `png-io` passed 26, all with
+zero failures or skips. Evidence includes native print cancellation, preview
+cancellation, aspect-ratio fitting, PDF snapshot/failure behavior, TIFF/ICO imports,
+SVG rejection cases, true one-bit PNG/BMP output, failed-export preservation and
+PNG replacement-denial preservation. The staged Windows runtime passed dependency
+and privacy audits and native startup. Installer compilation still failed before
+installed-package testing, and no physical print job was performed.
 
 ## Progress and handoff
 

@@ -134,6 +134,8 @@ class WindowsUpdatesTest : public QObject {
             const auto path = downloads.filePath("candidate.zip");
             const auto asset = zip(path);
             const auto result = WindowsUpdate::stage(path, asset, rootPath(root));
+            if (identity == WinCreatorOwnerSid)
+                QVERIFY2(result.ready, qPrintable(result.error));
             QCOMPARE(result.ready, identity == WinCreatorOwnerSid);
         }
 #else
@@ -235,6 +237,11 @@ class WindowsUpdatesTest : public QObject {
             QString::fromLatin1(read(root.filePath(".openpaint-updates/current"))).trimmed();
         QCOMPARE(read(root.filePath(".openpaint-updates/" + slot + "/app/openpaint.exe")),
                  QByteArray("MZ synthetic fixture"));
+        QCOMPARE(read(root.filePath(".openpaint-updates/" + slot + "/openpaint-portable.json")),
+                 marker("3.1.0"));
+        QVERIFY(QDir(root.filePath(".openpaint-updates"))
+                    .entryList({"staging-*"}, QDir::Dirs | QDir::NoDotAndDotDot)
+                    .isEmpty());
         write(root.filePath(".openpaint-updates/failed-version"), "3.1.0\n");
         QCOMPARE(WindowsUpdate::failedVersion(rootPath(root)), QString("3.1.0"));
         QVERIFY(WindowsUpdate::clearFailure(rootPath(root)));

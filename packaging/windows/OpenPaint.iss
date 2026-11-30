@@ -54,7 +54,8 @@ Type: filesandordirs; Name: "{app}\.openpaint-updates"
 var
   MaintenanceMutex: THandle;
 
-function CreateMaintenanceMutex(SecurityAttributes: NativeUInt; InitialOwner: LongInt; Name: String): THandle;
+// Inno Setup 6 exposes pointer-width integers as DWORD_PTR, not NativeUInt.
+function CreateMaintenanceMutex(SecurityAttributes: DWORD_PTR; InitialOwner: LongInt; Name: String): THandle;
   external 'CreateMutexW@kernel32.dll stdcall';
 function CloseMaintenanceHandle(Handle: THandle): LongInt;
   external 'CloseHandle@kernel32.dll stdcall';
@@ -123,8 +124,37 @@ begin
     Result := (Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and SafeTree(Path, 0);
 end;
 
+function InstallationAncestorsSafe(const Path: String): Boolean;
+var
+  Directory, Parent: String;
+  Attributes: LongWord;
+  LastError, Depth: Integer;
+begin
+  Result := False;
+  Directory := RemoveBackslashUnlessRoot(Path);
+  for Depth := 0 to 64 do begin
+    if Directory = '' then exit;
+    Attributes := PathAttributes(Directory);
+    LastError := DLLGetLastError;
+    if Attributes = $FFFFFFFF then begin
+      if (LastError <> 2) and (LastError <> 3) then exit;
+    end else begin
+      if Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then exit;
+      if Attributes and FILE_ATTRIBUTE_DIRECTORY = 0 then exit;
+    end;
+    Parent := ExtractFileDir(Directory);
+    if Parent = Directory then begin
+      Result := Attributes <> $FFFFFFFF;
+      exit;
+    end;
+    Directory := Parent;
+  end;
+end;
+
 function MaintenancePathsSafe: Boolean;
 begin
+  Result := False;
+  if not InstallationAncestorsSafe(ExpandConstant('{app}')) then exit;
   Result := SafeDirectory(ExpandConstant('{app}\.openpaint-updates')) and
             SafeDirectory(ExpandConstant('{app}\app'));
 end;
@@ -138,14 +168,14 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if not MaintenancePathsSafe then
-    Result := 'The application runtime or update folder contains a link or cannot be inspected. Installation has stopped without following it.';
+    Result := 'The installation path, application runtime or update folder contains a link or cannot be inspected. Installation has stopped without following it.';
 end;
 
 function InitializeUninstall: Boolean;
 begin
   Result := BeginMaintenance;
   if Result and not MaintenancePathsSafe then begin
-    SuppressibleMsgBox('The application runtime or update folder contains a link or cannot be inspected. Uninstall has stopped without following it.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('The installation path, application runtime or update folder contains a link or cannot be inspected. Uninstall has stopped without following it.', mbError, MB_OK, IDOK);
     Result := False;
   end;
 end;

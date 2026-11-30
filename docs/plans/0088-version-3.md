@@ -157,6 +157,18 @@ passed all 26 suites (82.42 seconds). The PNG permission fixture now protects th
 existing file on Windows, where the read-only directory attribute is ignored;
 the separate Linux PNG rerun passed. Native results for these fixes remain pending.
 
+Run 46341987577 at `c369689698f96e2b4ab8c46e0e9ad2405e37b5c7` passed
+all Linux/macOS gates and 24 of 26 Windows CTests. Native text, PNG persistence,
+printing and launcher lifecycle now pass with detailed assertion logs. Windows
+runtime/import/privacy audits, native staged startup and ZIP creation also passed.
+The remaining updater failures came from keeping the validated package marker
+open during directory promotion; the handle is now closed before renaming. Both
+local updater suites passed after that change (26.43 seconds). Installer compilation
+exposed an unsupported Pascal type; it now uses Inno Setup's `DWORD_PTR`. New
+root/ancestor-junction fixtures cover installer path guards. Native validation of
+these corrections remains pending. Local formatting/QML lint, 56 tooling tests,
+repository checks and diff hygiene passed.
+
 Next unfinished step: Windows native test, installer and package/update lifecycle
 acceptance. Then complete the
 review handoff in PR #94. Merge, stable publication and deployed-site verification

@@ -105,6 +105,29 @@ real installed-artifact, public-package, low-disk and native-platform upgrade te
 Protocol references: [GitHub release assets](https://docs.github.com/en/rest/releases/assets)
 and [Qt redirect policy](https://doc.qt.io/qt-6/qnetworkrequest.html).
 
+### Native Windows checkpoint
+
+Run [46341987577](https://github.com/AfshinKI/openpaint/actions/runs/46341987577),
+commit `c369689698f96e2b4ab8c46e0e9ad2405e37b5c7`, passed 24 of 26 Windows
+CTest suites. `windows-launcher-lifecycle` passed in 0.71 seconds, including
+generated-child argument forwarding, healthy startup, rollback, version leases,
+DOS path aliases, junction rejection and the installer maintenance guard.
+
+The two failing suites were `windows-updates` and `updates`. Positive staging
+reached the final directory promotion and failed with “The update destination is
+already present or unavailable”; the network-to-staging success case consequently
+did not become ready. Root/ACL rejection and other negative cases passed. The
+candidate metadata QFile remained open while its containing directory was renamed,
+which conflicts with Windows file sharing. The follow-up closes that handle after
+identity validation and before promotion, without changing ownership or ACL policy.
+Tests also assert the promoted marker and absence of residual staging directories,
+and report the service's actual failure message instead of waiting for readiness.
+
+The rebuilt Linux-host `windows-updates` and `updates` suites passed in 26.43
+seconds after this fix. Native Windows confirmation of the corrected promotion
+and complete updater success path remains pending; the passing launcher fixture
+does not establish installed-package or public-release upgrade acceptance.
+
 ## Progress and handoff
 
 - [x] Scope, trust limitation and acceptance cases defined before implementation.
@@ -112,5 +135,6 @@ and [Qt redirect policy](https://doc.qt.io/qt-6/qnetworkrequest.html).
 - [x] Linux-host automated adversarial/download/staging checks and synthetic Linux launcher lifecycle.
 - [x] Native macOS activation/rollback and whole-bundle package checks; [recorded evidence](0094-macos-automatic-updates.md).
 - [x] Additional macOS hostile-archive, unsafe-permission and concurrent-GUI lease fixtures; run 46339328192 at `3b32b252ed1b45925527472a47d41d79eed26aeb`.
-- [ ] Native Windows lifecycle and ownership checks.
+- [x] Native Windows launcher lifecycle, including aliases, rollback and version leases.
+- [ ] Native Windows updater success/ownership suite after the marker-handle fix.
 - [ ] Clean-machine and public-release update checks; no release claim before these pass.

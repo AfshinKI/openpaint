@@ -447,6 +447,10 @@ PortableStageResult WindowsUpdate::stage(const QString& archiveFile, const Porta
         QJsonDocument::fromJson(marker.readAll()).object().value("version").toString() !=
             asset.version)
         return fail("The package version does not match the release.");
+    // Windows cannot rename a directory while one of its files is open without
+    // delete sharing. Validation is complete; release our marker handle before
+    // promoting the whole directory to its immutable version slot.
+    marker.close();
     if (cancelled && cancelled->load())
         return fail("Update cancelled.");
     const auto slot =

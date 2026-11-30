@@ -120,7 +120,7 @@ def smoke(executable, version):
 def lifecycle(installer, portable, version):
     with tempfile.TemporaryDirectory(prefix='openpaint-install-') as temporary:
         root = Path(temporary)
-        install = root / 'installed'
+        install = root / 'install-parent/installed'
         artwork = root / 'generated-artwork.bin'
         artwork.write_bytes(b'generated fixture retained outside installation')
         command = [str(installer), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/DIR=' + str(install)]
@@ -151,6 +151,26 @@ def lifecycle(installer, portable, version):
                     raise ValueError('Installer/uninstaller ignored a maintenance guard')
             finally:
                 kernel.CloseHandle(handle)
+        for redirected, target in ((install, root / 'outside-install-root'),
+                                   (install.parent, root / 'outside-install-parent')):
+            redirected.rename(target)
+            junction_created = False
+            try:
+                subprocess.run(['cmd', '/c', 'mklink', '/J', str(redirected), str(target)], check=True)
+                junction_created = True
+                snapshot = {p.relative_to(target).as_posix(): digest(p)
+                            for p in target.rglob('*') if p.is_file()}
+                refused = subprocess.run(command, timeout=60)
+                refused_uninstall = subprocess.run([str(install / 'unins000.exe'), '/VERYSILENT',
+                    '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=60)
+                after = {p.relative_to(target).as_posix(): digest(p)
+                         for p in target.rglob('*') if p.is_file()}
+                if refused.returncode == 0 or refused_uninstall.returncode == 0 or after != snapshot:
+                    raise ValueError('Installer/uninstaller followed an installation-ancestry junction')
+            finally:
+                if junction_created:
+                    os.rmdir(redirected)  # Remove only the generated junction.
+                target.rename(redirected)
         outside = root / 'outside-update-fixture'
         outside.mkdir()
         (outside / 'keep.bin').write_bytes(b'outside fixture')

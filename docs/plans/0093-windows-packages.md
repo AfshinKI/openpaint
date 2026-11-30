@@ -1,6 +1,6 @@
 # Feature: Windows x64 installer and portable archive
 
-Status: in progress; native Windows CI evidence pending
+Status: in progress; native updater and installer validation pending
 Feature IDs: F25
 Milestone: v3 requested scope
 
@@ -26,7 +26,8 @@ runtime files live in `app/`. Updates select a versioned runtime beneath
 forwards Unicode arguments and waits for the child, including `--version`. Manual
 reinstall resets update selection after successful installation. Setup/uninstall
 hold a maintenance mutex, refuse active editors and reject reparse points in the
-runtime/update trees. Uninstall removes generated update slots, not saved artwork.
+installation ancestry and runtime/update trees. Uninstall removes generated update
+slots, not saved artwork.
 
 ## Implementation
 
@@ -45,10 +46,11 @@ Reference documentation: [Qt deployment](https://doc.qt.io/qt-6/windows-deployme
 ## Acceptance cases
 
 - [ ] MSVC build, QML lint and complete applicable application tests pass on Windows.
-- [ ] Audits find required Qt/QML, TIFF/ICO/WebP, print support, libarchive/zlib and CRT.
+- [x] Audits find required Qt/QML, TIFF/ICO/WebP, print support, libarchive/zlib and CRT.
 - [ ] ZIP launches from an extracted directory with development paths removed.
 - [ ] Per-user install, same-version reinstall and uninstall complete without deleting user artwork.
-- [ ] Installer and uninstaller refuse active editors, concurrent maintenance and update-folder junctions.
+- [ ] Installer and uninstaller refuse active editors, concurrent maintenance and
+      installation-root, ancestor and update-folder junctions.
 - [x] Release staging rejects missing/tampered Windows artifacts or mismatched source provenance.
 - [ ] Windows desktop draw/save/reopen, print and native file-dialog evidence is recorded.
 - [ ] Windows automatic update backend is implemented and validated before claiming v3 automatic updates on Windows.
@@ -89,7 +91,8 @@ Local validation: four Windows packaging tests and four release staging/publicat
 tests passed, including required runtime inventory, ZIP layout, injected version
 rejection, debug/path/link rejection and missing/tampered Windows artifacts.
 Repository checks and YAML/Python/JSON syntax checks passed. Windows native jobs
-have reached MSVC compilation; native tests and packaging remain pending.
+now pass compilation, style/lint and 24 of 26 CTests; updater and installer
+validation remain open as recorded in the latest run below.
 Dependencies use a release-only v143 triplet with path mapping
 and filename-only PDB references; these checks must pass on the actual CI build.
 
@@ -152,6 +155,28 @@ Packaging reached the dependency audit: the pinned vcpkg zlib deploys `libz.dll`
 while the audit incorrectly required `zlib1.dll`. The required filename now
 matches the actual deployed dependency, and all four local Windows package tests
 pass. Native assertion diagnosis and successful package lifecycle remain open.
+
+[Run 46341987577](https://github.com/AfshinKI/openpaint/actions/runs/46341987577)
+on commit `c369689698f96e2b4ab8c46e0e9ad2405e37b5c7` passed 24 of 26 CTests,
+including all editor/text/PNG suites and the native launcher lifecycle. Detailed
+logs show printing 6/6, image interchange 20/20 and PNG persistence 26/26, with
+no skipped cases. Only the two updater suites failed. Runtime dependency and
+privacy audits, native staged-editor startup and portable ZIP creation passed.
+Inno Setup 6.7.1 then rejected the unsupported `NativeUInt` script type; its
+[registered `DWORD_PTR` type](https://github.com/jrsoftware/issrc/blob/is-6_7_1/Projects/Src/Compiler.ScriptFunc.pas)
+now declares the null security-attributes
+argument. Other external API declarations use supported `THandle`, `LongInt`,
+`LongWord` and `String` types; mutex and path guards are unchanged. Installer
+compilation and install/reinstall/uninstall validation still require a passing run.
+
+Installer review found that checking only `app/` and `.openpaint-updates/` would
+miss a junction in the installation root or its ancestors. Before traversing
+either tree, setup/uninstall now inspect at most 65 lexical directory components
+up to the volume root. Reparse points, non-directory components and inspection
+failures are rejected; ordinary DOS short-name aliases remain allowed. Generated
+lifecycle fixtures replace both the installation root and its parent with
+junctions, require installation and uninstall refusal, and compare every target
+file hash before restoring the original directory. Native execution is pending.
 
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64

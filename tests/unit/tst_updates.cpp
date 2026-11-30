@@ -174,9 +174,10 @@ class UpdatesTest : public QObject {
         UpdateService service(
             &network, directory.filePath("settings.ini"), [&] { return now; }, nullptr,
             directory.path());
+        QVERIFY(service.installSupported());
         service.check();
-        QTRY_VERIFY(service.readyToLaunch());
-        QVERIFY(!service.busy());
+        QTRY_VERIFY(!service.busy());
+        QVERIFY2(service.readyToLaunch(), qPrintable(service.message()));
         QCOMPARE(network.requests.size(), 3);
         QVERIFY(QFile::exists(directory.filePath(".openpaint-updates/current")));
         QVERIFY(!service.skipVersion()); // Installed candidates cannot be represented as skipped.
