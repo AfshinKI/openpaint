@@ -2920,6 +2920,73 @@ class ShellTest : public QObject {
             QTRY_VERIFY(!outlineMenu->property("visible").toBool());
         }
         editor->cancel();
+        editor->setTool(Editor::Tool::Brush);
+        editor->setProperty("brushHardness", 35);
+        editor->setProperty("brushFlow", 40);
+        editor->setProperty("brushStabilization", 25);
+        auto* brushDialog = window->findChild<QObject*>("brushOptions");
+        auto* layerDialog = window->findChild<QObject*>("layerPropertiesDialog");
+        auto* layersPanel = window->findChild<QObject*>("layersPanel");
+        QVERIFY(brushDialog && layerDialog && layersPanel);
+        for (const auto& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>(theme + "ThemeAction"),
+                                              "trigger", Q_ARG(QObject*, nullptr)));
+            QVERIFY(QMetaObject::invokeMethod(brushDialog, "open"));
+            QTRY_VERIFY(brushDialog->property("visible").toBool());
+            QTest::qWait(250);
+            QVERIFY(releaseCapture(prefix + "-brush-settings-" + theme + ".png"));
+            QVERIFY(QMetaObject::invokeMethod(brushDialog, "close"));
+            QTRY_VERIFY(!brushDialog->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(layersPanel, "openProperties", Q_ARG(int, 2)));
+            QTRY_VERIFY(layerDialog->property("visible").toBool());
+            QTest::qWait(250);
+            QVERIFY(releaseCapture(prefix + "-layer-properties-" + theme + ".png"));
+            QVERIFY(QMetaObject::invokeMethod(layerDialog, "close"));
+            QTRY_VERIFY(!layerDialog->property("visible").toBool());
+        }
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>("lightThemeAction"),
+                                          "trigger", Q_ARG(QObject*, nullptr)));
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        QVERIFY(canvas);
+        const auto originalZoom = canvas->zoom();
+        canvas->setGridSpacing(32);
+        canvas->setGridVisible(true);
+        window->setProperty("navigatorVisible", true);
+        canvas->zoomBy(2 / originalZoom);
+        canvas->centerOn({785, 208});
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-grid-navigator-light.png"));
+        canvas->zoomBy(originalZoom / canvas->zoom());
+        canvas->centerOn(QPointF(art.width(), art.height()) / 2);
+        canvas->setGridVisible(false);
+        window->setProperty("navigatorVisible", false);
+        QVERIFY(QMetaObject::invokeMethod(exportOptions, "open"));
+        QTRY_VERIFY(exportOptions->property("visible").toBool());
+        exportOptions->setProperty("formatIndex", 9);
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-monochrome-light.png"));
+        auto* formatsMenu = window->findChild<QObject*>("exportFormatsMenu");
+        QVERIFY(QMetaObject::invokeMethod(formatsMenu, "open"));
+        QTRY_VERIFY(formatsMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-formats-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(formatsMenu, "close"));
+        QTRY_VERIFY(!formatsMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(exportOptions, "close"));
+        QTRY_VERIFY(!exportOptions->property("visible").toBool());
+        auto* backgroundDialog = window->findChild<QObject*>("backgroundOptions");
+        QVERIFY(QMetaObject::invokeMethod(backgroundDialog, "open"));
+        QTRY_VERIFY(backgroundDialog->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-background-removal-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(backgroundDialog, "close"));
+        QTRY_VERIFY(!backgroundDialog->property("visible").toBool());
+        auto* fileMenu = window->findChild<QObject*>("fileMenu");
+        QVERIFY(QMetaObject::invokeMethod(fileMenu, "open"));
+        QTRY_VERIFY(fileMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-file-print-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(fileMenu, "close"));
     }
     void fileMenuBackdropBlur_data() {
         QTest::addColumn<bool>("dark");
