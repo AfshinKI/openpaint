@@ -1,6 +1,6 @@
 # Feature: macOS automatic updates without interrupting artwork
 
-Status: in progress; native validation pending
+Status: implemented; native lifecycle and package CI passed
 Feature IDs: F25
 Milestone: v3 requested scope
 
@@ -40,31 +40,57 @@ Apple references: [updating Mac software](https://developer.apple.com/documentat
 
 ## Acceptance cases
 
-- [ ] Only exact release assets with bounded size and matching SHA-256 stage.
-- [ ] ZIP traversal, external symlinks, duplicate/case aliases, wrong bundle ID,
-  architecture/version, invalid signatures, cancellation and unsafe roots fail closed.
-- [ ] Staging leaves the installed application intact; next launch atomically
+- [x] Only exact release assets with bounded size and matching SHA-256 stage.
+- [x] ZIP traversal, invalid signatures, cancellation, downgrades and damaged
+  pending applications fail closed in generated native fixtures.
+- [ ] Run the added native hostile-input fixtures for external symlinks, case
+  aliases, wrong bundle ID/architecture/version, and writable app/parent roots.
+  Every rejection must preserve installed bytes and an existing pending selection.
+- [x] Staging leaves the installed application intact; next launch atomically
   activates a complete bundle only when no editor holds the runtime lease.
-- [ ] Healthy startup keeps the update; early failure restores the complete prior
+- [x] Healthy startup keeps the update; early failure restores the complete prior
   bundle, including when activation was interrupted between journal writes.
-- [ ] An active editor prevents replacement and cleanup; no process is killed.
-- [ ] CLI Unicode arguments and exit status, Finder open events, and health checks
+- [x] An active editor can stage an update and share its lease with concurrent CLI
+  launches without replacement or process termination.
+- [ ] Run the added concurrent-GUI fixture proving activation and stale-slot
+  cleanup wait for the other editor's lease, then clean an obsolete slot after exit.
+- [x] CLI Unicode arguments and exit status, Finder open events, and health checks
   work with generated native fixtures.
 - [x] Package signature verification and fresh-copy startup pass on native macOS.
 
 ## Validation and evidence
 
-The first native macOS run compiled the implementation, passed format/QML checks,
-passed 94 of 95 tests, and completed the DMG/update-ZIP signature, inventory and
-fresh-copy Cocoa startup audits. Native update lifecycle completion remains
-pending; no release or notarization claim follows from those partial results.
+Commit `7c3250659412f2a13184f09430bcb4c2642d308a` passed the
+[native macOS job in run 46336478844](https://github.com/AfshinKI/openpaint/actions/runs/46336478844/job/141577942471):
+95/95 CTest cases passed in 304.43 seconds, including `macos-update-lifecycle`
+in 3.56 seconds. Native compilation, format/QML checks, both fresh-copy Cocoa
+startup smokes, strict bundle signature verification, update-ZIP extraction and
+inventory auditing, and DMG construction passed. The generated release candidate
+was retained as workflow artifact `15341126247`; it was not published as a release.
+
+The lifecycle fixture verified checksum/cancellation rejection, staging while an
+editor remained open, shared CLI leases, direct-stage launch rejection, exact
+Unicode/quoted/empty arguments, healthy whole-bundle activation, early-editor
+failure rollback, interrupted activation recovery, partial acknowledgement
+recovery, downgrade/traversal/signature rejection, damaged-pending fallback,
+replacement-bootstrapper failure rollback, and a Finder file-opening event.
+This hosted evidence does not establish notarization or physical-desktop visual
+review. Remaining focused hostile-input/lease fixtures are listed above.
+
+The remaining fixtures are now implemented in `tests/macos/test_updates.py` and
+await the next native run. They re-sign generated wrong-identity/architecture
+bundles so failures test metadata checks with valid signature integrity. They also
+retain a valid pending version across every rejected archive/permission case,
+compare all installed file/link bytes, and exercise a second GUI launcher while a
+probe editor is active. These additional cases have passed local Python syntax
+and repository checks; they are not included in the 95/95 result above.
 
 ## Progress and handoff
 
 - [x] Define acceptance cases and complete-bundle activation contract.
 - [x] Implement backend, native launcher and generated lifecycle fixtures.
-- [ ] Integrate packaging and update controls, then run native checks.
-- [ ] Record actual evidence and remaining platform limitations.
+- [x] Integrate packaging and update controls, then run native checks.
+- [x] Record actual evidence and remaining platform limitations.
 
 Local evidence: repository/link/privacy checks, diff whitespace checks and Python
 fixture syntax checks passed. Source is formatted with the pinned formatter.
@@ -74,7 +100,7 @@ entries, executable permissions, and missing/tampered update-asset rejection.
 Native lifecycle fixtures cover lease-preserved staging, automatic downgrade
 rejection, valid activation, startup failure, interrupted exchange recovery,
 partially persisted acknowledgement, CLI arguments and Finder file delivery.
-Those native fixtures are implemented but have not run in this Linux environment.
+The native fixtures ran on the Apple Silicon CI host; this local workspace is Linux.
 
 PR #94 commit `c5fb1fc36b51b971d4a2fc44a118510c55ab627f`,
 [run 46333231944, macOS job](https://github.com/AfshinKI/openpaint/actions/runs/46333231944/job/141567692838)
@@ -83,8 +109,8 @@ recorded 94/95 passing tests and successful package audits. The remaining
 its generated editor child closed. AppKit's documented `stop:` behavior requires
 an actual event after a timer callback. The launcher now posts a final application
 event in both shutdown paths, and fixture cleanup uses a bounded process-group
-termination while preserving an earlier assertion. A subsequent native run must
-verify this fix and complete the activation, rollback and Finder cases.
+termination while preserving an earlier assertion. The later successful run above
+verified the fix and completed the activation, rollback and Finder cases.
 
 The next [native run 46335046174](https://github.com/AfshinKI/openpaint/actions/runs/46335046174/job/141573400057)
 again passed 94/95 tests and the complete package audits. The launcher exit timeout
@@ -92,8 +118,8 @@ was resolved; the lifecycle fixture then exposed a CLI-output mismatch. Explicit
 argument launches now use the native spawn/wait path, preserving exact argv while
 retaining activation and rollback. Finder launches retain their AppKit event
 handling. Assertions now include actual stdout, stderr and generated probe output
-so any remaining mismatch is directly diagnosable. Native lifecycle acceptance
-remains pending the next run.
+so any remaining mismatch is directly diagnosable. The subsequent successful run
+verified exact argument forwarding and the complete native lifecycle fixture.
 
 Direct execution from the updater's internal version-slot directories is rejected;
 users open the installed application. Finder/Open With requests create a separate

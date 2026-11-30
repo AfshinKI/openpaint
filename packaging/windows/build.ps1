@@ -25,17 +25,24 @@ git -C build/vcpkg checkout --detach $manifest.'builtin-baseline'
 $env:PATH = "$root/build/windows-deps/x64-windows/bin;" + $env:PATH
 cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_TOOLCHAIN_FILE="$root/build/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_MANIFEST_MODE=OFF -DVCPKG_OVERLAY_TRIPLETS="$root/packaging/windows/triplets" -DVCPKG_INSTALLED_DIR="$root/build/windows-deps" -DVCPKG_TARGET_TRIPLET=x64-windows -DOPENPAINT_INSTALL_KIND=windows -DOPENPAINT_VERSION_SUFFIX="$Suffix"
 cmake --build build/windows --parallel 3
-cmake --build build/windows --target format-check qml-lint
+$validationFailed = $false
+foreach ($target in @('format-check', 'qml-lint')) {
+    try {
+        cmake --build build/windows --target $target
+    } catch {
+        $validationFailed = $true
+        Write-Warning "$target failed; native tests and packaging will still run for diagnosis. $($_.Exception.Message)"
+    }
+}
 $env:QT_QPA_PLATFORM = 'offscreen'
 $env:QT_QUICK_BACKEND = 'software'
-$testFailed = $false
 try {
     ctest --test-dir build/windows --output-on-failure --no-tests=error
 } catch {
-    $testFailed = $true
+    $validationFailed = $true
     Write-Warning "Native tests failed; packaging will still run for diagnosis. $($_.Exception.Message)"
 }
 $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
 if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 is required' }
 & build/tooling/Scripts/python.exe tools/package_windows.py --qt "$qt" --build "$root/build/windows" --vcpkg "$root/build/vcpkg" --installed "$root/build/windows-deps" --version "$Version" --iscc "$iscc"
-if ($testFailed) { throw 'Windows native tests failed; packaging diagnostics do not make this build releasable.' }
+if ($validationFailed) { throw 'Windows validation failed; packaging diagnostics do not make this build releasable.' }

@@ -114,6 +114,18 @@ SDK includes. The remaining `min`/`max` uses are protected by `NOMINMAX`.
 The application and other test executables linked; the shell-test object remained
 the final build blocker. Native test and packaging evidence is still pending.
 
+[Run 46338010513](https://github.com/AfshinKI/openpaint/actions/runs/46338010513)
+on commit `81e6b46e20ebf8c5aa637452cc1066d634d92fd7` compiled and linked all
+372 build steps, including the shell tests, and passed QML lint. The next check
+reported differences for every QML file. Qt's formatter writes stdout through a
+Windows CRT text stream; the checker now formats a temporary copy in place with
+explicit Unix newlines and compares its raw bytes, preserving the original and
+exact whitespace checks. Five local tooling tests and the real Linux formatter
+check passed. Windows style/lint and CTest failures are now collected while the
+remaining tests and packaging run for diagnosis; any failure still fails the job.
+Compilation failures still stop immediately. Native CTest and package lifecycle
+validation remain pending on the next Windows run.
+
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64
 CTest tests and the pre-updater DMG audit/fresh-copy startup. This is separate

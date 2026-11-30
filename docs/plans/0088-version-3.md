@@ -126,16 +126,25 @@ header macro collision and a sanitizer-visible QApplication mismatch in the shel
 harness; both are fixed for the next run. The Mac updater was added after that
 checkpoint and still needs native lifecycle acceptance.
 
-CI run 46335046174 at `0b757d0d9f9c1130c534303c5dda6beb91952dd8` passed
+CI run 46336478844 at `7c3250659412f2a13184f09430bcb4c2642d308a` passed
 GCC development and X11 scaling, Clang Release and address-sanitizer tests,
-AppImage/DEB inventories, Ubuntu package lifecycle and Flatpak gates. Windows
-linked the application but stopped at a test-harness SDK include-order error;
-native tests and packaging remain pending. The Mac build, style checks, 94 editor
-suites and DMG/update-ZIP audit passed. Its launcher shutdown fix worked; the
-remaining updater lifecycle failure concerns argument forwarding. Native updater
-and Windows delivery acceptance remain pending.
+AppImage/DEB inventories, Ubuntu package lifecycle and Flatpak gates. macOS
+passed all 95 tests in 304.43
+seconds, including the 3.56-second generated updater lifecycle test, plus the
+DMG/update-ZIP inventory, signature and fresh-copy Cocoa startup audits. The
+Mac review artifact is retained in that run. This validates native activation,
+rollback, leases and argument/Finder delivery with generated fixtures; physical
+desktop acceptance and a future public updater round trip remain separate.
 
-Next unfinished step: native CI of the completed Windows and Mac launchers and
-installer/update lifecycle fixtures. Then complete the
+Windows subsequently compiled all 372 application/test targets and passed QML
+lint in run 46338010513 at `81e6b46e20ebf8c5aa637452cc1066d634d92fd7`.
+The next blocker was Windows stdout newline conversion in qmlformat. The check
+now formats an isolated temporary copy with explicit Unix line endings and still
+compares exact bytes. The formatter/tooling suite passes 56 tests locally; native
+CTest and installer/package acceptance remain pending the next run.
+
+Next unfinished step: Windows native test, installer and package/update lifecycle
+acceptance, plus the additional Mac hostile-archive and concurrent-GUI lease
+fixtures recorded in plan 0094. Then complete the
 review handoff in PR #94. Merge, stable publication and deployed-site verification
 remain explicitly blocked on the maintainer's green light.

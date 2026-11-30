@@ -128,6 +128,8 @@ def main():
             process = subprocess.Popen([str(executable), 'existing-generated.png'],
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        text=True, encoding='utf-8', start_new_session=True)
+            processes = [process]
+            obsolete = state / 'v2.9.9-3333333333333333'
             try:
                 deadline = time.monotonic() + 12
                 while not (state / 'probe-events.txt').exists():
@@ -142,17 +144,39 @@ def main():
                 assert command(executable, '--version').stdout == 'OpenPaint 3.0.0\n'
                 command(state / pending / 'OpenPaint.app/Contents/MacOS/OpenPaint',
                         '--version', expected=1)
+                fixture(obsolete / 'OpenPaint.app', '2.9.9')
+                second = subprocess.Popen([str(executable)], stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, text=True, encoding='utf-8',
+                                          start_new_session=True)
+                processes.append(second)
+                deadline = time.monotonic() + 12
+                while (state / 'probe-events.txt').read_text().count('launch ') < 2:
+                    assert second.poll() is None, 'Concurrent GUI launcher exited before its editor'
+                    assert time.monotonic() < deadline, 'Concurrent GUI editor did not start'
+                    time.sleep(.05)
+                assert version(root) == '3.0.0', 'GUI launch replaced an application still in use'
+                assert (state / 'pending').read_text().strip() == pending
+                assert obsolete.exists(), 'Cleanup removed a slot while an editor held the lease'
             finally:
                 pending_error = sys.exc_info()[0] is not None
-                release_error = None
+                cleanup_error = None
                 try:
                     (state / 'release').touch()
                 except OSError as error:
-                    release_error = error
-                stdout, stderr = communicate(process, 15,
-                                             preserve_error=pending_error or release_error is not None)
-                if release_error and not pending_error:
-                    raise release_error
+                    cleanup_error = error
+                stdout, stderr = '', ''
+                for child in reversed(processes):
+                    try:
+                        output = communicate(child, 15,
+                            preserve_error=pending_error or cleanup_error is not None)
+                        if child is process:
+                            stdout, stderr = output
+                    except Exception as error:
+                        if cleanup_error is None:
+                            cleanup_error = error
+                if cleanup_error and not pending_error:
+                    raise cleanup_error
+            assert all(child.returncode == 0 for child in processes), [child.returncode for child in processes]
             assert process.returncode == 0, (process.returncode, stdout, stderr)
             assert stdout == 'arg=existing-generated.png\n', (stdout, stderr,
                 (state / 'probe-events.txt').read_text())
@@ -163,6 +187,7 @@ def main():
             assert forwarded.stdout.splitlines() == ['arg=' + value for value in values], (
                 forwarded.stdout, forwarded.stderr, values)
             assert version(root) == '3.0.1'
+            assert not obsolete.exists(), 'An unused slot was not cleaned after all editors closed'
             assert not (state / 'activating').read_text().strip()
             previous = (state / 'previous').read_text().strip()
             assert version(state / previous / 'OpenPaint.app') == '3.0.0'
@@ -219,6 +244,77 @@ def main():
             assert version(root) == '3.0.4', 'Editor health hid a broken replacement bootstrapper'
             assert (state / 'failed-version').read_text().strip() == '3.0.8'
 
+            # Reject hostile packages without changing a valid pending choice or
+            # any installed application bytes. Each candidate is newer than the
+            # pending version, so rejection must exercise the intended guard.
+            accepted = make_archive('3.0.9')
+            stage(accepted, '3.0.9')
+            pending_bytes = (state / 'pending').read_bytes()
+
+            def fingerprint(app):
+                digest = hashlib.sha256()
+                for path in sorted(app.rglob('*')):
+                    digest.update(path.relative_to(app).as_posix().encode('utf-8'))
+                    if path.is_symlink():
+                        digest.update(b'link:' + os.readlink(path).encode('utf-8'))
+                    elif path.is_file():
+                        digest.update(b'file:' + path.read_bytes())
+                    else:
+                        digest.update(b'directory')
+                return digest.digest()
+
+            installed_bytes = fingerprint(root)
+
+            def rejected(package, number='3.0.10'):
+                stage(package, number, expected=1)
+                assert fingerprint(root) == installed_bytes, 'Rejected update changed installed bytes'
+                assert (state / 'pending').read_bytes() == pending_bytes, 'Rejected update changed pending selection'
+
+            clean = make_archive('3.0.10')
+            external_link = base / 'external-link.zip'
+            shutil.copyfile(clean, external_link)
+            with zipfile.ZipFile(external_link, 'a') as output:
+                entry = zipfile.ZipInfo('OpenPaint.app/Contents/Resources/external-link')
+                entry.create_system = 3
+                entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+                output.writestr(entry, '../../../../outside')
+            rejected(external_link)
+
+            case_alias = base / 'case-alias.zip'
+            shutil.copyfile(clean, case_alias)
+            with zipfile.ZipFile(case_alias, 'a') as output:
+                output.writestr('OpenPaint.app/Contents/Resources/MODE.TXT', 'case alias')
+            rejected(case_alias)
+
+            wrong_version = make_archive('3.0.11')
+            rejected(wrong_version)
+            for kind in ('identity', 'architecture'):
+                altered = base / ('wrong-' + kind) / 'OpenPaint.app'
+                fixture(altered, '3.0.10')
+                if kind == 'identity':
+                    plist = altered / 'Contents/Info.plist'
+                    metadata = plistlib.loads(plist.read_bytes())
+                    metadata['CFBundleIdentifier'] = 'org.example.GeneratedFixture'
+                    plist.write_bytes(plistlib.dumps(metadata))
+                else:
+                    marker = altered / 'Contents/Resources/openpaint-update.json'
+                    metadata = json.loads(marker.read_text())
+                    metadata['architecture'] = 'x86_64'
+                    marker.write_text(json.dumps(metadata))
+                # Keep signature integrity valid: these cases test identity checks.
+                command('/usr/bin/codesign', '--force', '--deep', '--sign', '-', altered)
+                command('/usr/bin/codesign', '--verify', '--deep', '--strict', altered)
+                rejected(archive(altered, 'wrong-' + kind + '.zip'))
+
+            for unsafe in (root, root.parent):
+                permissions = stat.S_IMODE(unsafe.stat().st_mode)
+                try:
+                    unsafe.chmod(0o777)
+                    rejected(clean)
+                finally:
+                    unsafe.chmod(permissions)
+            command('/usr/bin/codesign', '--verify', '--deep', '--strict', root)
+
             # Native Finder/Open With delivery must pass a local file to a fresh editor child.
             generated = base / 'Finder generated \u03b1.png'
             generated.write_bytes(b'generated test fixture; probe does not decode images')
@@ -228,6 +324,7 @@ def main():
             after = log.read_text()[len(before):]
             assert 'arg=' + str(generated) in after, after
             assert after.count('launch ') == 1, 'Finder request created an extra blank editor'
+            assert version(root) == '3.0.9', 'The preserved pending update did not activate'
             command('/usr/bin/codesign', '--verify', '--deep', '--strict', root)
     finally:
         os.umask(previous_umask)

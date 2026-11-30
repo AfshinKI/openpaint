@@ -110,5 +110,7 @@ and [Qt redirect policy](https://doc.qt.io/qt-6/qnetworkrequest.html).
 - [x] Scope, trust limitation and acceptance cases defined before implementation.
 - [x] Downloader, extraction, launcher and UI implementation.
 - [x] Linux-host automated adversarial/download/staging checks and synthetic Linux launcher lifecycle.
-- [ ] Native Windows/macOS lifecycle and ownership checks.
+- [x] Native macOS activation/rollback and whole-bundle package checks; [recorded evidence](0094-macos-automatic-updates.md).
+- [ ] Additional macOS hostile-archive, unsafe-permission and concurrent-GUI lease fixtures.
+- [ ] Native Windows lifecycle and ownership checks.
 - [ ] Clean-machine and public-release update checks; no release claim before these pass.
