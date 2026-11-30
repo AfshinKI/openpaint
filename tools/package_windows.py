@@ -168,6 +168,8 @@ def windows_process_api():
     kernel.GetProcessTimes.restype = wintypes.BOOL
     kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.TerminateProcess.restype = wintypes.BOOL
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel.CloseHandle.restype = wintypes.BOOL
     return kernel
@@ -211,16 +213,19 @@ def capture_smoke_processes(kernel, root_pid, package_root):
             raise ctypes.WinError(ctypes.get_last_error())
     finally:
         kernel.CloseHandle(snapshot)
-    descendants = {root_pid}
-    while True:
-        expanded = descendants | {pid for pid, parent in parents.items() if parent in descendants}
-        if expanded == descendants:
-            break
-        descendants = expanded
+    children = {}
+    for pid, parent in parents.items():
+        children.setdefault(parent, []).append(pid)
+    pending = [(root_pid, None)]
+    seen = set()
     handles = []
     try:
-        for pid in sorted(descendants):
-            handle = kernel.OpenProcess(0x00100000 | 0x1000, False, pid)  # synchronize/query limited
+        for pid, parent_creation in pending:
+            if pid in seen:
+                continue
+            seen.add(pid)
+            # Retain terminate/synchronize/query access to this exact process.
+            handle = kernel.OpenProcess(0x0001 | 0x00100000 | 0x1000, False, pid)
             if not handle:
                 error = ctypes.get_last_error()
                 if error == 87:  # Process has already exited; there is no live PID to open.
@@ -241,8 +246,15 @@ def capture_smoke_processes(kernel, root_pid, package_root):
                 if kernel.WaitForSingleObject(handle, 0) == 0:
                     continue
                 raise ctypes.WinError(error)
-            if ((creation.dwHighDateTime << 32) | creation.dwLowDateTime) > snapshot_time:
+            created = (creation.dwHighDateTime << 32) | creation.dwLowDateTime
+            if created > snapshot_time:
                 raise ValueError('Smoke descendant PID changed after the process snapshot')
+            if parent_creation is not None and created < parent_creation:
+                # Creator PIDs survive creator exit and can refer to a newer,
+                # unrelated process. Never traverse that stale orphan's branch.
+                kernel.CloseHandle(handle)
+                handles.pop()
+                continue
             path = ctypes.create_unicode_buffer(32768)
             length = wintypes.DWORD(len(path))
             if not kernel.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(length)):
@@ -254,9 +266,12 @@ def capture_smoke_processes(kernel, root_pid, package_root):
             if not smoke_image_in_package(canonical_image, canonical_package):
                 diagnostic = json.dumps({'root_pid': root_pid, 'pid': pid,
                     'parent_pid': parents.get(pid), 'queried_image': path.value,
+                    'created': created, 'parent_creation': parent_creation,
+                    'snapshot_time': snapshot_time,
                     'canonical_image': str(canonical_image),
                     'canonical_package_root': str(canonical_package)}, ensure_ascii=True)
                 raise ValueError('Smoke descendant executable is outside the generated package: ' + diagnostic)
+            pending.extend((child, created) for child in sorted(children.get(pid, [])))
         return handles
     except BaseException:
         for _, handle in handles:
@@ -277,26 +292,40 @@ def wait_smoke_processes(kernel, handles, deadline):
 def terminate_smoke_tree(process, package_root):
     kernel = windows_process_api()
     handles = []
-    capture_error = None
     try:
         try:
             handles = capture_smoke_processes(kernel, process.pid, package_root)
         except Exception as error:
-            capture_error = error
-        # Always tear down our exact generated root, including when capture fails.
-        killed = subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
-                                capture_output=True, text=True, timeout=10)
-        if killed.returncode:
-            print(f'taskkill exited {killed.returncode}: {killed.stderr.strip()}', flush=True)
+            # Popen retains its original process handle. Do not reconstruct an
+            # unverified tree from PIDs when ownership capture has failed.
+            try:
+                process.terminate()
+                process.wait(timeout=10)
+            except Exception as cleanup_error:
+                error.add_note(f'Original smoke process cleanup failed: {cleanup_error}')
+            raise
         deadline = time.monotonic() + 10
-        process.wait(timeout=max(0, deadline - time.monotonic()))
-        if capture_error is not None:
-            raise capture_error
-        wait_smoke_processes(kernel, handles, deadline)
-        if killed.returncode:
-            # A concurrent exit can make taskkill report failure; all captured
-            # handles and the Popen child must prove termination before accepting it.
-            print('taskkill reported a nonzero exit; all captured smoke processes have exited.', flush=True)
+        termination_error = None
+        # Stop supervisors before children so a launcher cannot start a rollback
+        # replacement after its captured editor is terminated.
+        for pid, handle in handles:
+            state = kernel.WaitForSingleObject(handle, 0)
+            if state == 0:
+                continue
+            if state != 258:
+                termination_error = termination_error or OSError(
+                    f'Inspecting smoke process {pid} before termination failed with result {state}')
+            elif not kernel.TerminateProcess(handle, 1):
+                termination_error = termination_error or ctypes.WinError(ctypes.get_last_error())
+        try:
+            wait_smoke_processes(kernel, handles, deadline)
+            process.wait(timeout=max(0, deadline - time.monotonic()))
+        except Exception:
+            if termination_error is not None:
+                raise termination_error
+            raise
+        # A concurrent exit can make TerminateProcess fail. Accept it only after
+        # every retained handle and the original Popen child prove termination.
     finally:
         for _, handle in handles:
             kernel.CloseHandle(handle)
@@ -325,8 +354,8 @@ def smoke(executable, version):
 
 
 def remove_generated_tree(path, timeout=10.0):
-    # taskkill /T terminates the smoke process tree, but a child's mapped DLL
-    # may remain locked briefly after the launcher process has been reaped.
+    # All retained smoke handles have signalled, but OS scanners can still hold
+    # a generated DLL briefly after process teardown.
     deadline = time.monotonic() + timeout
     while True:
         try:

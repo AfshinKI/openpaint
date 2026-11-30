@@ -18,30 +18,27 @@ SPEC.loader.exec_module(PACKAGE)
 
 
 class WindowsPackageTests(unittest.TestCase):
-    def capture_kernel(self, image, creation_time=100):
+    def capture_kernel(self, image, creation_time=100, entries=None):
         kernel = Mock()
         kernel.CreateToolhelp32Snapshot.return_value = 33
-        def first(snapshot, pointer):
-            pointer._obj.th32ProcessID = 101
-            pointer._obj.th32ParentProcessID = 1
-            return True
+        remaining = iter(entries if entries is not None else [(101, 1), (102, 101)])
         def next_process(snapshot, pointer):
-            if pointer._obj.th32ProcessID == 101:
-                pointer._obj.th32ProcessID = 102
-                pointer._obj.th32ParentProcessID = 101
-                return True
-            return False
-        kernel.Process32FirstW.side_effect = first
+            entry = next(remaining, None)
+            if entry is None:
+                return False
+            pointer._obj.th32ProcessID, pointer._obj.th32ParentProcessID = entry
+            return True
+        kernel.Process32FirstW.side_effect = next_process
         kernel.Process32NextW.side_effect = next_process
         kernel.OpenProcess.side_effect = lambda access, inherit, pid: pid + 1000
         kernel.WaitForSingleObject.return_value = 258
         kernel.GetSystemTimeAsFileTime.side_effect = lambda pointer: setattr(pointer._obj, 'dwLowDateTime', 200)
         def times(handle, created, exited, system, user):
-            created._obj.dwLowDateTime = creation_time
+            created._obj.dwLowDateTime = creation_time[handle - 1000] if isinstance(creation_time, dict) else creation_time
             return True
         kernel.GetProcessTimes.side_effect = times
         def image_name(handle, flags, buffer, length):
-            buffer.value = str(image)
+            buffer.value = str(image[handle - 1000] if isinstance(image, dict) else image)
             return True
         kernel.QueryFullProcessImageNameW.side_effect = image_name
         return kernel
@@ -200,6 +197,31 @@ class WindowsPackageTests(unittest.TestCase):
             self.assertEqual(handles, [(101, 1101), (102, 1102)])
             kernel.CloseHandle.assert_called_once_with(33)
 
+    def test_smoke_terminates_only_verified_edges_and_discards_old_orphan_branches(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            entries = [(7, 101), (8, 7), (101, 1), (102, 101), (9, 102), (10, 9), (103, 102)]
+            created = {101: 100, 102: 120, 103: 140, 7: 80, 8: 150, 9: 110, 10: 150}
+            images = {pid: root / 'app/openpaint.exe' if pid >= 101 else root.parent / 'foreign.exe'
+                      for pid, _ in entries}
+            kernel = self.capture_kernel(images, created, entries)
+            kernel.WaitForSingleObject.side_effect = [258] * 8 + [0] * 3
+            process = Mock(pid=101)
+            with patch.object(PACKAGE, 'windows_process_api', return_value=kernel), \
+                 patch.object(PACKAGE.ctypes, 'get_last_error', return_value=18, create=True):
+                PACKAGE.terminate_smoke_tree(process, root)
+            self.assertEqual([call.args[2] for call in kernel.OpenProcess.call_args_list],
+                             [101, 7, 102, 9, 103])
+            self.assertTrue(all(call.args[0] & 1 for call in kernel.OpenProcess.call_args_list))
+            self.assertEqual([call.args[0] for call in kernel.QueryFullProcessImageNameW.call_args_list],
+                             [1101, 1102, 1103])
+            self.assertEqual(kernel.TerminateProcess.call_args_list,
+                             [unittest.mock.call(1101, 1), unittest.mock.call(1102, 1), unittest.mock.call(1103, 1)])
+            self.assertEqual({call.args[0] for call in kernel.CloseHandle.call_args_list},
+                             {33, 1007, 1009, 1101, 1102, 1103})
+            process.terminate.assert_not_called()
+            process.wait.assert_called_once()
+
     def test_smoke_capture_rejects_pid_reuse_and_foreign_images(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -214,6 +236,7 @@ class WindowsPackageTests(unittest.TestCase):
                         details = json.loads(str(raised.exception).split(': ', 1)[1])
                         self.assertEqual(details, {'root_pid': 101, 'pid': 101,
                             'parent_pid': 1, 'queried_image': str(image),
+                            'created': 100, 'parent_creation': None, 'snapshot_time': 200,
                             'canonical_image': str(image.resolve()),
                             'canonical_package_root': str(root.resolve())})
                     self.assertEqual(kernel.CloseHandle.call_args_list,
@@ -237,46 +260,50 @@ class WindowsPackageTests(unittest.TestCase):
         kernel.WaitForSingleObject.return_value = 0
         with patch.object(PACKAGE.ctypes, 'get_last_error', return_value=18, create=True):
             self.assertEqual(PACKAGE.capture_smoke_processes(kernel, 101, Path('unused')), [])
-        self.assertEqual(kernel.CloseHandle.call_count, 3)
+        self.assertEqual(kernel.CloseHandle.call_count, 2)
         kernel.GetProcessTimes.assert_not_called()
         kernel.QueryFullProcessImageNameW.assert_not_called()
 
     def test_smoke_handle_timeout_fails_and_closes_all_handles(self):
         kernel = Mock()
-        kernel.WaitForSingleObject.side_effect = [0, 258]
+        kernel.WaitForSingleObject.side_effect = [258, 258, 0, 258]
         process = Mock(pid=101)
         handles = [(101, 'parent'), (102, 'editor')]
         with patch.object(PACKAGE, 'windows_process_api', return_value=kernel), \
-             patch.object(PACKAGE, 'capture_smoke_processes', return_value=handles), \
-             patch.object(PACKAGE.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
+             patch.object(PACKAGE, 'capture_smoke_processes', return_value=handles):
             with self.assertRaises(TimeoutError):
                 PACKAGE.terminate_smoke_tree(process, Path('generated-package'))
-        self.assertEqual(run.call_args.args[0], ['taskkill', '/PID', '101', '/T', '/F'])
+        self.assertEqual(kernel.TerminateProcess.call_args_list,
+                         [unittest.mock.call('parent', 1), unittest.mock.call('editor', 1)])
         self.assertEqual(kernel.CloseHandle.call_args_list,
                          [unittest.mock.call('parent'), unittest.mock.call('editor')])
 
-    def test_smoke_already_exited_tree_can_explain_taskkill_failure(self):
+    def test_smoke_concurrent_exit_can_explain_termination_failure(self):
         kernel = Mock()
-        kernel.WaitForSingleObject.return_value = 0
+        kernel.WaitForSingleObject.side_effect = [258, 258, 0, 0]
+        kernel.TerminateProcess.return_value = False
         process = Mock(pid=101)
         with patch.object(PACKAGE, 'windows_process_api', return_value=kernel), \
              patch.object(PACKAGE, 'capture_smoke_processes', return_value=[(101, 'parent'), (102, 'editor')]), \
-             patch.object(PACKAGE.subprocess, 'run', return_value=
-                          subprocess.CompletedProcess([], 128, stderr='generated process already exited')), \
-             contextlib.redirect_stdout(io.StringIO()) as output:
+             patch.object(PACKAGE.ctypes, 'get_last_error', return_value=5, create=True), \
+             patch.object(PACKAGE.ctypes, 'WinError', side_effect=lambda code: OSError(code), create=True):
             PACKAGE.terminate_smoke_tree(process, Path('generated-package'))
-        self.assertEqual(kernel.WaitForSingleObject.call_count, 2)
+        self.assertEqual(kernel.WaitForSingleObject.call_count, 4)
         self.assertEqual(kernel.CloseHandle.call_count, 2)
-        self.assertIn('all captured smoke processes have exited', output.getvalue())
+        self.assertEqual(kernel.TerminateProcess.call_count, 2)
+        process.wait.assert_called_once()
 
     def test_smoke_capture_failure_still_terminates_exact_fixture_root(self):
         process = Mock(pid=101)
-        with patch.object(PACKAGE, 'windows_process_api', return_value=Mock()), \
-             patch.object(PACKAGE, 'capture_smoke_processes', side_effect=ValueError('foreign image')), \
-             patch.object(PACKAGE.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
-            with self.assertRaisesRegex(ValueError, 'foreign image'):
+        kernel = Mock()
+        failure = ValueError('foreign image')
+        with patch.object(PACKAGE, 'windows_process_api', return_value=kernel), \
+             patch.object(PACKAGE, 'capture_smoke_processes', side_effect=failure):
+            with self.assertRaisesRegex(ValueError, 'foreign image') as raised:
                 PACKAGE.terminate_smoke_tree(process, Path('generated-package'))
-        self.assertEqual(run.call_args.args[0], ['taskkill', '/PID', '101', '/T', '/F'])
+        self.assertIs(raised.exception, failure)
+        kernel.TerminateProcess.assert_not_called()
+        process.terminate.assert_called_once()
         process.wait.assert_called_once()
 
 

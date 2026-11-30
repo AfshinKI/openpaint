@@ -227,6 +227,30 @@ Seventeen local package tests pass, including alias identity and rejection
 diagnostics. Native evidence must still establish the actual rejected image or
 successful teardown and complete packaging; this run is not a packaging pass.
 
+Process-tree review also identified [Windows' retained creator PID behavior](https://devblogs.microsoft.com/oldnewthing/20150403-00/?p=44313):
+an older orphan can name a newly reused parent PID. Capture now verifies the root
+first and follows an edge only after comparing the child's creation time with its
+verified parent's. Older orphan branches are discarded before image inspection;
+creation after the snapshot and foreign package images remain errors. Teardown
+uses `TerminateProcess` on retained verified handles, stopping supervisors before
+their children to prevent replacement launches, and [waits for completion](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess).
+It no longer asks `taskkill /T` to reconstruct membership outside that handle set.
+Capture failure terminates only the original `Popen` child through its retained
+handle and preserves the error. Eighteen local packaging tests pass, including
+older foreign orphans beneath both root and editor, their unvisited descendants,
+and termination limited to verified handles. Native validation remains pending.
+
+[Run 46350729879](https://github.com/AfshinKI/openpaint/actions/runs/46350729879)
+on commit `c810` passed all 26 Windows CTests in 131.72 seconds. Job
+`141623444965` then rejected `C:\Windows\System32\conhost.exe` during staged
+smoke capture (root PID 1864, child PID 5108, reported parent PID 1992). The
+creation-time edge filter above was not yet included in that run, so the log
+cannot distinguish an old orphan from a new helper. Foreign-image diagnostics
+now include child creation time, verified parent creation time and snapshot time.
+No helper allowlist was added. All 18 local package tests and 70 tooling tests
+pass; native validation of the prepared filter and exact-handle teardown remains
+pending, and packaging is not yet a passing gate.
+
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64
 CTest tests and the pre-updater DMG audit/fresh-copy startup. This is separate
