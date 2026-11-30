@@ -63,6 +63,33 @@ def audit(stage, private_prefixes=()):
     return records
 
 
+def audit_gui_subsystems(stage):
+    # Read only bounded PE headers; both entrypoints must use the GUI subsystem.
+    # A hidden console still creates a conhost process outside the package.
+    for relative in ('openpaint.exe', 'app/openpaint.exe'):
+        with (stage / relative).open('rb') as stream:
+            dos = stream.read(64)
+            if len(dos) != 64 or dos[:2] != b'MZ':
+                raise ValueError('Invalid Windows DOS header: ' + relative)
+            offset = int.from_bytes(dos[60:64], 'little')
+            if not 64 <= offset <= 1024 * 1024:
+                raise ValueError('Invalid Windows PE header offset: ' + relative)
+            stream.seek(offset)
+            header = stream.read(24)
+            if (len(header) != 24 or header[:4] != b'PE\0\0'
+                    or int.from_bytes(header[4:6], 'little') != 0x8664):
+                raise ValueError('Invalid Windows x64 PE header: ' + relative)
+            optional_size = int.from_bytes(header[20:22], 'little')
+            if not 112 <= optional_size <= 4096:
+                raise ValueError('Invalid Windows optional header size: ' + relative)
+            optional = stream.read(optional_size)
+            if len(optional) != optional_size or int.from_bytes(optional[:2], 'little') != 0x20B:
+                raise ValueError('Invalid Windows PE32+ optional header: ' + relative)
+            subsystem = int.from_bytes(optional[68:70], 'little')
+            if subsystem != 2:  # IMAGE_SUBSYSTEM_WINDOWS_GUI
+                raise ValueError(f'Windows executable must use GUI subsystem: {relative} (got {subsystem})')
+
+
 def audit_imports(stage, dumpbin):
     available = {p.name.lower() for p in stage.rglob('*.dll')}
     system = Path(os.environ['SystemRoot']) / 'System32'
@@ -528,6 +555,7 @@ def main():
                     '--output=' + str(source_dir / 'vcpkg-build-recipes.tar'), 'HEAD'], check=True)
     subprocess.run(['git', '-C', str(ROOT), 'archive', '--format=tar',
                     '--output=' + str(source_dir / 'openpaint-source.tar'), 'HEAD'], check=True)
+    audit_gui_subsystems(stage)
     audit_imports(stage, shutil.which('dumpbin.exe') or 'dumpbin.exe')
     prefixes = [path.encode(encoding) for path in (str(ROOT), ROOT.as_posix())
                 for encoding in ('utf-8', 'utf-16le')]

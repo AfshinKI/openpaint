@@ -251,6 +251,25 @@ No helper allowlist was added. All 18 local package tests and 70 tooling tests
 pass; native validation of the prepared filter and exact-handle teardown remains
 pending, and packaging is not yet a passing gate.
 
+[Run 46354011187](https://github.com/AfshinKI/openpaint/actions/runs/46354011187),
+Windows job `141633816353`, passed all 26 CTests in 115.93 seconds. The new
+diagnostics showed a real console-host descendant: root PID 8004, editor PID 7896
+created at FILETIME `134404873866702667`, and `System32\conhost.exe` PID 3216
+created at `134404873866719242`, 1.6575 milliseconds later. Snapshot time was
+`134404873916570199`. This was not an old orphan. Microsoft's [console-host design](https://github.com/microsoft/terminal/blob/main/doc/specs/%23492%20-%20Default%20Terminal/spec.md)
+explains why a console application can create this server even with
+`CREATE_NO_WINDOW`. The editor target lacked the [GUI executable setting](https://doc.qt.io/qt-6/cmake-get-started.html);
+only the launcher had it. The editor now explicitly uses `WIN32_EXECUTABLE TRUE`,
+while console test targets retain their logging behavior.
+
+Packaging additionally reads bounded [PE headers](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
+for both the launcher and editor and requires the x64 GUI subsystem before
+startup. Generated GUI, console, truncated, invalid and excessive-offset/header
+fixtures pass in all 21 local packaging tests. No foreign-process or system-helper
+exception was added. The next native run must verify GUI-entrypoint command-line
+output through the launcher's inherited handles, startup and the complete
+installer/portable lifecycle before packaging is considered passed.
+
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64
 CTest tests and the pre-updater DMG audit/fresh-copy startup. This is separate

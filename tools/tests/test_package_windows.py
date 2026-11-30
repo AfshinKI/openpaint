@@ -49,6 +49,55 @@ class WindowsPackageTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b'generated runtime fixture')
 
+    def pe_fixture(self, subsystem=2):
+        fixture = bytearray(128 + 24 + 240)
+        fixture[:2] = b'MZ'
+        fixture[60:64] = (128).to_bytes(4, 'little')
+        fixture[128:132] = b'PE\0\0'
+        fixture[132:134] = (0x8664).to_bytes(2, 'little')
+        fixture[148:150] = (240).to_bytes(2, 'little')
+        fixture[152:154] = (0x20B).to_bytes(2, 'little')
+        fixture[220:222] = subsystem.to_bytes(2, 'little')
+        return fixture
+
+    def test_gui_subsystems_accept_both_generated_gui_entrypoints(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.stage(root)
+            for relative in ('openpaint.exe', 'app/openpaint.exe'):
+                (root / relative).write_bytes(self.pe_fixture())
+            PACKAGE.audit_gui_subsystems(root)
+
+    def test_gui_subsystems_reject_either_console_entrypoint(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.stage(root)
+            for rejected in ('openpaint.exe', 'app/openpaint.exe'):
+                with self.subTest(entrypoint=rejected):
+                    for relative in ('openpaint.exe', 'app/openpaint.exe'):
+                        (root / relative).write_bytes(self.pe_fixture(3 if relative == rejected else 2))
+                    with self.assertRaisesRegex(ValueError, 'must use GUI subsystem') as raised:
+                        PACKAGE.audit_gui_subsystems(root)
+                    self.assertIn(rejected, str(raised.exception))
+
+    def test_gui_subsystems_reject_malformed_or_unbounded_headers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.stage(root)
+            invalid = [b'MZ', self.pe_fixture()[:160]]
+            for offset, value in ((0, b'XX'), (60, (0xFFFFFFFF).to_bytes(4, 'little')),
+                                  (128, b'NO\0\0'), (132, (0x14C).to_bytes(2, 'little')),
+                                  (148, (0xFFFF).to_bytes(2, 'little')),
+                                  (152, (0x10B).to_bytes(2, 'little'))):
+                fixture = self.pe_fixture()
+                fixture[offset:offset + len(value)] = value
+                invalid.append(fixture)
+            for index, fixture in enumerate(invalid):
+                with self.subTest(header=index):
+                    (root / 'openpaint.exe').write_bytes(fixture)
+                    with self.assertRaises(ValueError):
+                        PACKAGE.audit_gui_subsystems(root)
+
     def test_version_and_injection_rejection(self):
         self.assertEqual(PACKAGE.validate_version('3.0.0-dev.123'), '3.0.0')
         for invalid in ('3.0', 'v3.0.0', '3.0.0\n', '3.0.0/../../x', '3.0.0"/DInjected=x'):

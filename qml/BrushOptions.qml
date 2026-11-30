@@ -122,6 +122,7 @@ PaintDialog {
                     id: savedPresets
                     objectName: "savedBrushPresets"
                     palette.buttonText: Theme.text
+                    palette.dark: Theme.text
                     Layout.fillWidth: true
                     model: dialog.editor.brushPresets
                     Accessible.name: qsTr("Saved brush presets")

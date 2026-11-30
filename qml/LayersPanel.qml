@@ -338,6 +338,7 @@ GlassSurface {
                 id: blendMode
                 objectName: "layerBlendMode"
                 palette.buttonText: Theme.text
+                palette.dark: Theme.text
                 Layout.fillWidth: true
                 model: [qsTr("Normal"), qsTr("Multiply"), qsTr("Screen"), qsTr("Overlay"), qsTr("Darken"), qsTr("Lighten")]
                 Accessible.name: qsTr("Layer blend mode")

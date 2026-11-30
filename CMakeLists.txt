@@ -70,6 +70,7 @@ add_subdirectory(qml)
 
 qt_add_executable(openpaint src/app/main.cpp)
 if(WIN32)
+    set_target_properties(openpaint PROPERTIES WIN32_EXECUTABLE TRUE)
     add_executable(openpaint_launcher WIN32 src/platform/WindowsLauncher.cpp)
     target_link_libraries(openpaint_launcher PRIVATE shell32 user32 bcrypt)
     target_compile_definitions(openpaint_launcher PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
