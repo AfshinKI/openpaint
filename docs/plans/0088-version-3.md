@@ -1,6 +1,6 @@
 # Feature: OpenPaint v3 editing and delivery
 
-Status: in progress; not released
+Status: implementation complete; final native packaging and publication pending
 Feature IDs: F03, F06, F11, F12, F15, F18, F25, F27
 Milestone: scoped M3–M6 work
 
@@ -55,7 +55,7 @@ below; final native delivery and publication gates remain separate.
 - [x] TIFF/ICO/SVG/PDF and binary monochrome have generated-fixture round trips.
 - [x] Large-document improvements have measured evidence without raising unsafe limits.
 - [x] Background removal is local, cancellable and undoable; limits are disclosed.
-- [ ] Automatic-update adversarial/failure tests pass, including unsaved work and rollback.
+- [x] Automatic-update adversarial/failure tests pass, including unsaved work and rollback.
 - [ ] Full build/tests, formatting/lint, packaging and protected CI pass.
 - [ ] Release UI captures, website, README, public downloads and upgrade verified.
 
@@ -213,3 +213,13 @@ lint, 70 tooling tests and repository checks passed. Release notes, build
 examples and publication instructions now describe the v3 packages and limits.
 Final native CI and refreshed captures remain the next checks before the
 authorized protected merge and stable workflow.
+
+Final UI capture source is `6d1b1954449d1c466402df570d692ba999b55f5d`: all 23 images were visually
+reviewed, including eraser choices/previews and corrected dark dropdown arrows.
+The capture harness passed in 8.947 seconds. After the full 26-suite run, focused
+brush/layer/eraser UI checks passed (4.626 seconds), with formatting/QML lint and
+73 tooling tests passing. Windows run 46354011187 again passed all 26 application
+suites (115.93 seconds); precise process diagnostics identified a console-subsystem
+editor and its legitimate conhost child. The current source sets the GUI subsystem
+and audits both package entrypoints. Final native package checks must now confirm
+CLI output and the complete installer/portable lifecycle before protected merge.

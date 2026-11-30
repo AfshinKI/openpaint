@@ -1,13 +1,16 @@
 {
   "version": "3.0.0",
-  "application_source": "3280a9b5dc34f7a1b1986f721d9ac6724c524fa1",
-  "capture_method": "Qt 6.12.1 Release candidate build; websiteReleasePreview isolated QML harness on Xvfb/Mesa OpenGL; original four-layer landscape and staged gradient; glass enabled at 40% surface opacity",
+  "application_source": "6d1b1954449d1c466402df570d692ba999b55f5d",
+  "capture_method": "Qt 6.12.1 Release build; websiteReleasePreview isolated QML harness on Xvfb/Mesa OpenGL; original four-layer landscape and staged gradient; glass enabled at 40% surface opacity",
   "screenshots": [
     "openpaint-3.0.0-background-removal-light.png",
     "openpaint-3.0.0-brush-settings-dark.png",
     "openpaint-3.0.0-brush-settings-light.png",
     "openpaint-3.0.0-colors-dark.png",
     "openpaint-3.0.0-dark.png",
+    "openpaint-3.0.0-eraser-round-light.png",
+    "openpaint-3.0.0-eraser-shapes-light.png",
+    "openpaint-3.0.0-eraser-square-dark.png",
     "openpaint-3.0.0-file-print-light.png",
     "openpaint-3.0.0-fill-modes-light.png",
     "openpaint-3.0.0-formats-light.png",

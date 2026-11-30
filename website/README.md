@@ -44,11 +44,15 @@ Keep plain copy, rounded controls and soft translucent surfaces; preserve contra
 and visible keyboard focus. App screenshots remain real captures, not mockups.
 A matching version number is not proof of accurate images: inspect every capture.
 
-## v3 candidate preview
+## v3 release preview
 
-The branch stages v3.0.0 captures from source
-`3280a9b5dc34f7a1b1986f721d9ac6724c524fa1`; see
-[image provenance](../docs/assets/README.md). The local page was visually checked at
-1440×1000 and 390×844 with every image loaded, no horizontal overflow and valid
-internal anchors. Windows has separate installer/portable guidance. Candidate
-wording and links remain until maintainer approval; no v3 deployment is claimed.
+The page uses 23 v3.0.0 captures from source
+`6d1b1954449d1c466402df570d692ba999b55f5d`; see [image provenance](../docs/assets/README.md).
+The screenshots show the final eraser controls, brush/layer settings and supported
+formats with generated artwork. Windows has installer and portable guidance.
+Final native checks and stable publication remain recorded in
+[the v3 release plan](../docs/plans/0088-version-3.md).
+
+The staged page was visually checked at 1440×1000 and 390×844, including the
+Windows download guidance and keyboard-operated Updates FAQ. No horizontal
+overflow, broken loaded images or invalid internal anchors were found.

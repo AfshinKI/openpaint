@@ -27,7 +27,7 @@
     <p class="lead">A familiar paint app for Linux, macOS and Windows.</p>
     <p class="description">Draw, add text and make quick image edits.<br>Free and open source. No account needed.</p>
     <a class="button" href="#download">Download OpenPaint</a>
-    <p class="caption">Version 3 release candidate, awaiting maintainer review. Public downloads still serve the latest stable release.</p>
+    <p class="caption">Version 3 adds richer brushes, layer controls, printing and Windows downloads.</p>
     <figure class="hero-shot">
       <img src="assets/openpaint-3.0.0-light.png" alt="OpenPaint 3.0.0 in light mode with a mountain drawing and translucent workspace" width="1449" height="1008" fetchpriority="high">
       <figcaption>OpenPaint 3.0.0 · Light mode · Glass at 40% surface opacity.</figcaption>
@@ -53,7 +53,7 @@
       <figure><img src="assets/openpaint-3.0.0-light.png" alt="OpenPaint 3.0.0 in light mode with generated landscape artwork" width="1449" height="1008" loading="lazy"><figcaption>Light mode</figcaption></figure>
       <figure><img src="assets/openpaint-3.0.0-dark.png" alt="OpenPaint 3.0.0 in dark mode with the same landscape artwork" width="1449" height="1008" loading="lazy"><figcaption>Dark mode</figcaption></figure>
     </div>
-    <p class="caption">Captured from the OpenPaint 3.0.0 candidate UI with glass enabled at 40% surface opacity, over a staged original gradient backdrop. These isolated UI captures use a staged backdrop; desktop blur requires a supported compositor.</p>
+    <p class="caption">Captured from the OpenPaint 3.0.0 UI with glass enabled at 40% surface opacity, over a staged original gradient backdrop. These isolated UI captures use a staged backdrop; desktop blur requires a supported compositor.</p>
   </section>
   <section class="brushes section" id="brushes" aria-labelledby="brush-title">
     <div class="section-heading"><h2 id="brush-title">Brushes</h2><p>From a thin pencil line to a broad marker stroke.<br>Control the tip, spacing, flow and stabilization. Save a preset for your next drawing.</p></div>
@@ -64,6 +64,8 @@
     </div>
     <p class="caption">Illustrations of stroke size; actual brush textures vary by style.</p>
     <figure><img src="assets/openpaint-3.0.0-brush-settings-light.png" alt="Brush settings with hardness, spacing, stabilization, flow and saved presets" width="1449" height="1008" loading="lazy"><figcaption>Brush settings</figcaption></figure>
+    <p>Choose a round or square eraser. Its outline shows the area it will clear at the current zoom, and adjusting Size shows the same outline at the center of your canvas.</p>
+    <figure><img src="assets/openpaint-3.0.0-eraser-square-dark.png" alt="Square eraser with a centered size preview in the dark workspace" width="1449" height="1008" loading="lazy"><figcaption>Square eraser size preview</figcaption></figure>
   </section>
   <section class="feature-row section" id="colors" aria-labelledby="color-title">
     <div class="feature-copy"><h2 id="color-title">Colors</h2><p>Choose from the palette, pick a color from your image, or enter a precise HEX, RGB or HSV value.</p><p>Drag a linear or radial gradient between your foreground and background colors. Use light or dark mode, and adjust the app’s glass appearance in Settings.</p><a href="https://github.com/AfshinKI/openpaint/blob/main/docs/FEATURES.md">See all current features <span aria-hidden="true">›</span></a></div>
@@ -101,12 +103,12 @@
   <section class="download section" id="download" aria-labelledby="download-title">
     <img src="assets/app.svg" alt="" width="60" height="60">
     <h2 id="download-title">Get OpenPaint</h2>
-    <p>Linux x86_64, Apple silicon Macs and Windows x64. Windows v3 installer and portable candidates are awaiting release approval.</p>
+    <p>Linux x86_64, Apple silicon Macs and Windows x64. Choose an installer or a portable download.</p>
     <div class="download-options">
       <article><h3>Ubuntu 24.04</h3><p>Download the <strong>.deb installer</strong> for amd64. OpenPaint appears in your application menu.</p><a class="button" href="https://github.com/AfshinKI/openpaint/releases/latest">Go to downloads <svg class="external-link-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 3h6v6M17 3l-8 8M8 4H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4"/></svg></a></article>
       <article><h3>Other Linux desktops</h3><p>Use the <strong>Flatpak bundle</strong> or <strong>portable archive</strong>. Check the guide for system requirements.</p><a class="button outline" href="https://github.com/AfshinKI/openpaint/blob/main/docs/INSTALL.md">Installation guide <svg class="external-link-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 3h6v6M17 3l-8 8M8 4H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4"/></svg></a></article>
       <article><h3>macOS</h3><p><strong>Apple silicon · macOS 14.4+</strong><br>Open the DMG and drag OpenPaint to Applications. This build is not notarized by Apple.</p><a class="button outline" href="https://github.com/AfshinKI/openpaint/releases/latest">Mac download <svg class="external-link-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 3h6v6M17 3l-8 8M8 4H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4"/></svg></a></article>
-      <article><h3>Windows</h3><p>Choose a <strong>per-user installer</strong> or extract the <strong>portable ZIP</strong>. Start openpaint.exe. Windows packages are unsigned.</p><a class="button outline" href="https://github.com/AfshinKI/openpaint/pull/94">v3 review and validation</a></article>
+      <article><h3>Windows</h3><p>Choose a <strong>per-user installer</strong> or extract the <strong>portable ZIP</strong>. Start openpaint.exe. Windows packages are unsigned.</p><a class="button outline" href="https://github.com/AfshinKI/openpaint/releases/latest">Windows downloads</a></article>
     </div>
     <p class="download-note">Packages are hosted on GitHub Releases. The Flatpak bundle is not a Flathub listing.<br>Check the installation guide for compatibility, checksums and update instructions.</p>
   </section>
