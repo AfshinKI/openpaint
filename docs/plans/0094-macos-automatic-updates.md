@@ -43,7 +43,7 @@ Apple references: [updating Mac software](https://developer.apple.com/documentat
 - [x] Only exact release assets with bounded size and matching SHA-256 stage.
 - [x] ZIP traversal, invalid signatures, cancellation, downgrades and damaged
   pending applications fail closed in generated native fixtures.
-- [ ] Run the added native hostile-input fixtures for external symlinks, case
+- [x] Run the added native hostile-input fixtures for external symlinks, case
   aliases, wrong bundle ID/architecture/version, and writable app/parent roots.
   Every rejection must preserve installed bytes and an existing pending selection.
 - [x] Staging leaves the installed application intact; next launch atomically
@@ -52,7 +52,7 @@ Apple references: [updating Mac software](https://developer.apple.com/documentat
   bundle, including when activation was interrupted between journal writes.
 - [x] An active editor can stage an update and share its lease with concurrent CLI
   launches without replacement or process termination.
-- [ ] Run the added concurrent-GUI fixture proving activation and stale-slot
+- [x] Run the added concurrent-GUI fixture proving activation and stale-slot
   cleanup wait for the other editor's lease, then clean an obsolete slot after exit.
 - [x] CLI Unicode arguments and exit status, Finder open events, and health checks
   work with generated native fixtures.
@@ -60,30 +60,34 @@ Apple references: [updating Mac software](https://developer.apple.com/documentat
 
 ## Validation and evidence
 
-Commit `7c3250659412f2a13184f09430bcb4c2642d308a` passed the
-[native macOS job in run 46336478844](https://github.com/AfshinKI/openpaint/actions/runs/46336478844/job/141577942471):
-95/95 CTest cases passed in 304.43 seconds, including `macos-update-lifecycle`
-in 3.56 seconds. Native compilation, format/QML checks, both fresh-copy Cocoa
+Commit `3b32b252ed1b45925527472a47d41d79eed26aeb` passed the
+[native macOS job in run 46339328192](https://github.com/AfshinKI/openpaint/actions/runs/46339328192/job/141587058686):
+95/95 CTest cases passed in 390.39 seconds, including the expanded
+`macos-update-lifecycle` in 5.12 seconds. Native compilation, format/QML checks, both fresh-copy Cocoa
 startup smokes, strict bundle signature verification, update-ZIP extraction and
 inventory auditing, and DMG construction passed. The generated release candidate
-was retained as workflow artifact `15341126247`; it was not published as a release.
+was retained as workflow artifact `15342052856`; it was not published as a release.
 
 The lifecycle fixture verified checksum/cancellation rejection, staging while an
 editor remained open, shared CLI leases, direct-stage launch rejection, exact
 Unicode/quoted/empty arguments, healthy whole-bundle activation, early-editor
 failure rollback, interrupted activation recovery, partial acknowledgement
 recovery, downgrade/traversal/signature rejection, damaged-pending fallback,
-replacement-bootstrapper failure rollback, and a Finder file-opening event.
+replacement-bootstrapper failure rollback, and a Finder file-opening event. The
+expanded cases rejected external symlinks, case aliases, validly re-signed wrong
+bundle identity/architecture, mismatched package versions, and writable app/parent
+directories. Every rejection preserved all installed file/link bytes and an
+existing pending selection. A concurrent GUI launch left the active application
+and obsolete slot intact; after both editors exited, the next launch activated
+the pending update and cleaned the obsolete slot.
 This hosted evidence does not establish notarization or physical-desktop visual
-review. Remaining focused hostile-input/lease fixtures are listed above.
+review, or a live public-release download/upgrade on a user's Mac.
 
-The remaining fixtures are now implemented in `tests/macos/test_updates.py` and
-await the next native run. They re-sign generated wrong-identity/architecture
-bundles so failures test metadata checks with valid signature integrity. They also
-retain a valid pending version across every rejected archive/permission case,
-compare all installed file/link bytes, and exercise a second GUI launcher while a
-probe editor is active. These additional cases have passed local Python syntax
-and repository checks; they are not included in the 95/95 result above.
+The earlier [run 46336478844](https://github.com/AfshinKI/openpaint/actions/runs/46336478844/job/141577942471)
+on `7c3250659412f2a13184f09430bcb4c2642d308a` passed 95/95 tests in 304.43
+seconds, with the original lifecycle fixture in 3.56 seconds, and retained artifact
+`15341126247`. The newer result above includes the additional adversarial and
+concurrent-GUI cases; no earlier artifact has been relabeled as that newer build.
 
 ## Progress and handoff
 

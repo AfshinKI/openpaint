@@ -77,6 +77,14 @@ std::wstring ordinaryPath(std::wstring path) {
         path.erase(0, 4);
     return path;
 }
+std::wstring longPath(const std::wstring& path) {
+    std::wstring expanded(32768, L'\0');
+    const DWORD length = GetLongPathNameW(path.c_str(), expanded.data(), DWORD(expanded.size()));
+    if (!length || length >= expanded.size())
+        return {};
+    expanded.resize(length);
+    return ordinaryPath(std::move(expanded));
+}
 bool samePath(const std::wstring& first, const std::wstring& second) {
     return CompareStringOrdinal(first.c_str(), -1, second.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
@@ -331,17 +339,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const auto slash = module.find_last_of(L"\\/");
     if (slash == std::wstring::npos)
         return 1;
-    const auto root = ordinaryPath(module.substr(0, slash));
+    // GetModuleFileName preserves the spelling used to launch the executable,
+    // including DOS short names. Expand those names without following junctions;
+    // openChecked still compares the opened object's final path and rejects any
+    // reparse-point redirection in the installation ancestry.
+    const auto root = longPath(module.substr(0, slash));
+    if (root.empty())
+        return fail(L"OpenPaint could not resolve its installation directory.");
     // Hold directories without delete sharing while a child is running. Reparse
     // points and changed paths cannot redirect a selected version outside root.
     auto rootHandle =
         openChecked(root, true, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE);
+    if (!rootHandle)
+        return fail(L"The OpenPaint installation directory could not be validated. Reinstall the "
+                    L"application in a regular local folder.");
     auto marker = openChecked(root + L"\\openpaint-portable.json", false);
     LARGE_INTEGER markerSize{};
-    if (!rootHandle || !marker || !GetFileSizeEx(marker.get(), &markerSize) ||
-        markerSize.QuadPart <= 0 || markerSize.QuadPart > 1024 ||
-        !openpaint::launcher::validMarker(readSmall(root + L"\\openpaint-portable.json", 1024)))
-        return fail(L"This OpenPaint installation is incomplete. Reinstall the application.");
+    if (!marker || !GetFileSizeEx(marker.get(), &markerSize) || markerSize.QuadPart <= 0 ||
+        markerSize.QuadPart > 1024)
+        return fail(L"The OpenPaint installation metadata is missing or unreadable. Reinstall the "
+                    L"application.");
+    if (!openpaint::launcher::validMarker(readSmall(root + L"\\openpaint-portable.json", 1024)))
+        return fail(L"The OpenPaint installation metadata has an invalid identity. Reinstall the "
+                    L"application.");
     marker.reset();
     const auto updates = root + L"\\.openpaint-updates";
     std::wstring failed;

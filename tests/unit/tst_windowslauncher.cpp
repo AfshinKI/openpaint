@@ -33,6 +33,10 @@ int main() {
         validMarker(
             R"({"architecture":"x64", "platform":"windows", "version":"2.2.0-dev.123", "schema":1})"),
         "CI prerelease install marker rejected");
+    check(
+        validMarker(
+            R"({"schema": 1, "version": "2.2.0-dev.123", "architecture": "x64", "platform": "windows"})"),
+        "Generated Python fixture marker rejected");
     for (const auto* marker :
          {R"({"schema":1,"schema":1,"architecture":"x64","platform":"windows"})",
           R"({"schema":10,"version":"3.0.0","architecture":"x64","platform":"windows"})",

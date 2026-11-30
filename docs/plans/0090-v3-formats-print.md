@@ -69,6 +69,13 @@ strict ad-hoc signature verification and fresh-copy Cocoa startup. This records
 native Mac dialog cancellation and codec behavior, not a physical print job.
 Later macOS updater/bootstrapper packaging changes require a new native run.
 
+Windows x64 run [46339328192](https://github.com/AfshinKI/openpaint/actions/runs/46339328192),
+commit `3b32b252ed1b45925527472a47d41d79eed26aeb`, passed `printing` (1.03 seconds)
+and `image-io` (1.51 seconds). CTest's first Windows QtTest run did not retain
+individual assertion or skip output; explicit file logs are being added before
+claiming detailed native-dialog coverage. Six other tests and package
+validation still failed. This is not installed-package or physical-printer evidence.
+
 ## Progress and handoff
 
 - [x] Codec and export UI implementation.

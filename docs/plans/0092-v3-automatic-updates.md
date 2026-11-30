@@ -111,6 +111,6 @@ and [Qt redirect policy](https://doc.qt.io/qt-6/qnetworkrequest.html).
 - [x] Downloader, extraction, launcher and UI implementation.
 - [x] Linux-host automated adversarial/download/staging checks and synthetic Linux launcher lifecycle.
 - [x] Native macOS activation/rollback and whole-bundle package checks; [recorded evidence](0094-macos-automatic-updates.md).
-- [ ] Additional macOS hostile-archive, unsafe-permission and concurrent-GUI lease fixtures.
+- [x] Additional macOS hostile-archive, unsafe-permission and concurrent-GUI lease fixtures; run 46339328192 at `3b32b252ed1b45925527472a47d41d79eed26aeb`.
 - [ ] Native Windows lifecycle and ownership checks.
 - [ ] Clean-machine and public-release update checks; no release claim before these pass.

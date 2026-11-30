@@ -140,11 +140,24 @@ Windows subsequently compiled all 372 application/test targets and passed QML
 lint in run 46338010513 at `81e6b46e20ebf8c5aa637452cc1066d634d92fd7`.
 The next blocker was Windows stdout newline conversion in qmlformat. The check
 now formats an isolated temporary copy with explicit Unix line endings and still
-compares exact bytes. The formatter/tooling suite passes 56 tests locally; native
-CTest and installer/package acceptance remain pending the next run.
+compares exact bytes. The formatter/tooling suite passes 56 tests locally.
+
+Run 46339328192 at `3b32b252ed1b45925527472a47d41d79eed26aeb` passed all
+95 macOS suites in 390.39 seconds, including the expanded 5.12-second updater
+fixture covering hostile archives, unsafe permissions and concurrent GUI leases.
+DMG/update-ZIP audits and both fresh-copy startup checks passed. Windows passed
+format/lint and 20 of 26 native suites, including image interchange and printing;
+updater, text, PNG and launcher failures remain under diagnosis. Its QtTest GUI
+executables did not emit assertion details, so console/file logs are now retained.
+The package inventory expected the wrong zlib DLL name; it now requires the
+actually deployed `libz.dll`.
+
+After the test-registration/logging changes, the local Linux Release build again
+passed all 26 suites (82.42 seconds). The PNG permission fixture now protects the
+existing file on Windows, where the read-only directory attribute is ignored;
+the separate Linux PNG rerun passed. Native results for these fixes remain pending.
 
 Next unfinished step: Windows native test, installer and package/update lifecycle
-acceptance, plus the additional Mac hostile-archive and concurrent-GUI lease
-fixtures recorded in plan 0094. Then complete the
+acceptance. Then complete the
 review handoff in PR #94. Merge, stable publication and deployed-site verification
 remain explicitly blocked on the maintainer's green light.

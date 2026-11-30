@@ -24,7 +24,7 @@ REQUIRED = ['openpaint.exe', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Qml.dll', 'Qt6Quic
             'platforms/qwindows.dll', 'imageformats/qtiff.dll', 'imageformats/qico.dll',
             'imageformats/qwebp.dll',
             'tls/qschannelbackend.dll',
-            'vcruntime140.dll', 'msvcp140.dll', 'zlib1.dll']
+            'vcruntime140.dll', 'msvcp140.dll', 'libz.dll']
 REQUIRED = ['openpaint.exe', 'openpaint-portable.json'] + ['app/' + name for name in REQUIRED]
 # Qt 6.12 compiles the Windows printer engine into Qt6PrintSupport.dll; unlike
 # Linux CUPS there is no separate windowsprintersupport plugin to deploy.
@@ -87,7 +87,8 @@ def isolated_environment():
     system = Path(os.environ['SystemRoot'])
     env = dict(os.environ, PATH=str(system / 'System32') + os.pathsep + str(system),
                QT_QPA_PLATFORM='windows', QT_QUICK_BACKEND='software')
-    for name in ('QT_PLUGIN_PATH', 'QML2_IMPORT_PATH', 'QML_IMPORT_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH'):
+    for name in ('QT_PLUGIN_PATH', 'QML2_IMPORT_PATH', 'QML_IMPORT_PATH',
+                 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QT_QPA_FONTDIR'):
         env.pop(name, None)
     return env
 

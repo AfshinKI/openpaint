@@ -70,6 +70,21 @@ also runs the real deployed editor with SDK search paths removed.
 - [ ] Run Windows CI and fix observed failures.
 - [ ] Record native desktop and upgrade evidence before release review.
 
+The Windows test environment now points Qt's offscreen FreeType backend at the
+runner's existing system fonts. This does not copy fonts into the repository or
+packages; deployed-package smoke tests remove this test override and use the
+native Windows platform. Qt 6.12.1's [offscreen backend](https://github.com/qt/qtbase/blob/v6.12.1/src/plugins/platforms/offscreen/qoffscreenintegration.cpp#L64-L73)
+and [font-directory selection](https://github.com/qt/qtbase/blob/v6.12.1/src/gui/text/qplatformfontdatabase.cpp#L361-L370)
+establish the missing setup; the next native run must show whether it resolves
+the observed text assertions.
+
+The PNG failure fixture now makes the existing file read-only on Windows,
+preserving the parent-directory permission case on Unix. Windows explicitly
+[ignores the read-only attribute on directories](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants).
+Both paths retain the same failed-save/original-bytes assertions and restore the
+original permissions. The Linux PNG suite passed after this adjustment; Windows
+acceptance remains pending rather than inferred from the documentation.
+
 Local validation: four Windows packaging tests and four release staging/publication
 tests passed, including required runtime inventory, ZIP layout, injected version
 rejection, debug/path/link rejection and missing/tampered Windows artifacts.
@@ -125,6 +140,18 @@ check passed. Windows style/lint and CTest failures are now collected while the
 remaining tests and packaging run for diagnosis; any failure still fails the job.
 Compilation failures still stop immediately. Native CTest and package lifecycle
 validation remain pending on the next Windows run.
+
+[Run 46339328192](https://github.com/AfshinKI/openpaint/actions/runs/46339328192)
+on commit `3b32b252ed1b45925527472a47d41d79eed26aeb` passed compilation,
+formatting and QML lint, then passed 20 of 26 native CTests. Failing tests were
+`windows-updates`, `updates`, `text`, `png-io`, `shell-text` and
+`windows-launcher-lifecycle`. The QtTest failures lacked assertion output, so
+Windows test targets now use console execution plus independent per-test text
+logs; CI prints and retains those logs and CTest results even after failure.
+Packaging reached the dependency audit: the pinned vcpkg zlib deploys `libz.dll`,
+while the audit incorrectly required `zlib1.dll`. The required filename now
+matches the actual deployed dependency, and all four local Windows package tests
+pass. Native assertion diagnosis and successful package lifecycle remain open.
 
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64

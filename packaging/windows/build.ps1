@@ -36,11 +36,20 @@ foreach ($target in @('format-check', 'qml-lint')) {
 }
 $env:QT_QPA_PLATFORM = 'offscreen'
 $env:QT_QUICK_BACKEND = 'software'
+# The offscreen FreeType database does not use Windows' installed-font registry.
+$env:QT_QPA_FONTDIR = Join-Path $env:WINDIR 'Fonts'
+$testFonts = Get-ChildItem $env:QT_QPA_FONTDIR -File | Where-Object { $_.Extension -in @('.ttf', '.otf') }
+if (-not $testFonts) { throw 'Windows system fonts are required for native text tests.' }
 try {
-    ctest --test-dir build/windows --output-on-failure --no-tests=error
+    ctest --test-dir build/windows --output-on-failure --no-tests=error --output-junit "$root/build/windows/test-results.xml"
 } catch {
     $validationFailed = $true
     Write-Warning "Native tests failed; packaging will still run for diagnosis. $($_.Exception.Message)"
+} finally {
+    Get-ChildItem build/windows/test-logs/*.txt -ErrorAction SilentlyContinue | ForEach-Object {
+        Write-Host "QtTest log: $($_.Name)"
+        Get-Content $_.FullName
+    }
 }
 $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
 if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 is required' }

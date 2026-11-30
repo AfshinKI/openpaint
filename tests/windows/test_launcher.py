@@ -24,6 +24,8 @@ def main():
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
     kernel.CreateMutexW.restype = wintypes.HANDLE
+    kernel.GetShortPathNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    kernel.GetShortPathNameW.restype = wintypes.DWORD
     invalid = wintypes.HANDLE(-1).value
     with tempfile.TemporaryDirectory(prefix='openpaint-launcher-') as temporary:
         root = Path(temporary) / 'Unicode \u03b1\u6f22\u00e9 with spaces'
@@ -43,6 +45,26 @@ def main():
         baseline = run('--version')
         assert baseline.returncode == 0, baseline.stderr
         assert baseline.stdout == 'OpenPaint launcher probe\n', baseline.stdout
+        # Windows preserves the executable path spelling used by its caller.
+        # A DOS alias must work without permitting a junction outside the root.
+        short_path = ctypes.create_unicode_buffer(32768)
+        length = kernel.GetShortPathNameW(str(launcher), short_path, len(short_path))
+        assert 0 < length < len(short_path), 'Could not resolve the generated launcher alias'
+        alias = subprocess.run([short_path.value, '--version'], capture_output=True, text=True,
+                               encoding='utf-8', timeout=15, check=False)
+        assert alias.returncode == 0, alias.stderr
+        assert alias.stdout == baseline.stdout
+
+        junction = Path(temporary) / 'installation-junction'
+        subprocess.run(['cmd.exe', '/d', '/c', 'mklink', '/J', str(junction), str(root)],
+                       capture_output=True, check=True)
+        try:
+            redirected = subprocess.run([str(junction / 'openpaint.exe'), '--version'],
+                                        capture_output=True, text=True, encoding='utf-8',
+                                        timeout=15, check=False)
+            assert redirected.returncode != 0, 'Installation junction was accepted'
+        finally:
+            junction.rmdir()
         values = ['a b.png', 'quote"value', 'C:\\folder\\', '\u03b1\u6f22\u00e9.png', '']
         forwarded = run(*values)
         assert forwarded.returncode == 0, forwarded.stderr
