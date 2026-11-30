@@ -20,12 +20,22 @@ struct PortableStageResult {
     bool ready = false;
     QString error;
 };
+struct UpdateRuntimeLease {
+    bool required = false;
+    std::shared_ptr<void> guard;
+    bool ready() const {
+        return !required || bool(guard);
+    }
+};
 class PortableUpdate {
   public:
     static constexpr qint64 MaxDownload = 512LL * 1024 * 1024;
     static PortableAsset asset(const QJsonObject& release, const QString& version);
     static bool allowedDownloadUrl(const QUrl& url);
     static QString installationRoot();
+    static QString runtimeRoot(const QString& executable, QString* slot = nullptr);
+    static UpdateRuntimeLease runtimeLease(const QString& executable);
+    static bool initializeProcess();
     static bool safeRoot(const QString& root);
     static bool ready(const QString& root, const QString& version);
     static PortableStageResult stage(const QString& archiveFile, const PortableAsset& asset,

@@ -46,7 +46,8 @@ owns the frozen snapshot and printer for the lifetime of a modal dialog.
 - [x] Cancel/short write/failed replacement retain original destination for new formats.
 - [x] Print fitting preserves aspect ratio and snapshot output; canceling print and
       preview dialogs preserves pixels, dirty state and backing URL in Qt offscreen tests.
-- [ ] Physical printer and native Linux/macOS dialog validation.
+- [x] Native macOS print/preview dialog cancellation and PDF snapshot checks.
+- [ ] Physical printer and installed-package print validation; native Windows checks.
 
 ## Validation and evidence
 
@@ -60,6 +61,14 @@ Qt documentation consulted: QSvgRenderer,
 QtSvg::Options, QPrintPreviewDialog and QPrinter at doc.qt.io. Native printer
 availability and physical print output are not implied by offscreen tests.
 
+PR #94 run [46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902),
+commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03`, passed all 93 macOS arm64
+CTest tests (323.52 seconds), including `printing` (0.60 seconds) and `image-io`
+(1.62 seconds). The same job passed DMG packaging, runtime/privacy audits,
+strict ad-hoc signature verification and fresh-copy Cocoa startup. This records
+native Mac dialog cancellation and codec behavior, not a physical print job.
+Later macOS updater/bootstrapper packaging changes require a new native run.
+
 ## Progress and handoff
 
 - [x] Codec and export UI implementation.
@@ -72,4 +81,4 @@ macOS audits now require the new frameworks/codecs. Flatpak adds the documented
 CUPS socket only ([Flatpak permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html));
 its audit still rejects general network, home and host-bus access. Packaging unit
 checks passed: seven macOS cases and three Flatpak cases. This does not establish
-installed-artifact printing or physical Mac support.
+installed-artifact printing or physical printer output.

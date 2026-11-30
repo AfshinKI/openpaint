@@ -1,4 +1,4 @@
-# ADR 0009: v3 editor extensions and portable update staging
+# ADR 0011: v3 editor extensions and automatic update staging
 
 Status: accepted for implementation; release validation pending
 Date: 2026-11-29
@@ -26,6 +26,20 @@ separate staged version directories, next-launch activation and rollback. This
 explicitly supersedes mandatory-signing requirements for this scoped v3 work;
 unsigned metadata cannot establish publisher authenticity. Package-managed files
 remain exclusively owned by their package managers. No silent restart is allowed.
+
+Linux portable and Windows user installations use immutable runtime slots and
+leases that prevent cleanup while any editor is using them. Windows ships both
+a per-user installer and portable ZIP, sharing the same native launcher/runtime
+layout. The installer coordinates with editor/maintenance mutexes and never
+overwrites a running runtime.
+
+macOS exchanges complete bundles on the same volume under an exclusive
+installation lease. Its bootstrapper uses a durable activation journal and
+first-frame health acknowledgement; the updater never modifies signed bundle
+contents in place. Ad-hoc codesign validation checks bundle integrity without
+claiming publisher identity. Unsafe/shared/translocated installations retain
+manual guidance. The design and native evidence are tracked in
+[plan 0094](../plans/0094-macos-automatic-updates.md).
 
 ## Alternatives
 

@@ -33,16 +33,18 @@ src/
   tools/        brush, fill, shapes, text, selection and transforms
   render/       canvas scene graph and brush/shape/layer previews
   io/           bounded image/OpenRaster codecs and atomic saves
-  platform/     install identity, appearance, blur detection and native Mac glass
-  updates/      bounded release checks (installation remains manual)
+  platform/     install identity, appearance, native glass/printing and update launchers
+  updates/      bounded release checks, downloads and platform installation backends
 qml/            shared controls, menus, dialogs, panels, icons and theme tokens
 tests/          engine, file lifecycle, input and shell workflows
-packaging/      Linux and macOS package recipes and metadata
+packaging/      Linux, macOS and Windows package recipes and metadata
 tools/          repository, packaging, release and website checks
 ```
 
-Recovery, an AI worker module and automatic installation backends are future work;
-the tree above describes existing modules rather than proposed placeholders.
+Recovery and an AI worker module remain future work. Automatic installation
+backends are v3 development code, with native validation recorded in the feature
+plans. [ADR 0011](decisions/0011-v3-editor-delivery.md) describes staging, leases
+and the maintainer's signing waiver.
 
 Dependency direction: QML → application actions/controllers → document/tools/io.
 Rendering consumes read-only document snapshots. Platform and updater services

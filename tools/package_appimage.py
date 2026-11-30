@@ -196,6 +196,7 @@ def main() -> None:
         (appdir / 'openpaint-portable.json').write_text(json.dumps({
             'schema': 1, 'version': version, 'architecture': 'x86_64',
         }) + '\n')
+        (appdir / 'openpaint-portable.json').chmod(0o644)
     # A controlled root-level /src checkout is not a private developer path.
     private_prefixes = [] if Path.home() == Path('/root') else [str(Path.home()).encode()]
     if len(ROOT.parts) > 2:

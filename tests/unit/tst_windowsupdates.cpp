@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "UpdateTestOwnership.h"
 #include "updates/WindowsUpdate.h"
 #include <QCryptographicHash>
 #include <QDir>
@@ -10,13 +11,42 @@
 #include <archive.h>
 #include <archive_entry.h>
 #ifdef Q_OS_WIN
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
+#include <aclapi.h>
 #else
 #include <sys/file.h>
 #endif
 namespace {
+#ifdef Q_OS_WIN
+bool addWriteGrant(const QString& path, WELL_KNOWN_SID_TYPE identity, DWORD inheritance) {
+    BYTE sid[SECURITY_MAX_SID_SIZE];
+    DWORD bytes = sizeof(sid);
+    if (!CreateWellKnownSid(identity, nullptr, sid, &bytes))
+        return false;
+    auto native = QDir::toNativeSeparators(path).toStdWString();
+    PACL oldAcl = nullptr, newAcl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (GetNamedSecurityInfoW(native.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr,
+                              nullptr, &oldAcl, nullptr, &descriptor) != ERROR_SUCCESS)
+        return false;
+    EXPLICIT_ACCESSW access{};
+    access.grfAccessPermissions = FILE_GENERIC_WRITE;
+    access.grfAccessMode = GRANT_ACCESS;
+    access.grfInheritance = inheritance;
+    access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    access.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    access.Trustee.ptstrName = reinterpret_cast<LPWSTR>(sid);
+    const auto result = SetEntriesInAclW(1, &access, oldAcl, &newAcl);
+    bool applied =
+        result == ERROR_SUCCESS &&
+        SetNamedSecurityInfoW(native.data(), SE_FILE_OBJECT,
+                              DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                              nullptr, nullptr, newAcl, nullptr) == ERROR_SUCCESS;
+    if (newAcl)
+        LocalFree(newAcl);
+    LocalFree(descriptor);
+    return applied;
+}
+#endif
 QString rootPath(const QTemporaryDir& root) {
     return QFileInfo(root.path()).canonicalFilePath();
 }
@@ -83,7 +113,86 @@ PortableAsset zip(const QString& path, const QList<Entry>& extra = {}, bool exec
 } // namespace
 class WindowsUpdatesTest : public QObject {
     Q_OBJECT
+    std::unique_ptr<ScopedUpdateTestOwner> owner_;
   private slots:
+    void init() {
+        owner_ = std::make_unique<ScopedUpdateTestOwner>();
+        QVERIFY(owner_->valid());
+    }
+    void cleanup() {
+        owner_.reset();
+    }
+    void inheritableWritePermissions() {
+#ifdef Q_OS_WIN
+        for (const auto identity : {WinWorldSid, WinBuiltinUsersSid, WinCreatorOwnerSid}) {
+            QTemporaryDir root, downloads;
+            write(root.filePath("openpaint-portable.json"), marker("3.0.0"));
+            QVERIFY(WindowsUpdate::safeRoot(rootPath(root)));
+            QVERIFY(addWriteGrant(rootPath(root), identity,
+                                  OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE | INHERIT_ONLY_ACE));
+            QCOMPARE(WindowsUpdate::safeRoot(rootPath(root)), identity == WinCreatorOwnerSid);
+            const auto path = downloads.filePath("candidate.zip");
+            const auto asset = zip(path);
+            const auto result = WindowsUpdate::stage(path, asset, rootPath(root));
+            QCOMPARE(result.ready, identity == WinCreatorOwnerSid);
+        }
+#else
+        QSKIP("Windows inheritable ACL policy is validated on Windows.");
+#endif
+    }
+    void rejectsExplicitStateWritePermissions() {
+#ifdef Q_OS_WIN
+        for (const bool directoryGrant : {true, false}) {
+            QTemporaryDir root, downloads;
+            write(root.filePath("openpaint-portable.json"), marker("3.0.0"));
+            const auto directory = root.filePath(".openpaint-updates");
+            write(directory + "/current", "\n");
+            QVERIFY(addWriteGrant(directoryGrant ? directory : directory + "/current", WinWorldSid,
+                                  NO_INHERITANCE));
+            QVERIFY(WindowsUpdate::safeRoot(rootPath(root)));
+            const auto path = downloads.filePath("candidate.zip");
+            const auto asset = zip(path);
+            const auto result = WindowsUpdate::stage(path, asset, rootPath(root));
+            QVERIFY(!result.ready);
+            QVERIFY(result.error.contains("safe update directory"));
+            QCOMPARE(read(directory + "/current"), QByteArray("\n"));
+        }
+#else
+        QSKIP("Windows state ACL policy is validated on Windows.");
+#endif
+    }
+    void rejectsBaselineDowngrade() {
+        QTemporaryDir root, downloads;
+        const auto path = downloads.filePath("candidate.zip");
+        const auto asset = zip(path);
+        for (const auto version : {QString("3.1.0"), QString("3.2.0"), QString("invalid")}) {
+            write(root.filePath("openpaint-portable.json"), marker(version));
+            const auto result = WindowsUpdate::stage(path, asset, rootPath(root));
+            QVERIFY(!result.ready);
+            if (version != "invalid")
+                QVERIFY(result.error.contains("baseline"));
+            QVERIFY(!QFile::exists(root.filePath(".openpaint-updates/current")));
+        }
+    }
+    void directRuntimeLeaseProtectsSupersededSlot() {
+        QTemporaryDir root;
+        write(root.filePath("openpaint-portable.json"), marker("3.0.0"));
+        const QString slot("v3.1.0-aaaaaaaaaaaaaaaa");
+        const auto directory = root.filePath(".openpaint-updates");
+        const auto executable = directory + '/' + slot + "/app/openpaint.exe";
+        write(executable, "synthetic runtime");
+        write(directory + "/current", "v3.3.0-bbbbbbbbbbbbbbbb\n");
+        write(directory + "/previous", "v3.2.0-cccccccccccccccc\n");
+        QCOMPARE(WindowsUpdate::runtimeRoot(executable), rootPath(root));
+        auto lease = WindowsUpdate::runtimeLease(executable);
+        QVERIFY(lease.required);
+        QVERIFY(lease.ready());
+        WindowsUpdate::cleanup(rootPath(root));
+        QVERIFY(QFile::exists(executable));
+        lease.guard.reset();
+        WindowsUpdate::cleanup(rootPath(root));
+        QVERIFY(!QFile::exists(executable));
+    }
     void assetSelection() {
         const QString name("OpenPaint-3.1.0-windows-x64-portable.zip");
         QJsonObject item{

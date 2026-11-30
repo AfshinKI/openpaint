@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "UpdateTestOwnership.h"
 #include "updates/UpdateService.h"
 #include <QCryptographicHash>
 #include <QFile>
@@ -8,6 +9,7 @@
 #include <QNetworkReply>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <algorithm>
 #include <archive.h>
 #include <archive_entry.h>
 #include <cstring>
@@ -59,7 +61,7 @@ class FakeReply : public QNetworkReply {
 
   protected:
     qint64 readData(char* data, qint64 maximum) override {
-        const auto count = std::min(maximum, qint64(body_.size() - offset_));
+        const auto count = (std::min)(maximum, qint64(body_.size() - offset_));
         if (count <= 0)
             return -1;
         std::memcpy(data, body_.constData() + offset_, size_t(count));
@@ -92,6 +94,8 @@ class UpdatesTest : public QObject {
 #if !defined(Q_OS_LINUX) && !defined(Q_OS_WIN)
         QSKIP("Automatic installers currently target Linux portable and Windows packages.");
 #endif
+        ScopedUpdateTestOwner owner;
+        QVERIFY(owner.valid());
         QTemporaryDir directory;
 #ifdef Q_OS_WIN
         const QByteArray installedMarker(
@@ -193,6 +197,8 @@ class UpdatesTest : public QObject {
 #if !defined(Q_OS_LINUX) && !defined(Q_OS_WIN)
         QSKIP("Automatic installers currently target Linux portable and Windows packages.");
 #endif
+        ScopedUpdateTestOwner owner;
+        QVERIFY(owner.valid());
         QFETCH(QString, kind);
         QTemporaryDir directory;
         QFile marker(directory.filePath("openpaint-portable.json"));

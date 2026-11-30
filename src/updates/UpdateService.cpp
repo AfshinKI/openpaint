@@ -2,6 +2,9 @@
 #include "UpdateService.h"
 #include "BuildConfig.h"
 #include "WindowsUpdate.h"
+#ifdef Q_OS_MACOS
+#include "MacUpdate.h"
+#endif
 #include "platform/AppInfo.h"
 #include <QDateTime>
 #include <QDesktopServices>
@@ -18,6 +21,8 @@
 namespace {
 #ifdef Q_OS_WIN
 using InstallBackend = WindowsUpdate;
+#elif defined(Q_OS_MACOS)
+using InstallBackend = MacUpdate;
 #else
 using InstallBackend = PortableUpdate;
 #endif
@@ -40,6 +45,10 @@ UpdateService::UpdateService(QNetworkAccessManager* network, const QString& file
 #ifdef Q_OS_WIN
     if (QStringLiteral(OPENPAINT_INSTALL_KIND) == "windows" &&
         QSysInfo::currentCpuArchitecture() == "x86_64")
+        installRoot_ = InstallBackend::installationRoot();
+#elif defined(Q_OS_MACOS)
+    if (QStringLiteral(OPENPAINT_INSTALL_KIND) == "macos" &&
+        QSysInfo::currentCpuArchitecture() == "arm64")
         installRoot_ = InstallBackend::installationRoot();
 #else
     if (QStringLiteral(OPENPAINT_INSTALL_KIND) == "portable" &&

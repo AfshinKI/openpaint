@@ -8,13 +8,16 @@
   <summary>Draw and edit images offline</summary>
   <developer id="io.github.afshinki"><name>OpenPaint contributors</name></developer>
   <description>
-    <p>A Linux paint editor with brushes, shapes, text, selections and undoable image transformations. Open PNG, JPEG, BMP and WebP images and export copies with explicit transparency and quality choices.</p>
-    <p>Core editing works offline without accounts or telemetry. Raster layers and OpenRaster projects are supported; crash recovery remains planned.</p>
+    <p>A paint editor with adjustable brushes, gradients, shapes, text, selections and undoable image transformations. Import TIFF, ICO and static SVG alongside PNG, JPEG, BMP and WebP; export PDF and exact black-and-white images.</p>
+    <p>Core editing works offline without accounts or telemetry. Blend, group and protect raster layers, save OpenRaster projects, navigate with a grid and thumbnail, and print your drawing. Plain-background removal works locally; crash recovery remains planned.</p>
   </description>
   <launchable type="desktop-id">io.github.AfshinKI.OpenPaint.desktop</launchable>
   <url type="homepage">https://github.com/AfshinKI/openpaint</url>
   <url type="bugtracker">https://github.com/AfshinKI/openpaint/issues</url>
   <releases>
+    <release version="3.0.0" date="2026-11-30" type="development">
+      <description><p>Version 3 candidate: line-pattern icons, adjustable brushes and saved presets, gradients, layer blending and protection, printing, grid and navigator, lightweight background removal, expanded image formats, automatic updates and Windows installer/portable packages. Release approval and final platform validation are pending.</p></description>
+    </release>
     <release version="2.2.0" date="2026-11-28" type="stable">
       <description><p>Automatic canvas expansion for larger pasted images, tip-aligned tool cursors, dashed shape outlines, shape rotation handles, extensionless format-aware saves and fewer routine popups. Native packages use Qt 6.12.1.</p></description>
     </release>

@@ -74,7 +74,8 @@ Local validation: four Windows packaging tests and four release staging/publicat
 tests passed, including required runtime inventory, ZIP layout, injected version
 rejection, debug/path/link rejection and missing/tampered Windows artifacts.
 Repository checks and YAML/Python/JSON syntax checks passed. Windows native jobs
-have not reached compilation yet. Dependencies use a release-only v143 triplet with path mapping
+have reached MSVC compilation; native tests and packaging remain pending.
+Dependencies use a release-only v143 triplet with path mapping
 and filename-only PDB references; these checks must pass on the actual CI build.
 
 Initial PR #94 run 46329013297 reached the Windows runner but failed before
@@ -87,3 +88,16 @@ aqt commit `4c759852b1108cc801d8e24979136b895b5155d4`, which includes the
 An isolated local metadata query using that exact commit successfully listed
 Qt 6.12.1 MSVC 2022 archives and the imageformats module. Native build/package
 validation still requires the next CI run; setup success is not application evidence.
+
+Run 46331132902 completed Qt/dependency setup and most MSVC compilation, then
+stopped in the update-network test because a Windows header macro expanded
+`std::min`. The call is now macro-safe. Its compiler diagnostics also showed that
+MSVC requires `/experimental:deterministic` to honor `/pathmap`; both application
+and dependency builds enable that companion option. Native tests, installer
+compilation and package lifecycle checks still await the next successful build.
+
+The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
+on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64
+CTest tests and the pre-updater DMG audit/fresh-copy startup. This is separate
+platform evidence and does not validate Windows compilation or either platform's
+new automatic-update packaging.

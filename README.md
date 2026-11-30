@@ -1,6 +1,6 @@
 # OpenPaint
 
-**A familiar paint app for Linux and macOS.**
+**A familiar paint app for Linux, macOS and Windows.**
 
 Sketch, paint and make quick image edits with a clean desktop interface.
 Free and open source. Editing works offline—no account or telemetry.
@@ -9,33 +9,44 @@ Free and open source. Editing works offline—no account or telemetry.
 [Installation guide](docs/INSTALL.md) ·
 [Report an issue](https://github.com/AfshinKI/openpaint/issues)
 
-## OpenPaint 2.2.0
+## OpenPaint 3.0.0 release candidate
+
+The v3 changes are in [PR #94](https://github.com/AfshinKI/openpaint/pull/94),
+awaiting maintainer review. Public downloads still serve the latest stable release;
+v3 has not been published.
 
 Screenshots are cropped to the app window with rounded outer corners.
 
 ### Light mode
 
-![OpenPaint 2.2.0 in light mode](docs/assets/openpaint-2.2.0-light.png)
+![OpenPaint 3.0.0 in light mode](docs/assets/openpaint-3.0.0-light.png)
 
 ### Dark mode
 
-![OpenPaint 2.2.0 in dark mode](docs/assets/openpaint-2.2.0-dark.png)
+![OpenPaint 3.0.0 in dark mode](docs/assets/openpaint-3.0.0-dark.png)
 
-*Captured from the OpenPaint v2.2.0 release UI with glass enabled at 40% surface
+*Captured from the OpenPaint v3.0.0 candidate UI with glass enabled at 40% surface
 opacity, generated demo artwork and a staged original gradient backdrop. See [capture provenance](docs/assets/README.md).
 The isolated capture harness uses generated artwork and a staged backdrop; it does not demonstrate desktop compositor blur. Unsupported glass configurations use opaque surfaces.*
 
 ## Make it yours
 
 - Draw with brushes, pencil, fill, shapes, splines and mixed-font text.
-- Rotate active shapes with a handle and choose solid or dashed outlines.
+- Adjust brush hardness, spacing, flow and stabilization; save named presets.
+- Paint linear or radial gradients between your foreground and background colors.
+- Rotate active shapes with a handle and choose solid, dashed, dotted, dash-dot or dash-dot-dot outlines.
 - Paste larger images to expand the canvas automatically, with one-step undo.
 - Select by rectangle, free-form outline or matching color; copy, move, crop, resize and rotate.
-- Add, reorder, hide, duplicate and merge layers; save editable OpenRaster projects.
-- Save As PNG, JPEG, BMP, WebP or monochrome BMP; keep editable layers in OpenRaster.
+- Blend layers with six modes, organize named groups and protect pixels, position or alpha.
+  Add, reorder, hide, duplicate and merge layers; save editable OpenRaster projects.
+- Import/export PNG, JPEG, BMP, WebP, TIFF and ICO; rasterize static SVG on import.
+  Export PDF or exact black/white 1-bit PNG/BMP; keep editable layers in OpenRaster.
   Filenames without extensions use the selected format, without extra success popups.
-- Use pixel rulers and optional alignment guides; drag a region or choose a preset to zoom.
+- Use pixel rulers, optional alignment guides, a canvas grid and navigator thumbnail.
+  Drag a region or choose a preset to zoom.
 - Adjust drawing opacity, fill disconnected matching colors, undo/redo and right-drag to pan.
+- Preview and print the visible image, fitted to one page.
+- Remove plain, border-connected backgrounds locally, with an adjustable tolerance.
 - Adjust supported glass appearance; native packages check for stable releases automatically.
 
 ## Install
@@ -44,18 +55,21 @@ Linux x86_64: choose the **Ubuntu 24.04 .deb** for app-menu integration,
 **Flatpak** for other distributions, or the **portable archive**.
 Apple silicon Macs: use the **DMG** on **macOS 14.4 or newer**. The build is
 ad-hoc signed, without Apple notarization; see the first-launch instructions.
+Windows x64 candidates include a **per-user installer** and **portable ZIP**.
 See the [installation guide](docs/INSTALL.md) for requirements, checksums and updates.
 
-Crash recovery, printing, AI tools and automatic update installation are not included.
+Recognized user-owned installations stage eligible updates for a later launch,
+without closing open artwork. Package-managed builds retain their package manager.
+Publisher signing is not included; download integrity uses HTTPS and SHA-256.
+Crash recovery and semantic AI cutouts are not included.
 macOS uses native glass; Linux glass depends on desktop support.
 
-## v3 development
-
-The [v3 implementation plan](docs/plans/0088-version-3.md) tracks new drawing and
-layer controls, printing/formats, canvas navigation, lightweight background
-removal, automatic update installation and Windows installer/portable packages.
-These changes are under review in [draft PR #94](https://github.com/AfshinKI/openpaint/pull/94);
-v3 has not been released. The screenshots and downloads above remain v2.2.0.
+The [v3 implementation and acceptance plan](docs/plans/0088-version-3.md) records
+validation and platform limits. Nothing is merged or released before maintainer
+approval. macOS automatic installation requires a user-owned app and parent
+directory, such as a private Applications folder inside your home directory;
+shared/read-only locations retain manual installation. Native updater acceptance
+is recorded in the plan.
 
 [Website source and publishing](website/README.md) ·
 [Build from source](docs/BUILD.md) · [Contribute](CONTRIBUTING.md) ·

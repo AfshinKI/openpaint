@@ -26,7 +26,7 @@ From the repository root, install system prerequisites:
 ```sh
 sudo apt-get update
 sudo apt-get install -y g++-13 cmake ninja-build python3-venv \
-  libarchive-dev zlib1g-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0
+  libarchive-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0
 ```
 
 Install development tools and Qt in the ignored build directory:
@@ -243,5 +243,21 @@ SVG raster import and native print dialogs/preview. Qt's TIFF/ICO image plugins
 and platform printsupport plugin must be included in packages. CUPS headers are
 optional for compiling against the prebuilt Qt SDK; native printer operation
 still needs the platform printer service and validation. No model runtime is
-required by plain-background removal. Windows build/package instructions will
-be recorded with the Windows CI implementation; Linux builds do not certify it.
+required by plain-background removal. Linux builds do not certify native Windows
+or macOS behavior.
+
+## Windows v3 build and packaging
+
+Use Visual Studio 2022 C++ x64 tools, PowerShell 7, Python and Inno Setup 6.
+`packaging/windows/build.ps1 -Version 3.0.0 -Suffix dev.local` installs the pinned
+tooling/Qt packages, builds, runs formatting/QML and behavioral checks, then
+produces the portable ZIP and per-user installer. Run it from a clean source
+checkout. Its Windows-specific Python pins are in
+[requirements.txt](../packaging/windows/requirements.txt), including the upstream
+aqt fix for Qt's compiler-specific Windows archive paths. Dependencies use the
+pinned vcpkg manifest and private runtime libraries; no app-specific runtime
+dependency is downloaded by the installed editor.
+
+Candidate artifacts and matching inventories/notices are written to
+`build/windows-package/public`. Native CI status and remaining desktop evidence
+are recorded in [plan 0093](plans/0093-windows-packages.md).

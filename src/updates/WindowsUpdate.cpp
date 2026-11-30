@@ -154,8 +154,6 @@ bool userOwned(const QString& root) {
                 break;
             }
             const auto header = static_cast<ACE_HEADER*>(raw);
-            if (header->AceFlags & INHERIT_ONLY_ACE)
-                continue;
             if (header->AceType == ACCESS_DENIED_ACE_TYPE)
                 continue;
             if (header->AceType != ACCESS_ALLOWED_ACE_TYPE) {
@@ -167,7 +165,11 @@ bool userOwned(const QString& root) {
             constexpr DWORD Writes = FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA |
                                      FILE_WRITE_ATTRIBUTES | FILE_DELETE_CHILD | DELETE |
                                      WRITE_DAC | WRITE_OWNER | GENERIC_ALL | GENERIC_WRITE;
-            if ((ace->Mask & Writes) && !EqualSid(sid, user) &&
+            // Child-only grants govern the runtime files created below this root.
+            // Creator Owner substitutes the actual creator; broad groups do not.
+            const bool creatorOwner =
+                (header->AceFlags & INHERIT_ONLY_ACE) && IsWellKnownSid(sid, WinCreatorOwnerSid);
+            if ((ace->Mask & Writes) && !creatorOwner && !EqualSid(sid, user) &&
                 !IsWellKnownSid(sid, WinLocalSystemSid) &&
                 !IsWellKnownSid(sid, WinBuiltinAdministratorsSid)) {
                 safe = false;
@@ -182,6 +184,29 @@ bool userOwned(const QString& root) {
     const QFileInfo info(root);
     return info.ownerId() == getuid() &&
            !(info.permissions() & (QFile::WriteGroup | QFile::WriteOther));
+#endif
+}
+bool protectedState(const QString& directory) {
+    if (reparse(directory) || !QFileInfo(directory).isDir() || !userOwned(directory))
+        return false;
+    for (const auto name : {"current", "previous", "failed-version", "install.lock"}) {
+        const auto path = directory + '/' + QString::fromLatin1(name);
+        const QFileInfo info(path);
+        if (info.exists() && (reparse(path) || !info.isFile() || !userOwned(path)))
+            return false;
+    }
+    return true;
+}
+QString currentExecutable() {
+#ifdef Q_OS_WIN
+    std::wstring path(32768, L'\0');
+    const auto length = GetModuleFileNameW(nullptr, path.data(), DWORD(path.size()));
+    if (!length || length >= path.size())
+        return {};
+    path.resize(length);
+    return QString::fromStdWString(path);
+#else
+    return {};
 #endif
 }
 } // namespace
@@ -220,7 +245,8 @@ bool WindowsUpdate::safeRoot(const QString& root) {
         return false;
     const auto path = root + "/openpaint-portable.json";
     QFile marker(path);
-    if (reparse(path) || !marker.open(QIODevice::ReadOnly) || marker.size() > 1024)
+    if (reparse(path) || !userOwned(path) || !marker.open(QIODevice::ReadOnly) ||
+        marker.size() > 1024)
         return false;
     const auto object = QJsonDocument::fromJson(marker.readAll()).object();
     return object.value("schema").toInt() == 1 &&
@@ -228,24 +254,58 @@ bool WindowsUpdate::safeRoot(const QString& root) {
            object.value("architecture").toString() == "x64" &&
            Version.match(object.value("version").toString()).hasMatch();
 }
-QString WindowsUpdate::installationRoot() {
-#ifdef Q_OS_WIN
-    const auto root =
-        QDir::cleanPath(QDir::fromNativeSeparators(qEnvironmentVariable("OPENPAINT_WINDOWS_ROOT")));
-    if (!safeRoot(root))
+QString WindowsUpdate::runtimeRoot(const QString& executable, QString* slot) {
+    if (slot)
+        slot->clear();
+    const auto path = QFileInfo(executable).canonicalFilePath();
+    const QString suffix("/app/openpaint.exe");
+    if (!path.endsWith(suffix, Qt::CaseInsensitive))
         return {};
-    const auto executable = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
-    if (executable.compare(root + "/app/openpaint.exe", Qt::CaseInsensitive) == 0)
+    const auto base = path.left(path.size() - suffix.size());
+    const auto name = QFileInfo(base).fileName();
+    if (Slot.match(name).hasMatch() && QFileInfo(base).dir().dirName() == ".openpaint-updates") {
+        if (slot)
+            *slot = name;
+        const auto directory = QFileInfo(base).path();
+        const auto root = QFileInfo(directory).path();
+        if (!safeRoot(root) || !protectedState(directory) || reparse(base) || !userOwned(base) ||
+            reparse(base + "/app") || !userOwned(base + "/app") || reparse(path) ||
+            !userOwned(path))
+            return {};
         return root;
-    const auto current = readValue(root + "/.openpaint-updates/current", Slot);
-    return !current.isEmpty() && executable.compare(root + "/.openpaint-updates/" + current +
-                                                        "/app/openpaint.exe",
-                                                    Qt::CaseInsensitive) == 0
-               ? root
-               : QString();
+    }
+    return safeRoot(base) ? base : QString();
+}
+QString WindowsUpdate::installationRoot() {
+    return runtimeRoot(currentExecutable());
+}
+UpdateRuntimeLease WindowsUpdate::runtimeLease(const QString& executable) {
+    QString slot;
+    const auto root = runtimeRoot(executable, &slot);
+    if (slot.isEmpty())
+        return {};
+    UpdateRuntimeLease result{true, {}};
+    if (root.isEmpty())
+        return result;
+    const auto directory = root + "/.openpaint-updates";
+    InstallLock lock(directory + "/install.lock");
+    if (!lock.locked() || runtimeRoot(executable) != root)
+        return result;
+    const auto path = directory + '/' + slot + "/.use.lock";
+    if (reparse(path) || (QFileInfo::exists(path) && !userOwned(path)))
+        return result;
+#ifdef Q_OS_WIN
+    const auto handle = CreateFileW(path.toStdWString().c_str(), GENERIC_READ | GENERIC_WRITE,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle != INVALID_HANDLE_VALUE)
+        result.guard = std::shared_ptr<void>(handle, [](void* value) { CloseHandle(value); });
 #else
-    return {};
+    auto lease = std::make_shared<QFile>(path);
+    if (lease->open(QIODevice::ReadWrite) && flock(lease->handle(), LOCK_SH | LOCK_NB) == 0)
+        result.guard = lease;
 #endif
+    return result;
 }
 bool WindowsUpdate::ready(const QString& root, const QString& version) {
     return safeRoot(root) &&
@@ -259,8 +319,16 @@ PortableStageResult WindowsUpdate::stage(const QString& archiveFile, const Porta
     };
     if (!asset.valid() || !Version.match(asset.version).hasMatch() || !safeRoot(root))
         return fail("This Windows installation is not owned exclusively by the current user.");
+    QFile baseline(root + "/openpaint-portable.json");
+    if (!baseline.open(QIODevice::ReadOnly))
+        return fail("The baseline version could not be read.");
+    const auto baselineVersion =
+        QJsonDocument::fromJson(baseline.readAll()).object().value("version").toString();
+    if (!Version.match(baselineVersion).hasMatch() ||
+        QVersionNumber::fromString(asset.version) <= QVersionNumber::fromString(baselineVersion))
+        return fail("The candidate is not newer than the baseline installation.");
     const auto updates = root + "/.openpaint-updates";
-    if (reparse(updates) || !QDir().mkpath(updates))
+    if (reparse(updates) || !QDir().mkpath(updates) || !protectedState(updates))
         return fail("Could not create a safe update directory.");
     InstallLock lock(updates + "/install.lock");
     if (!lock.locked())
@@ -287,17 +355,21 @@ PortableStageResult WindowsUpdate::stage(const QString& archiveFile, const Porta
         download.size() != asset.size)
         return fail("The update download has the wrong size or cannot be read.");
     QCryptographicHash hash(QCryptographicHash::Sha256);
+    qint64 hashed = 0;
     while (!download.atEnd()) {
         if (cancelled && cancelled->load())
             return fail("Update cancelled.");
         const auto bytes = download.read(1024 * 1024);
-        if (bytes.isEmpty() && download.error() != QFile::NoError)
+        if ((bytes.isEmpty() && download.error() != QFile::NoError) ||
+            bytes.size() > asset.size - hashed)
             return fail("The update download could not be read.");
+        hashed += bytes.size();
         hash.addData(bytes);
     }
-    if (hash.result() != asset.sha256)
+    if (hashed != asset.size || hash.result() != asset.sha256)
         return fail("The update checksum does not match GitHub's metadata.");
-    download.close();
+    if (!download.seek(0))
+        return fail("The verified update could not be rewound.");
     const QStorageInfo storage(root);
     if (storage.isValid() && storage.bytesAvailable() < asset.size * 3 + 64 * 1024 * 1024)
         return fail("There is not enough free space for the update.");
@@ -311,13 +383,7 @@ PortableStageResult WindowsUpdate::stage(const QString& archiveFile, const Porta
     };
     std::unique_ptr<struct archive, DeleteArchive> reader(archive_read_new());
     archive_read_support_format_zip(reader.get());
-#ifdef Q_OS_WIN
-    const int opened =
-        archive_read_open_filename_w(reader.get(), archiveFile.toStdWString().c_str(), 64 * 1024);
-#else
-    const int opened = archive_read_open_filename(
-        reader.get(), QFile::encodeName(archiveFile).constData(), 64 * 1024);
-#endif
+    const int opened = archive_read_open_fd(reader.get(), download.handle(), 64 * 1024);
     if (opened != ARCHIVE_OK)
         return fail("The update ZIP could not be opened.");
     const auto prefix = "OpenPaint-" + asset.version + "-windows-x64";
@@ -407,8 +473,11 @@ bool WindowsUpdate::initializeProcess() {
         CloseHandle(installing);
         return false;
     }
-#endif
+    static const auto lease = runtimeLease(currentExecutable());
+    return lease.ready();
+#else
     return true;
+#endif
 }
 void WindowsUpdate::acknowledgeStartup() {
     const auto root = installationRoot();
@@ -433,7 +502,7 @@ bool WindowsUpdate::clearFailure(const QString& root) {
     const auto directory = root + "/.openpaint-updates";
     if (!QFileInfo::exists(directory))
         return true;
-    if (reparse(directory))
+    if (!protectedState(directory))
         return false;
     InstallLock lock(directory + "/install.lock");
     return lock.locked() && atomicText(directory + "/failed-version", "\n");
@@ -442,7 +511,7 @@ void WindowsUpdate::cleanup(const QString& root) {
     if (!safeRoot(root))
         return;
     const auto directory = root + "/.openpaint-updates";
-    if (reparse(directory))
+    if (!protectedState(directory))
         return;
     InstallLock lock(directory + "/install.lock");
     if (!lock.locked())

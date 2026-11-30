@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "UpdateTestOwnership.h"
 #include "updates/PortableUpdate.h"
 #include <QCryptographicHash>
 #include <QDir>
@@ -75,11 +76,51 @@ QByteArray read(const QString& path) {
 } // namespace
 class PortableUpdatesTest : public QObject {
     Q_OBJECT
+    std::unique_ptr<ScopedUpdateTestOwner> owner_;
   private slots:
+    void init() {
+        owner_ = std::make_unique<ScopedUpdateTestOwner>();
+        QVERIFY(owner_->valid());
+    }
+    void cleanup() {
+        owner_.reset();
+    }
     void initTestCase() {
 #ifndef Q_OS_LINUX
         QSKIP("The portable automatic installer is a Linux backend.");
 #endif
+    }
+    void rejectsBaselineDowngrade() {
+        QTemporaryDir root, downloads;
+        const auto path = downloads.filePath("candidate.tar.gz");
+        const auto asset = bundle(path);
+        for (const auto version : {QString("3.1.0"), QString("3.2.0"), QString("invalid")}) {
+            writeFile(root.filePath("openpaint-portable.json"), marker(version));
+            const auto result = PortableUpdate::stage(path, asset, root.path());
+            QVERIFY(!result.ready);
+            if (version != "invalid")
+                QVERIFY(result.error.contains("baseline"));
+            QVERIFY(!QFile::exists(root.filePath(".openpaint-updates/current")));
+        }
+    }
+    void directRuntimeLeaseProtectsSupersededSlot() {
+        QTemporaryDir root;
+        writeFile(root.filePath("openpaint-portable.json"), marker("3.0.0"));
+        const QString slot("v3.1.0-aaaaaaaaaaaaaaaa");
+        const auto directory = root.filePath(".openpaint-updates");
+        const auto executable = directory + '/' + slot + "/usr/bin/openpaint";
+        writeFile(executable, "synthetic runtime");
+        writeFile(directory + "/current", "v3.3.0-bbbbbbbbbbbbbbbb\n");
+        writeFile(directory + "/previous", "v3.2.0-cccccccccccccccc\n");
+        QCOMPARE(PortableUpdate::runtimeRoot(executable), root.path());
+        auto lease = PortableUpdate::runtimeLease(executable);
+        QVERIFY(lease.required);
+        QVERIFY(lease.ready());
+        PortableUpdate::cleanup(root.path());
+        QVERIFY(QFile::exists(executable));
+        lease.guard.reset();
+        PortableUpdate::cleanup(root.path());
+        QVERIFY(!QFile::exists(executable));
     }
     void metadataAndRedirects() {
         const QString version = "3.1.0", name = "OpenPaint-3.1.0-linux-x86_64.tar.gz";

@@ -5,6 +5,8 @@ class WindowsUpdate {
   public:
     static PortableAsset asset(const QJsonObject& release, const QString& version);
     static QString installationRoot();
+    static QString runtimeRoot(const QString& executable, QString* slot = nullptr);
+    static UpdateRuntimeLease runtimeLease(const QString& executable);
     static bool safeRoot(const QString& root);
     static bool ready(const QString& root, const QString& version);
     static PortableStageResult stage(const QString& archiveFile, const PortableAsset& asset,

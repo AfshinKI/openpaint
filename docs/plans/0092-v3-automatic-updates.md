@@ -10,8 +10,11 @@ The maintainer requests automatic updates starting with v3 and explicitly waived
 publisher signing for this release. User-owned Linux x86_64 portable installations
 and Windows x64 portable/per-user installations download newer stable packages
 automatically and activate them on the next launch. No running editor is restarted.
-Linux system packages, Flatpak, AppImage and macOS retain their existing installation
-ownership and manual instructions. Windows native validation remains pending;
+Linux system packages, Flatpak and AppImage retain their existing installation
+ownership and manual instructions. Development packages never auto-install.
+The separate [macOS whole-bundle backend](0094-macos-automatic-updates.md) implements
+the same next-launch promise under platform-specific ownership/lease rules.
+Windows native validation remains pending;
 implementation does not establish a released or certified Windows update path.
 
 ## Behavior and trust

@@ -22,10 +22,12 @@ VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9
 REQUIRED = ['openpaint.exe', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Qml.dll', 'Qt6Quick.dll',
             'Qt6Widgets.dll', 'Qt6PrintSupport.dll', 'Qt6Svg.dll', 'Qt6Network.dll',
             'platforms/qwindows.dll', 'imageformats/qtiff.dll', 'imageformats/qico.dll',
-            'imageformats/qwebp.dll', 'printsupport/windowsprintersupport.dll',
+            'imageformats/qwebp.dll',
             'tls/qschannelbackend.dll',
             'vcruntime140.dll', 'msvcp140.dll', 'zlib1.dll']
 REQUIRED = ['openpaint.exe', 'openpaint-portable.json'] + ['app/' + name for name in REQUIRED]
+# Qt 6.12 compiles the Windows printer engine into Qt6PrintSupport.dll; unlike
+# Linux CUPS there is no separate windowsprintersupport plugin to deploy.
 
 
 def validate_version(version):

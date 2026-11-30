@@ -56,6 +56,7 @@ def stage(artifacts, destination, version, commit):
                 'flatpak': f'OpenPaint-{version}-x86_64.flatpak',
                 'macos': f'OpenPaint-{version}-macos-arm64.dmg'}
     mac_compliance = f'OpenPaint-{version}-macos-sources-and-notices.tar'
+    mac_update = f'OpenPaint-{version}-macos-arm64-update.zip'
     win_compliance = f'OpenPaint-{version}-windows-sources-and-notices.tar'
     win_portable = f'OpenPaint-{version}-windows-x64-portable.zip'
     win_installer = f'OpenPaint-{version}-windows-x64-setup.exe'
@@ -63,7 +64,7 @@ def stage(artifacts, destination, version, commit):
     flat_sources = ['openpaint-source.tar', 'flatpak-inventory.json', 'manifest.json']
     for kind, binary in binaries.items():
         verify(artifacts / kind, [binary] + (flat_sources if kind == 'flatpak' else
-               [mac_compliance] if kind == 'macos' else [compliance]))
+               [mac_compliance, mac_update] if kind == 'macos' else [compliance]))
     for kind in ('portable', 'deb'):
         with tarfile.open(artifacts / kind / compliance) as archive:
             native = json.load(archive.extractfile('dependency-inventory.json'))
@@ -78,7 +79,8 @@ def stage(artifacts, destination, version, commit):
         mac = json.load(archive.extractfile('macos-inventory.json'))
     if (mac['version'] != version or mac['source_commit'] != commit
             or mac['architecture'] != 'arm64'
-            or mac['bundle_sha256'] != digest(artifacts / 'macos' / binaries['macos'])):
+            or mac['bundle_sha256'] != digest(artifacts / 'macos' / binaries['macos'])
+            or mac['update_sha256'] != digest(artifacts / 'macos' / mac_update)):
         raise ValueError('macOS provenance differs from release')
     with tarfile.open(artifacts / 'windows' / win_compliance) as archive:
         windows = json.load(archive.extractfile('windows-inventory.json'))
@@ -90,6 +92,7 @@ def stage(artifacts, destination, version, commit):
     destination.mkdir(parents=True, exist_ok=False)
     for binary in (win_portable, win_installer):
         shutil.copyfile(artifacts / 'windows' / binary, destination / binary)
+    shutil.copyfile(artifacts / 'macos' / mac_update, destination / mac_update)
     for kind, binary in binaries.items():
         shutil.copyfile(artifacts / kind / binary, destination / binary)
     # Keep format-specific inventories beside their matching source bundles.

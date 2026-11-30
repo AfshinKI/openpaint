@@ -152,7 +152,7 @@ the application preference store.
 
 ## v3 automatic update installation
 
-Recognized user-owned Linux portable and Windows per-user/portable installations
+Recognized stable user-owned Linux portable, Windows per-user/portable and macOS installations
 download eligible newer stable releases automatically. Requests contact GitHub's
 release API and HTTPS artifact hosts `github.com`,
 `release-assets.githubusercontent.com` or `objects.githubusercontent.com`. Hosts
@@ -170,6 +170,11 @@ Retry or when a newer release becomes available. In-use versions are retained.
 
 Windows automatic installation uses no elevated process or setup executable.
 The manual per-user installer and running editor use local named mutexes to
-prevent replacing/removing files while an editor is open. Linux package-managed
-installations and macOS retain their existing manual/package-manager installation
-workflow. See [update acceptance and limits](plans/0092-v3-automatic-updates.md).
+prevent replacing/removing files while an editor is open. macOS stages a complete
+bundle and exchanges it only after all editor processes have closed. Its private
+sibling state includes an activation journal and a previous complete bundle.
+No quarantine attributes or operating-system security settings are removed.
+Development builds, Linux package-managed installations and unsafe/shared/read-only
+locations retain manual/package-manager installation. See
+[update acceptance and limits](plans/0092-v3-automatic-updates.md) and
+[macOS authority and lifecycle](plans/0094-macos-automatic-updates.md).

@@ -2,6 +2,10 @@
 
 Download assets from [GitHub Releases](https://github.com/AfshinKI/openpaint/releases).
 
+This branch prepares v3.0.0, including Windows packages and automatic installation.
+The candidate is awaiting review in [PR #94](https://github.com/AfshinKI/openpaint/pull/94);
+public downloads remain the latest stable release until approval and publication.
+
 Linux x86_64 and Apple silicon macOS 14.4+. Tested release environments and remaining verification limits are recorded in the
 [v2 release evidence](plans/0062-macos-v2-release.md). Keep copies of important originals; crash recovery is not implemented.
 
@@ -11,7 +15,31 @@ Download `SHA256SUMS` and the desired assets from the same GitHub release. In th
 directory on Linux, run `sha256sum --ignore-missing -c SHA256SUMS`.
 Every downloaded entry must report OK. On macOS, compare the digest using
 `shasum` as described below. Checksums detect changed bytes; these artifacts do not have
-an OpenPaint signing signature or an automatic updater.
+an OpenPaint publisher signature. v3 validates automatic downloads against the
+release's HTTPS asset metadata and SHA-256 digest.
+
+## Windows x64 (v3 candidate)
+
+Download `OpenPaint-<version>-windows-x64-setup.exe` for a per-user installation,
+or `OpenPaint-<version>-windows-x64.zip` for a portable folder. Compare the
+PowerShell output of `Get-FileHash .\OpenPaint-<version>-windows-x64.zip -Algorithm SHA256`
+(or the setup filename) with its entry in the release's `SHA256SUMS`.
+Windows packages are unsigned. Native build and lifecycle acceptance are recorded
+in [the Windows plan](plans/0093-windows-packages.md); no Windows release is
+claimed before those checks pass.
+
+The installer uses your local application-data directory, needs no administrator
+account and adds Start menu/uninstall entries. For the portable version, extract
+the entire ZIP into a folder you own and start `openpaint.exe` at its root.
+Keep the `app` directory and accompanying files together. Do not launch the
+internal editor directly. Both layouts stage automatic updates in private
+version directories and activate them on a later launch without closing artwork.
+
+For a manual installer update or uninstall, save work and close every OpenPaint
+window first. Setup refuses to modify an installation with running editors.
+Remove an installed copy through Windows Apps settings; remove a portable copy
+by deleting its folder after closing it. Saved artwork is not removed by the
+installer. The portable folder uses your normal user preferences location.
 
 ## macOS (Apple silicon)
 
@@ -25,9 +53,16 @@ If macOS blocks first launch, follow Apple's per-app approval instructions in
 [Privacy & Security](https://support.apple.com/en-us/102445), only after checking
 the download source and checksum. Do not disable Gatekeeper globally.
 
-To update, save your work and quit OpenPaint, then replace the app in Applications
+Starting with v3, automatic installation is available when both the app and its
+parent directory belong to your user and other users cannot write there, such as
+a private `Applications` folder inside your home directory. The updater stages a
+complete bundle and activates it on a later launch after every editor has closed.
+The shared system `/Applications` directory, disk images and translocated apps
+retain manual updates. Do not change system directory permissions for the updater.
+
+For manual replacement, save your work and quit OpenPaint, then replace the app
 with the newer download. To uninstall, move the application to Trash; artwork is
-untouched. Updates are manual. Native glass needs no extension or terminal code;
+untouched. Native glass needs no extension or terminal code;
 macOS Reduce Transparency turns it off. File/edit shortcuts use Command.
 
 ## Ubuntu 24.04 installer
@@ -65,8 +100,14 @@ tar -xzf OpenPaint-<version>-linux-x86_64.tar.gz
 ./OpenPaint-<version>-linux-x86_64/openpaint
 ```
 
-To update, save your work, close OpenPaint and extract a newer release into a new
-folder. The sources-and-notices archive is for developers/license compliance, not
+Starting with v3, a recognized user-owned portable folder downloads eligible
+newer stable versions and activates them on the next launch. The original and
+previous runtime are retained for startup rollback. Existing artwork is never
+closed for an update. Updates shows download/staging status and offers Retry if
+that version failed. Leave the launcher, marker and update directories together.
+If the folder is shared, read-only or unrecognized, use manual replacement:
+save your work, close OpenPaint and extract a newer release into a new folder.
+The sources-and-notices archive is for developers/license compliance, not
 installation. `.dmg` files are for macOS, not Linux.
 
 ## Historical alpha AppImage
@@ -133,6 +174,9 @@ Older AppImage/Flatpak releases publish these materials as separate assets.
 File → Updates shows the installed version and a link to GitHub Releases.
 Network-capable builds check automatically at startup, when Updates opens, and
 at most daily while running, subject to cooldown/backoff. Flatpak uses explicit
-browser links and makes no in-app network requests. All platforms require manual
-installation; OpenPaint never downloads an update or restarts itself to install it.
+browser links and makes no in-app network requests. v3 Linux portable and Windows
+per-user/portable builds can download and stage an update automatically; system
+packages retain package-manager ownership. macOS follows the private installation
+rules above. Development candidates run but do not auto-install updates.
+OpenPaint never forces an editor restart to update.
 See [release checks and privacy](PRIVACY.md#release-check-disclosure).

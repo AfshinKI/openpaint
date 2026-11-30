@@ -50,7 +50,10 @@ class ReleaseTests(unittest.TestCase):
                     info.size = len(data)
                     archive.addfile(info, io.BytesIO(data))
             elif kind == 'macos':
-                inventory.update(architecture='arm64', bundle_sha256=digest(directory / binary))
+                update = directory / 'OpenPaint-1.0.0-macos-arm64-update.zip'
+                update.write_bytes(b'synthetic update bundle')
+                inventory.update(architecture='arm64', bundle_sha256=digest(directory / binary),
+                                 update_sha256=digest(update))
                 with tarfile.open(directory / 'OpenPaint-1.0.0-macos-sources-and-notices.tar', 'w') as archive:
                     data = json.dumps(inventory).encode()
                     info = tarfile.TarInfo('macos-inventory.json')
@@ -71,18 +74,22 @@ class ReleaseTests(unittest.TestCase):
             root = Path(temporary)
             commit = self.fixture(root)
             stage(root, root / 'release', '1.0.0', commit)
-            self.assertEqual(len(list((root / 'release').iterdir())), 8)
+            self.assertEqual(len(list((root / 'release').iterdir())), 9)
             with tarfile.open(root / 'release/OpenPaint-1.0.0-sources-and-notices.tar') as archive:
                 self.assertEqual(len(archive.getnames()), 7)
 
     def test_tampered_missing_wrong_version_and_wrong_commit_fail_before_staging(self):
-        for failure in ('tampered', 'missing', 'version', 'commit', 'checksum', 'traversal', 'mac-tampered', 'mac-missing', 'win-tampered', 'win-missing', 'win-installer'):
+        for failure in ('tampered', 'missing', 'version', 'commit', 'checksum', 'traversal', 'mac-tampered', 'mac-missing', 'mac-update-tampered', 'mac-update-missing', 'win-tampered', 'win-missing', 'win-installer'):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 commit = self.fixture(root)
                 path = root / 'deb/OpenPaint-1.0.0-ubuntu24.04-amd64.deb'
                 version = '1.0.0'
-                if failure == 'win-tampered':
+                if failure == 'mac-update-tampered':
+                    (root / 'macos/OpenPaint-1.0.0-macos-arm64-update.zip').write_bytes(b'changed')
+                elif failure == 'mac-update-missing':
+                    (root / 'macos/OpenPaint-1.0.0-macos-arm64-update.zip').unlink()
+                elif failure == 'win-tampered':
                     (root / 'windows/OpenPaint-1.0.0-windows-x64-portable.zip').write_bytes(b'changed')
                 elif failure == 'win-missing':
                     (root / 'windows/SHA256SUMS').unlink()

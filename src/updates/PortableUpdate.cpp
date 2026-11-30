@@ -110,7 +110,9 @@ bool PortableUpdate::safeRoot(const QString& root) {
         (info.permissions() & (QFile::WriteGroup | QFile::WriteOther)))
         return false;
     const QFileInfo marker(root + "/openpaint-portable.json");
-    if (!marker.isFile() || marker.isSymLink() || marker.size() > 1024)
+    if (!marker.isFile() || marker.isSymLink() || marker.size() > 1024 ||
+        marker.ownerId() != getuid() ||
+        (marker.permissions() & (QFile::WriteGroup | QFile::WriteOther)))
         return false;
     QFile file(marker.filePath());
     if (!file.open(QIODevice::ReadOnly))
@@ -123,18 +125,63 @@ bool PortableUpdate::safeRoot(const QString& root) {
     return false;
 #endif
 }
-QString PortableUpdate::installationRoot() {
-    const auto root = qEnvironmentVariable("OPENPAINT_PORTABLE_ROOT");
-    if (!safeRoot(root))
+QString PortableUpdate::runtimeRoot(const QString& executable, QString* slot) {
+    if (slot)
+        slot->clear();
+    const auto path = QFileInfo(executable).canonicalFilePath();
+    const QString suffix("/usr/bin/openpaint");
+    if (!path.endsWith(suffix))
         return {};
-    const auto executable = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
-    if (executable == root + "/usr/bin/openpaint")
+    const auto base = path.left(path.size() - suffix.size());
+    const auto name = QFileInfo(base).fileName();
+    if (Slot.match(name).hasMatch() && QFileInfo(base).dir().dirName() == ".openpaint-updates") {
+        const auto updates = QFileInfo(base).path();
+        const auto root = QFileInfo(updates).path();
+        if (slot)
+            *slot = name;
+        if (!safeRoot(root) || QFileInfo(updates).isSymLink() || QFileInfo(base).isSymLink())
+            return {};
         return root;
-    const auto current = readPointer(root + "/.openpaint-updates/current");
-    return !current.isEmpty() &&
-                   executable == root + "/.openpaint-updates/" + current + "/usr/bin/openpaint"
-               ? root
-               : QString();
+    }
+    return safeRoot(base) ? base : QString();
+}
+QString PortableUpdate::installationRoot() {
+#ifdef Q_OS_LINUX
+    return runtimeRoot(QFileInfo("/proc/self/exe").canonicalFilePath());
+#else
+    return {};
+#endif
+}
+UpdateRuntimeLease PortableUpdate::runtimeLease(const QString& executable) {
+    QString slot;
+    const auto root = runtimeRoot(executable, &slot);
+    if (slot.isEmpty())
+        return {};
+    UpdateRuntimeLease result{true, {}};
+    if (root.isEmpty())
+        return result;
+#ifdef Q_OS_LINUX
+    const auto directory = root + "/.openpaint-updates";
+    QLockFile lock(directory + "/install.lock");
+    lock.setStaleLockTime(0);
+    if (!lock.tryLock(3000))
+        return result;
+    const auto path = directory + '/' + slot + "/.use.lock";
+    if (QFileInfo(path).isSymLink() || runtimeRoot(executable) != root)
+        return result;
+    auto lease = std::make_shared<QFile>(path);
+    if (lease->open(QIODevice::ReadWrite) && flock(lease->handle(), LOCK_SH | LOCK_NB) == 0)
+        result.guard = lease;
+#endif
+    return result;
+}
+bool PortableUpdate::initializeProcess() {
+#ifdef Q_OS_LINUX
+    static const auto lease = runtimeLease(QFileInfo("/proc/self/exe").canonicalFilePath());
+    return lease.ready();
+#else
+    return true;
+#endif
 }
 bool PortableUpdate::ready(const QString& root, const QString& version) {
     return safeRoot(root) &&
@@ -148,6 +195,14 @@ PortableStageResult PortableUpdate::stage(const QString& archiveFile, const Port
     };
     if (!asset.valid() || !Version.match(asset.version).hasMatch() || !safeRoot(root))
         return fail("This installation cannot be updated automatically.");
+    QFile baseline(root + "/openpaint-portable.json");
+    if (!baseline.open(QIODevice::ReadOnly))
+        return fail("The baseline version could not be read.");
+    const auto baselineVersion =
+        QJsonDocument::fromJson(baseline.readAll()).object().value("version").toString();
+    if (!Version.match(baselineVersion).hasMatch() ||
+        QVersionNumber::fromString(asset.version) <= QVersionNumber::fromString(baselineVersion))
+        return fail("The candidate is not newer than the baseline installation.");
     const QString updates = root + "/.openpaint-updates";
     if (QFileInfo(updates).isSymLink() || !QDir().mkpath(updates) ||
         !QFile::setPermissions(updates, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
@@ -178,20 +233,24 @@ PortableStageResult PortableUpdate::stage(const QString& archiveFile, const Port
     if (!archiveInfo.isFile() || archiveInfo.isSymLink() || archiveInfo.size() != asset.size)
         return fail("The update download has the wrong size.");
     QFile download(archiveFile);
-    if (!download.open(QIODevice::ReadOnly))
+    if (!download.open(QIODevice::ReadOnly) || download.size() != asset.size)
         return fail("The update download could not be read.");
     QCryptographicHash hash(QCryptographicHash::Sha256);
+    qint64 hashed = 0;
     while (!download.atEnd()) {
         if (cancelled && cancelled->load())
             return fail("Update cancelled.");
         const auto data = download.read(1024 * 1024);
-        if (data.isEmpty() && download.error() != QFile::NoError)
+        if ((data.isEmpty() && download.error() != QFile::NoError) ||
+            data.size() > asset.size - hashed)
             return fail("The update download could not be read.");
+        hashed += data.size();
         hash.addData(data);
     }
-    if (hash.result() != asset.sha256)
+    if (hashed != asset.size || hash.result() != asset.sha256)
         return fail("The update checksum did not match GitHub's release metadata.");
-    download.close();
+    if (!download.seek(0))
+        return fail("The verified update could not be rewound.");
     QStorageInfo storage(root);
     if (storage.isValid() && storage.bytesAvailable() < asset.size * 3 + 64 * 1024 * 1024)
         return fail("There is not enough free space to stage the update.");
@@ -207,8 +266,7 @@ PortableStageResult PortableUpdate::stage(const QString& archiveFile, const Port
     std::unique_ptr<struct archive, ArchiveDelete> reader(archive_read_new());
     archive_read_support_filter_gzip(reader.get());
     archive_read_support_format_tar(reader.get());
-    if (archive_read_open_filename(reader.get(), QFile::encodeName(archiveFile).constData(),
-                                   64 * 1024) != ARCHIVE_OK)
+    if (archive_read_open_fd(reader.get(), download.handle(), 64 * 1024) != ARCHIVE_OK)
         return fail("The update archive could not be opened.");
     QSet<QString> paths;
     QList<QPair<QString, QString>> links;

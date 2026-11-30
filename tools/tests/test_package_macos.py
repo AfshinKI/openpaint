@@ -1,5 +1,8 @@
 import importlib.util
 import io
+import json
+import plistlib
+import stat
 import tarfile
 from pathlib import Path
 import subprocess
@@ -7,6 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("package_macos", Path(__file__).resolve().parents[1] / "package_macos.py")
@@ -40,6 +44,54 @@ class MacPackageTests(unittest.TestCase):
             self.assertEqual({str(p.relative_to(bundle / 'Contents/PlugIns')) for p in deployed},
                              set(included))
             self.assertTrue(all((qt / 'plugins' / name).is_file() for name in excluded))
+
+    def test_launcher_metadata_keeps_apple_versions_numeric(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / 'OpenPaint.app'
+            executable = bundle / 'Contents/MacOS/OpenPaint'
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b'generated editor')
+            launcher = root / 'launcher'
+            launcher.write_bytes(b'generated launcher')
+            plist = bundle / 'Contents/Info.plist'
+            plist.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='io.github.AfshinKI.OpenPaint',
+                                                  CFBundleExecutable='OpenPaint')))
+            package.prepare_launcher(bundle, launcher, '3.0.0-dev.123')
+            self.assertEqual(executable.read_bytes(), b'generated launcher')
+            self.assertEqual(executable.with_name('OpenPaintEditor').read_bytes(), b'generated editor')
+            metadata = plistlib.loads(plist.read_bytes())
+            self.assertEqual(metadata['CFBundleShortVersionString'], '3.0.0')
+            self.assertEqual(metadata['CFBundleVersion'], '3.0.0')
+            self.assertEqual(metadata['OpenPaintVersion'], '3.0.0-dev.123')
+            marker = json.loads((bundle / 'Contents/Resources/openpaint-update.json').read_text())
+            self.assertEqual(marker, dict(schema=1, version='3.0.0-dev.123', architecture='arm64', platform='macos'))
+
+    def test_update_zip_preserves_internal_links_and_executable_modes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / 'OpenPaint.app'
+            executable = bundle / 'Contents/MacOS/OpenPaint'
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b'generated launcher')
+            executable.chmod(0o755)
+            version = bundle / 'Contents/Frameworks/Generated.framework/Versions/A'
+            version.mkdir(parents=True)
+            (version / 'Generated').write_bytes(b'generated framework')
+            (version.parent / 'Current').symlink_to('A')
+            output = root / 'update.zip'
+            package.update_archive(bundle, output)
+            with zipfile.ZipFile(output) as archive:
+                link = archive.getinfo('OpenPaint.app/Contents/Frameworks/Generated.framework/Versions/Current')
+                self.assertTrue(stat.S_ISLNK(link.external_attr >> 16))
+                self.assertEqual(archive.read(link), b'A')
+                editor = archive.getinfo('OpenPaint.app/Contents/MacOS/OpenPaint')
+                self.assertEqual(stat.S_IMODE(editor.external_attr >> 16), 0o755)
+                self.assertEqual(archive.read(editor), b'generated launcher')
+                self.assertTrue(all(name.startswith('OpenPaint.app/') for name in archive.namelist()))
+            (bundle / 'escape').symlink_to('../../outside')
+            with self.assertRaisesRegex(ValueError, 'escapes application'):
+                package.update_archive(bundle, root / 'unsafe.zip')
 
     def test_source_collection_creates_cache_and_retains_notices(self):
         with tempfile.TemporaryDirectory() as temporary:

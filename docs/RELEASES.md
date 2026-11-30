@@ -8,7 +8,8 @@ The current stable release is v2.2.0, published 2026-11-28 UTC. Release and plat
 [plan 0087](plans/0087-release-2.2.0.md); prior v1.3.0 evidence remains in
 [plan 0057](plans/0057-release-1.3.0.md). Ordinary CI runs validate development
 packages; explicit main-branch release runs publish only after every check passes.
-No signing keys, OpenPaint update feed or automatic in-app installer exists.
+The published v2 line has no signing keys, OpenPaint update feed or automatic
+in-app installer. The v3 implementation and its review gate are described below.
 
 ## Distribution strategy
 
@@ -310,11 +311,16 @@ The signed M5 design above remains future work and must not be claimed as shippe
 
 Recognized user-owned Linux portable installations and the new Windows per-user/
 portable layout use versioned update directories. Flatpak and Linux system files
-remain package-manager owned; macOS self-installation remains unimplemented.
+remain package-manager owned. macOS uses a native bootstrapper to exchange a
+complete verified bundle under an exclusive runtime lease, with a durable rollback
+journal. It requires an app and parent directory owned by the current user with
+private write authority; shared `/Applications`, translocated apps and read-only
+disk images retain manual installation. Development builds also remain manual.
 The Windows native launcher and ZIP backend are implemented in the v3 branch,
 with native CI/package acceptance still required before advertising support.
-Linux parser tests are not Windows execution evidence. See
-[automatic-update acceptance](plans/0092-v3-automatic-updates.md). No version is
+Linux parser tests are not native Windows/macOS execution evidence. See
+[automatic-update acceptance](plans/0092-v3-automatic-updates.md) and
+[macOS whole-bundle lifecycle](plans/0094-macos-automatic-updates.md). No version is
 published merely because a recipe or backend exists.
 
 The combined v3 PR must remain unmerged until the maintainer explicitly approves

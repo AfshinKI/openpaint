@@ -2,7 +2,8 @@
 
 ## Unreleased — v3 development
 
-- Add five outline patterns with icon previews, brush hardness/spacing/flow, and linear/radial gradients.
+- Add five outline patterns with icon previews, brush hardness/spacing/flow/stabilization,
+  named local presets, and linear/radial gradients.
 - Add six layer blend modes, pass-through groups, and pixel/position/alpha protection.
 - Deduplicate shared-raster history memory without increasing image limits.
 - Add canvas grid, navigator, lightweight plain-background removal, printing and preview.
