@@ -2,6 +2,7 @@
 """Stage, audit and test Windows x64 ZIP/installer candidates; never publish."""
 from __future__ import annotations
 import argparse
+from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
 import hashlib
@@ -14,6 +15,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 import zipfile
 
 from package_appimage import digest, fetch, public_tar_info
@@ -139,6 +141,143 @@ def isolated_environment():
     return env
 
 
+class ProcessEntry(ctypes.Structure):
+    _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD),
+                ('th32ProcessID', wintypes.DWORD), ('th32DefaultHeapID', ctypes.c_size_t),
+                ('th32ModuleID', wintypes.DWORD), ('cntThreads', wintypes.DWORD),
+                ('th32ParentProcessID', wintypes.DWORD), ('pcPriClassBase', wintypes.LONG),
+                ('dwFlags', wintypes.DWORD), ('szExeFile', wintypes.WCHAR * 260)]
+
+
+def windows_process_api():
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    for name in ('Process32FirstW', 'Process32NextW'):
+        function = getattr(kernel, name)
+        function.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+        function.restype = wintypes.BOOL
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                                wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    kernel.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel.GetSystemTimeAsFileTime.argtypes = [ctypes.POINTER(wintypes.FILETIME)]
+    kernel.GetSystemTimeAsFileTime.restype = None
+    kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    kernel.GetProcessTimes.restype = wintypes.BOOL
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+    return kernel
+
+
+def capture_smoke_processes(kernel, root_pid, package_root):
+    started = wintypes.FILETIME()
+    kernel.GetSystemTimeAsFileTime(ctypes.byref(started))
+    snapshot_time = (started.dwHighDateTime << 32) | started.dwLowDateTime
+    snapshot = kernel.CreateToolhelp32Snapshot(0x00000002, 0)  # TH32CS_SNAPPROCESS
+    if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    parents = {}
+    try:
+        entry = ProcessEntry()
+        entry.dwSize = ctypes.sizeof(entry)
+        found = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while found:
+            parents[entry.th32ProcessID] = entry.th32ParentProcessID
+            found = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+        if ctypes.get_last_error() != 18:  # ERROR_NO_MORE_FILES
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.CloseHandle(snapshot)
+    descendants = {root_pid}
+    while True:
+        expanded = descendants | {pid for pid, parent in parents.items() if parent in descendants}
+        if expanded == descendants:
+            break
+        descendants = expanded
+    handles = []
+    try:
+        for pid in sorted(descendants):
+            handle = kernel.OpenProcess(0x00100000 | 0x1000, False, pid)  # synchronize/query limited
+            if not handle:
+                error = ctypes.get_last_error()
+                if error == 87:  # Process has already exited; there is no live PID to open.
+                    continue
+                raise ctypes.WinError(error)
+            handles.append((pid, handle))
+            state = kernel.WaitForSingleObject(handle, 0)
+            if state == 0:
+                kernel.CloseHandle(handle)
+                handles.pop()
+                continue
+            if state != 258:
+                raise OSError(f'Inspecting smoke process {pid} failed with result {state}')
+            creation, exited, system, user = (wintypes.FILETIME() for _ in range(4))
+            if not kernel.GetProcessTimes(handle, ctypes.byref(creation), ctypes.byref(exited),
+                                          ctypes.byref(system), ctypes.byref(user)):
+                error = ctypes.get_last_error()
+                if kernel.WaitForSingleObject(handle, 0) == 0:
+                    continue
+                raise ctypes.WinError(error)
+            if ((creation.dwHighDateTime << 32) | creation.dwLowDateTime) > snapshot_time:
+                raise ValueError('Smoke descendant PID changed after the process snapshot')
+            path = ctypes.create_unicode_buffer(32768)
+            length = wintypes.DWORD(len(path))
+            if not kernel.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(length)):
+                error = ctypes.get_last_error()
+                if kernel.WaitForSingleObject(handle, 0) == 0:
+                    continue  # Already terminated; no image mapping remains to inspect.
+                raise ctypes.WinError(error)
+            if not Path(path.value).resolve().is_relative_to(package_root.resolve()):
+                raise ValueError('Smoke descendant executable is outside the generated package')
+        return handles
+    except BaseException:
+        for _, handle in handles:
+            kernel.CloseHandle(handle)
+        raise
+
+
+def wait_smoke_processes(kernel, handles, deadline):
+    for pid, handle in handles:
+        milliseconds = max(0, int((deadline - time.monotonic()) * 1000))
+        result = kernel.WaitForSingleObject(handle, milliseconds)
+        if result == 258:  # WAIT_TIMEOUT
+            raise TimeoutError(f'Smoke process {pid} did not exit before teardown deadline')
+        if result != 0:  # WAIT_OBJECT_0
+            raise OSError(f'Waiting for smoke process {pid} failed with result {result}')
+
+
+def terminate_smoke_tree(process, package_root):
+    kernel = windows_process_api()
+    handles = []
+    capture_error = None
+    try:
+        try:
+            handles = capture_smoke_processes(kernel, process.pid, package_root)
+        except Exception as error:
+            capture_error = error
+        # Always tear down our exact generated root, including when capture fails.
+        killed = subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
+                                capture_output=True, text=True, timeout=10)
+        if killed.returncode:
+            print(f'taskkill exited {killed.returncode}: {killed.stderr.strip()}', flush=True)
+        deadline = time.monotonic() + 10
+        process.wait(timeout=max(0, deadline - time.monotonic()))
+        if capture_error is not None:
+            raise capture_error
+        wait_smoke_processes(kernel, handles, deadline)
+        if killed.returncode:
+            # A concurrent exit can make taskkill report failure; all captured
+            # handles and the Popen child must prove termination before accepting it.
+            print('taskkill reported a nonzero exit; all captured smoke processes have exited.', flush=True)
+    finally:
+        for _, handle in handles:
+            kernel.CloseHandle(handle)
+
+
 def smoke(executable, version):
     actual = subprocess.check_output([str(executable), '--version'], env=isolated_environment(), text=True).strip()
     if actual != 'OpenPaint ' + version:
@@ -153,9 +292,7 @@ def smoke(executable, version):
             else:
                 raise ValueError('Windows deployed editor exited during startup')
         finally:
-            subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-            process.wait(timeout=10)
+            terminate_smoke_tree(process, executable.parent)
         output.seek(0)
         messages = output.read().decode(errors='replace').lower()
         if any(message in messages for message in ('failed to load component', 'module is not installed',
@@ -163,8 +300,32 @@ def smoke(executable, version):
             raise ValueError('Windows deployed QML/runtime failed to load')
 
 
+def remove_generated_tree(path, timeout=10.0):
+    # taskkill /T terminates the smoke process tree, but a child's mapped DLL
+    # may remain locked briefly after the launcher process has been reaped.
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            shutil.rmtree(path)
+            return
+        except PermissionError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(0.1, remaining))
+
+
+@contextmanager
+def temporary_install_directory():
+    path = Path(tempfile.mkdtemp(prefix='openpaint-install-'))
+    try:
+        yield path
+    finally:
+        remove_generated_tree(path)
+
+
 def lifecycle(installer, portable, version, diagnostics):
-    with tempfile.TemporaryDirectory(prefix='openpaint-install-') as temporary:
+    with temporary_install_directory() as temporary:
         root = Path(temporary)
         install = root / 'install-parent/installed'
         artwork = root / 'generated-artwork.bin'

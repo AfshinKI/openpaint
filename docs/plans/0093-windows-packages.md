@@ -1,6 +1,6 @@
 # Feature: Windows x64 installer and portable archive
 
-Status: in progress; native updater and installer validation pending
+Status: in progress; package cleanup verification pending
 Feature IDs: F25
 Milestone: v3 requested scope
 
@@ -45,11 +45,11 @@ Reference documentation: [Qt deployment](https://doc.qt.io/qt-6/windows-deployme
 
 ## Acceptance cases
 
-- [ ] MSVC build, QML lint and complete applicable application tests pass on Windows.
+- [x] MSVC build, QML lint and complete applicable application tests pass on Windows.
 - [x] Audits find required Qt/QML, TIFF/ICO/WebP, print support, libarchive/zlib and CRT.
-- [ ] ZIP launches from an extracted directory with development paths removed.
-- [ ] Per-user install, same-version reinstall and uninstall complete without deleting user artwork.
-- [ ] Installer and uninstaller refuse active editors, concurrent maintenance and
+- [x] ZIP launches from an extracted directory with development paths removed.
+- [x] Per-user install, same-version reinstall and uninstall complete without deleting user artwork.
+- [x] Installer and uninstaller refuse active editors, concurrent maintenance and
       installation-root, ancestor and update-folder junctions.
 - [x] Release staging rejects missing/tampered Windows artifacts or mismatched source provenance.
 - [ ] Windows desktop draw/save/reopen, print and native file-dialog evidence is recorded.
@@ -91,8 +91,8 @@ Local validation: four Windows packaging tests and four release staging/publicat
 tests passed, including required runtime inventory, ZIP layout, injected version
 rejection, debug/path/link rejection and missing/tampered Windows artifacts.
 Repository checks and YAML/Python/JSON syntax checks passed. Windows native jobs
-now pass compilation, style/lint and 24 of 26 CTests; updater and installer
-validation remain open as recorded in the latest run below.
+now pass compilation, style/lint, all 26 CTests and the installer/portable
+lifecycle assertions. Final generated-fixture cleanup remains open as recorded below.
 Dependencies use a release-only v143 triplet with path mapping
 and filename-only PDB references; these checks must pass on the actual CI build.
 
@@ -193,6 +193,25 @@ nonzero exits print the log tail, and path guards log the exact rejection class
 without weakening checks. Six local packaging tests pass, including indexed notice
 preservation and retained Unicode failure logs. A new native run must establish
 whether the path correction resolves installation and complete all guard cases.
+
+[Run 46346212749](https://github.com/AfshinKI/openpaint/actions/runs/46346212749)
+on commit `48bd76b678553f7ea10a10e8b4fde7d74469d4a2` passed all 26 CTests in
+125.83 seconds and compiled the installer in 24.031 seconds. Initial setup,
+same-version reinstall, update-pointer reset, editor/maintenance mutex rejection,
+root/parent/update-directory junction rejection with preserved target bytes,
+uninstall with preserved outside artwork, and extracted portable startup all
+passed their assertions. The job then failed during temporary fixture deletion
+because `qsvgicon.dll` was still locked after smoke-process termination. This is
+not a passing packaging job. Smoke teardown now captures handles for the generated
+process tree, checks executable paths and process creation time to reject PID
+reuse, terminates only that root tree, and waits for every captured process with
+a shared 10-second deadline. Canonical paths preserve DOS-alias compatibility;
+already-exited processes are accepted. Cleanup then retries only permission
+failures for at most 10 seconds; persistent locks and other errors still fail the
+job. Sixteen local package tests pass, covering bounded waits, closed handles,
+capture failure teardown, already-exited trees, transient-lock removal and
+persistent-error propagation. Native confirmation of final cleanup and
+completed compliance/inventory artifact creation remain pending.
 
 The same [run 46331132902](https://github.com/AfshinKI/openpaint/actions/runs/46331132902)
 on commit `3087fbde29fcdcd46252a9706bfa3fbe1693ef03` passed all 93 macOS arm64

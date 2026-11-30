@@ -1,6 +1,6 @@
 # Feature: automatic portable updates
 
-Status: in progress
+Status: implemented; native updater tests passed, release acceptance pending
 Feature IDs: F25
 Milestone: v3
 
@@ -14,8 +14,8 @@ Linux system packages, Flatpak and AppImage retain their existing installation
 ownership and manual instructions. Development packages never auto-install.
 The separate [macOS whole-bundle backend](0094-macos-automatic-updates.md) implements
 the same next-launch promise under platform-specific ownership/lease rules.
-Windows native validation remains pending;
-implementation does not establish a released or certified Windows update path.
+Native Windows updater and launcher tests have passed. Package CI and public
+upgrade acceptance remain separate; no released Windows update path is claimed.
 
 ## Behavior and trust
 
@@ -149,6 +149,16 @@ It then delivers completion and verifies readiness and idle state. The rebuilt
 Linux-host `updates` suite passed in 25.85 seconds; this follow-up still needs the
 next native CI run.
 
+Run [46346212749](https://github.com/AfshinKI/openpaint/actions/runs/46346212749)
+at `48bd76b678553f7ea10a10e8b4fde7d74469d4a2` passed all 26 Windows CTests
+(125.83 seconds), including `windows-updates` (31 QtTest cases, 1.21 seconds),
+`updates` (29 cases, 28.37 seconds) and the native launcher lifecycle (0.70 seconds).
+The updater suites reported no skipped cases. This confirms the raw backslash
+fixture, positive staging, permission checks and completion-state regression on
+Windows. Installer lifecycle assertions also completed, but the packaging job
+failed while removing a generated portable directory after startup; that harness
+cleanup failure and the still-pending final job are recorded in plan 0093.
+
 ## Progress and handoff
 
 - [x] Scope, trust limitation and acceptance cases defined before implementation.
@@ -157,5 +167,5 @@ next native CI run.
 - [x] Native macOS activation/rollback and whole-bundle package checks; [recorded evidence](0094-macos-automatic-updates.md).
 - [x] Additional macOS hostile-archive, unsafe-permission and concurrent-GUI lease fixtures; run 46339328192 at `3b32b252ed1b45925527472a47d41d79eed26aeb`.
 - [x] Native Windows launcher lifecycle, including aliases, rollback and version leases.
-- [ ] Complete native Windows updater suite after the remaining archive fixture and completion-race checks.
+- [x] Complete native Windows updater suite, including raw archive-path and completion-race checks; run 46346212749 at `48bd76b678553f7ea10a10e8b4fde7d74469d4a2`.
 - [ ] Clean-machine and public-release update checks; no release claim before these pass.

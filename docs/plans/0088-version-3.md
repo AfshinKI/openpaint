@@ -184,7 +184,17 @@ notices now use short filenames with an original-path/hash index, avoiding a
 264-character installed notice path; setup/uninstall logs are retained for native
 confirmation. Formatting/QML lint, 58 tooling tests and repository checks passed.
 
-Next unfinished step: Windows native test, installer and package/update lifecycle
-acceptance. Then complete the
+Run 46346212749 at `48bd76b678553f7ea10a10e8b4fde7d74469d4a2` passed
+all 26 Windows CTests (125.83 seconds), including all updater/ownership fixtures
+and the queued-completion regression. The shortened notices allowed fresh install
+and reinstall to complete. Active-editor/maintenance protections, root/ancestor/
+update-folder junction rejection, uninstall and extracted portable startup all
+passed their assertions. The package job failed afterward while deleting a
+inaccessible DLL in the generated portable test directory. Teardown
+must wait for child-process completion and bounded filesystem cleanup before the
+candidate artifact can be retained. Linux and macOS jobs passed.
+
+Next unfinished step: finish the Windows package test teardown and retain its
+validated review artifacts. Then complete the
 review handoff in PR #94. Merge, stable publication and deployed-site verification
 remain explicitly blocked on the maintainer's green light.
