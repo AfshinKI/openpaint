@@ -64,6 +64,13 @@ Paste as New Layer and a connected radial fill. The gradient example changes
 only the sun in the layered landscape. The download buttons continue to use
 GitHub's latest stable release. [Capture provenance](../docs/assets/README.md)
 
+The screenshot section shows the standalone capture toolbar with its settings
+expanded in both themes (603 × 104). The 1600 × 1200 area chooser shows the
+generated landscape with the selected rectangle and its four resize grips.
+Both toolbar images were decoded at their declared dimensions in Chromium at
+1440 × 1000 and 390 × 844. The browser's light and dark color preferences
+selected the corresponding toolbar image at both widths.
+
 The 1440 × 1000 desktop and 390 × 844 mobile previews were visually checked in
 Chromium. Both layouts fit the viewport, all screenshots loaded, in-page links
 resolved and the FAQ opened with Enter. The build and the release-manifest

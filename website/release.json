@@ -1,7 +1,7 @@
 {
   "version": "3.1.0",
-  "application_source": "9cc73b5fb0dc7079c6cef7b71dc0ba14fcfd676d",
-  "capture_method": "Qt 6.12.1 Release build from a clean git archive. The websiteReleasePreview harness ran on authenticated Xvfb with Mesa OpenGL, generated four-layer artwork and a staged gradient. Both themes use glass at 40% surface opacity.",
+  "application_source": "00cb579f13bd370808e97e50fbe2f6adf0dfa608",
+  "capture_method": "Qt 6.12.1 Release websiteReleasePreview on authenticated 1600 × 1200 Xvfb with Mesa OpenGL and generated artwork. The editor uses glass at 40% surface opacity in both themes.",
   "screenshots": [
     "openpaint-3.1.0-background-removal-light.png",
     "openpaint-3.1.0-brush-settings-dark.png",
@@ -23,6 +23,9 @@
     "openpaint-3.1.0-paste-layer-light.png",
     "openpaint-3.1.0-resize-light.png",
     "openpaint-3.1.0-save-as-light.png",
+    "openpaint-3.1.0-screenshot-area-dark.png",
+    "openpaint-3.1.0-screenshot-toolbar-dark.png",
+    "openpaint-3.1.0-screenshot-toolbar-light.png",
     "openpaint-3.1.0-selection-rotation-light.png",
     "openpaint-3.1.0-shape-outline-dark.png",
     "openpaint-3.1.0-shape-outline-light.png",
@@ -36,5 +39,15 @@
     1449,
     1008
   ],
-  "presentation": "Actual app client-window captures; 22px antialiased transparent outer corners; original UI pixels preserved"
+  "presentation": "Application client-window captures. The editor uses a 22 px antialiased outer corner mask; auxiliary capture windows use a 6 px outer corner mask.",
+  "auxiliary_capture_sizes": {
+    "screenshot-toolbar": [
+      603,
+      104
+    ],
+    "screenshot-area": [
+      1600,
+      1200
+    ]
+  }
 }
