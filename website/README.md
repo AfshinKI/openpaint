@@ -44,7 +44,7 @@ Keep plain copy, rounded controls and soft translucent surfaces; preserve contra
 and visible keyboard focus. App screenshots remain real captures, not mockups.
 A matching version number is not proof of accurate images: inspect every capture.
 
-## v3 release preview
+## v3.0 release preview
 
 The page uses 23 v3.0.0 captures from source
 `6d1b1954449d1c466402df570d692ba999b55f5d`; see [image provenance](../docs/assets/README.md).
@@ -56,3 +56,15 @@ Final native checks and stable publication remain recorded in
 The staged page was visually checked at 1440×1000 and 390×844, including the
 Windows download guidance and keyboard-operated Updates FAQ. No horizontal
 overflow, broken loaded images or invalid internal anchors were found.
+
+## v3.1 release preview
+
+The 3.1 preview shows the live brush sample, selection rotation, caption border,
+Paste as New Layer and a connected radial fill. The gradient example changes
+only the sun in the layered landscape. The download buttons continue to use
+GitHub's latest stable release. [Capture provenance](../docs/assets/README.md)
+
+The 1440 × 1000 desktop and 390 × 844 mobile previews were visually checked in
+Chromium. Both layouts fit the viewport, all screenshots loaded, in-page links
+resolved and the FAQ opened with Enter. The build and the release-manifest
+regression test passed. Public deployment verification follows publication.

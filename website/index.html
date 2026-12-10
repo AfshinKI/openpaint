@@ -27,10 +27,10 @@
     <p class="lead">A familiar paint app for Linux, macOS and Windows.</p>
     <p class="description">Draw, add text and make quick image edits.<br>Free and open source. No account needed.</p>
     <a class="button" href="#download">Download OpenPaint</a>
-    <p class="caption">Version 3 adds richer brushes, layer controls, printing and Windows downloads.</p>
+    <p class="caption">Version 3.1 adds smoother strokes, precise selection rotation and fills that follow a boundary.</p>
     <figure class="hero-shot">
-      <img src="assets/openpaint-3.0.0-light.png" alt="OpenPaint 3.0.0 in light mode with a mountain drawing and translucent workspace" width="1449" height="1008" fetchpriority="high">
-      <figcaption>OpenPaint 3.0.0 · Light mode · Glass at 40% surface opacity.</figcaption>
+      <img src="assets/openpaint-3.1.0-light.png" alt="OpenPaint 3.1.0 in light mode with a mountain drawing and translucent workspace" width="1449" height="1008" fetchpriority="high">
+      <figcaption>OpenPaint 3.1.0 · Light mode · Glass at 40% surface opacity.</figcaption>
     </figure>
   </section>
   <nav class="section-nav" aria-label="Feature sections">
@@ -40,9 +40,9 @@
     <h2 id="tools-title">The tools you need for everyday edits</h2>
     <p class="section-intro">Use a pencil or brush, fill connected or matching colors, add shapes and text, or select part of an image. Pixel rulers, an optional grid, alignment guides and a navigator help place your edits.</p>
     <div class="tool-grid">
-      <article><img src="assets/brush.svg" alt="" width="36" height="36"><h3>Draw and paint</h3><p>Choose from nine brush styles; adjust size, opacity, hardness, flow, spacing and stabilization. Save your settings as named presets.</p></article>
-      <article><img src="assets/text.svg" alt="" width="36" height="36"><h3>Add text and shapes</h3><p>Mix fonts and styles within a caption, or draw lines, splines, arrows and other shapes.</p></article>
-      <article><img src="assets/selection.svg" alt="" width="36" height="36"><h3>Select and move</h3><p>Use rectangle, free-form or exact-color wand selection to copy, cut and move part of an image.</p></article>
+      <article><img src="assets/brush.svg" alt="" width="36" height="36"><h3>Draw and paint</h3><p>Choose from nine brush styles. Watch the sample stroke as you adjust the tip, flow and stabilization, then save a preset.</p></article>
+      <article><img src="assets/text.svg" alt="" width="36" height="36"><h3>Add text and shapes</h3><p>Give a mixed-font caption a solid or patterned border in your choice of color and width. Draw lines, splines, arrows and other shapes.</p></article>
+      <article><img src="assets/selection.svg" alt="" width="36" height="36"><h3>Select and move</h3><p>Drag a selection from inside to move it. Rotate using its handle or enter an exact angle in Selection Options.</p></article>
       <article><img src="assets/layers.svg" alt="" width="36" height="36"><h3>Work in layers</h3><p>Blend with six modes, organize named groups and lock pixels, position or alpha. Save an editable OpenRaster project, with undo and redo along the way.</p></article>
     </div>
   </section>
@@ -50,10 +50,10 @@
     <h2 id="theme-title">Light and dark mode</h2>
     <p>Choose a theme in Settings, or follow your system theme.</p>
     <div class="theme-pair">
-      <figure><img src="assets/openpaint-3.0.0-light.png" alt="OpenPaint 3.0.0 in light mode with generated landscape artwork" width="1449" height="1008" loading="lazy"><figcaption>Light mode</figcaption></figure>
-      <figure><img src="assets/openpaint-3.0.0-dark.png" alt="OpenPaint 3.0.0 in dark mode with the same landscape artwork" width="1449" height="1008" loading="lazy"><figcaption>Dark mode</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-light.png" alt="OpenPaint 3.1.0 in light mode with generated landscape artwork" width="1449" height="1008" loading="lazy"><figcaption>Light mode</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-dark.png" alt="OpenPaint 3.1.0 in dark mode with the same landscape artwork" width="1449" height="1008" loading="lazy"><figcaption>Dark mode</figcaption></figure>
     </div>
-    <p class="caption">Captured from the OpenPaint 3.0.0 UI with glass enabled at 40% surface opacity, over a staged original gradient backdrop. These isolated UI captures use a staged backdrop; desktop blur requires a supported compositor.</p>
+    <p class="caption">Captured from the OpenPaint 3.1.0 UI with glass enabled at 40% surface opacity, over a staged original gradient backdrop. The capture harness uses real application controls and generated artwork.</p>
   </section>
   <section class="brushes section" id="brushes" aria-labelledby="brush-title">
     <div class="section-heading"><h2 id="brush-title">Brushes</h2><p>From a thin pencil line to a broad marker stroke.<br>Control the tip, spacing, flow and stabilization. Save a preset for your next drawing.</p></div>
@@ -63,40 +63,42 @@
       <div><svg viewBox="0 0 240 100" aria-hidden="true"><path d="M20 65 Q60 15 100 51 T220 35" fill="none" stroke="#d49232" stroke-width="25" stroke-linecap="square" opacity=".8"/></svg><span>Marker</span></div>
     </div>
     <p class="caption">Illustrations of stroke size; actual brush textures vary by style.</p>
-    <figure><img src="assets/openpaint-3.0.0-brush-settings-light.png" alt="Brush settings with hardness, spacing, stabilization, flow and saved presets" width="1449" height="1008" loading="lazy"><figcaption>Brush settings</figcaption></figure>
+    <figure><img src="assets/openpaint-3.1.0-brush-settings-light.png" alt="Live stroke sample above the brush settings and saved presets" width="1449" height="1008" loading="lazy"><figcaption>Preview a brush stroke</figcaption></figure>
     <p>Choose a round or square eraser. Its outline shows the area it will clear at the current zoom, and adjusting Size shows the same outline at the center of your canvas.</p>
-    <figure><img src="assets/openpaint-3.0.0-eraser-square-dark.png" alt="Square eraser with a centered size preview in the dark workspace" width="1449" height="1008" loading="lazy"><figcaption>Square eraser size preview</figcaption></figure>
+    <figure><img src="assets/openpaint-3.1.0-eraser-square-dark.png" alt="Square eraser with a centered size preview in the dark workspace" width="1449" height="1008" loading="lazy"><figcaption>Square eraser size preview</figcaption></figure>
   </section>
   <section class="feature-row section" id="colors" aria-labelledby="color-title">
     <div class="feature-copy"><h2 id="color-title">Colors</h2><p>Choose from the palette, pick a color from your image, or enter a precise HEX, RGB or HSV value.</p><p>Drag a linear or radial gradient between your foreground and background colors. Use light or dark mode, and adjust the app’s glass appearance in Settings.</p><a href="https://github.com/AfshinKI/openpaint/blob/main/docs/FEATURES.md">See all current features <span aria-hidden="true">›</span></a></div>
-    <figure><img src="assets/openpaint-3.0.0-colors-dark.png" alt="The OpenPaint color editor in dark mode" width="1449" height="1008" loading="lazy"><figcaption>OpenPaint 3.0.0 · Color editor in dark mode.</figcaption></figure>
+    <figure><img src="assets/openpaint-3.1.0-colors-dark.png" alt="The OpenPaint color editor in dark mode" width="1449" height="1008" loading="lazy"><figcaption>OpenPaint 3.1.0 · Color editor in dark mode.</figcaption></figure>
   </section>
   <section class="feature-row reverse section" id="editing" aria-labelledby="edit-title">
     <div class="feature-copy"><h2 id="edit-title">Crop, resize and rotate</h2><p>Remove the edges of an image, change its dimensions, or flip and rotate it. Pasting a larger image grows the canvas automatically. Use the zoom slider and right-drag to pan while working on small details.</p><p>Open and export PNG, JPEG, BMP, WebP, TIFF and ICO. Rasterize static SVG on import; export PDF or exact black/white 1-bit PNG and BMP copies. Keep editable layers in OpenRaster (.ora), or save a flat drawing as PNG.</p></div>
-    <figure><img src="assets/openpaint-3.0.0-resize-light.png" alt="OpenPaint with the resize dialog open" width="1449" height="1008" loading="lazy"><figcaption>OpenPaint 3.0.0 · Resize controls in light mode.</figcaption></figure>
+    <figure><img src="assets/openpaint-3.1.0-resize-light.png" alt="OpenPaint with the resize dialog open" width="1449" height="1008" loading="lazy"><figcaption>OpenPaint 3.1.0 · Resize controls in light mode.</figcaption></figure>
   </section>
   <section class="theme-preview section" aria-labelledby="formats-title">
     <h2 id="formats-title">More ways to save and fill</h2>
-    <p>Save an editable project or export an image copy, including monochrome PNG/BMP with no gray edges or dithering. Preview and print the visible image fitted to one page. If you omit the filename extension, OpenPaint uses your selected format. Fill one connected area or replace matching colors across the active layer.</p>
+    <p>Save an editable project or export an image copy, including monochrome PNG/BMP with no gray edges or dithering. Preview and print the visible image fitted to one page. If you omit the filename extension, OpenPaint uses your selected format. Fill a connected area with a linear or radial gradient. Replace Matching Color recolors matching pixels across the active layer.</p>
     <div class="theme-pair">
-      <figure><img src="assets/openpaint-3.0.0-formats-light.png" alt="OpenPaint export format menu with TIFF, ICO, PDF and monochrome output" width="1449" height="1008" loading="lazy"><figcaption>Image formats and PDF</figcaption></figure>
-      <figure><img src="assets/openpaint-3.0.0-fill-modes-light.png" alt="OpenPaint fill menu offering a connected area or matching colors" width="1449" height="1008" loading="lazy"><figcaption>Fill modes</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-formats-light.png" alt="OpenPaint export format menu with TIFF, ICO, PDF and monochrome output" width="1449" height="1008" loading="lazy"><figcaption>Image formats and PDF</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-gradient-area-light.png" alt="Connected-area gradient enabled after shading the sun in the landscape" width="1449" height="1008" loading="lazy"><figcaption>Radial fill inside a boundary</figcaption></figure>
     </div>
   </section>
   <section class="theme-preview section" aria-labelledby="shapes-title">
-    <h2 id="shapes-title">Turn shapes into place</h2>
-    <p>Drag the rotation grip beneath an active shape. Hold Shift for 15-degree steps, and choose solid, dashed, dotted, dash-dot or dash-dot-dot outlines before applying the shape.</p>
+    <h2 id="shapes-title">Rotate selections and frame a caption</h2>
+    <p>Drag the rotation grip on a shape or selection. Hold Shift for 15-degree steps or enter an exact selection angle. Choose a solid or patterned line for a shape or text box.</p>
     <div class="theme-pair">
-      <figure><img src="assets/openpaint-3.0.0-shape-rotation-light.png" alt="A rotated dashed shape with move and rotation grips in light mode" width="1449" height="1008" loading="lazy"><figcaption>Rotate a shape</figcaption></figure>
-      <figure><img src="assets/openpaint-3.0.0-shape-outline-dark.png" alt="The shape outline menu offering no outline and five line patterns in dark mode" width="1449" height="1008" loading="lazy"><figcaption>Choose an outline</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-shape-rotation-light.png" alt="A rotated dashed shape with move and rotation grips in light mode" width="1449" height="1008" loading="lazy"><figcaption>Rotate a shape</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-shape-outline-dark.png" alt="The shape outline menu offering no outline and five line patterns in dark mode" width="1449" height="1008" loading="lazy"><figcaption>Choose an outline</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-selection-rotation-light.png" alt="A rotated pixel selection with a rotation handle over a mountain ridge" width="1449" height="1008" loading="lazy"><figcaption>Rotate selected pixels</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-text-border-dark.png" alt="Caption with a gold border and the text box border settings in dark mode" width="1449" height="1008" loading="lazy"><figcaption>Set a caption border</figcaption></figure>
     </div>
   </section>
   <section class="theme-preview section" aria-labelledby="layers-title">
     <h2 id="layers-title">Organize and navigate your artwork</h2>
-    <p>Use pass-through layer groups, six blend modes and pixel, position or alpha protection. Shared image data lets layer-property history use less memory. Turn on a canvas grid and click or drag the navigator to reach small details.</p>
+    <p>Paste a screenshot as a new layer at the corner of the visible canvas. Organize layers into groups, choose a blend mode and protect pixels, position or alpha. Click or drag in the navigator to reach a detail while zoomed in. <a href="assets/openpaint-3.1.0-paste-layer-light.png">View Paste as New Layer in the Edit menu</a>.</p>
     <div class="theme-pair">
-      <figure><img src="assets/openpaint-3.0.0-layer-properties-dark.png" alt="Layer properties with blending, grouping and three locks" width="1449" height="1008" loading="lazy"><figcaption>Layer properties</figcaption></figure>
-      <figure><img src="assets/openpaint-3.0.0-grid-navigator-light.png" alt="A zoomed canvas with grid lines and navigator thumbnail" width="1449" height="1008" loading="lazy"><figcaption>Grid and navigator</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-layer-properties-dark.png" alt="Layer properties with blending, grouping and three locks" width="1449" height="1008" loading="lazy"><figcaption>Layer properties</figcaption></figure>
+      <figure><img src="assets/openpaint-3.1.0-grid-navigator-light.png" alt="A zoomed canvas with grid lines and navigator thumbnail" width="1449" height="1008" loading="lazy"><figcaption>Grid and navigator</figcaption></figure>
     </div>
     <p>Remove a plain background using border-connected color matching. It runs locally and is undoable; it is best for simple backgrounds, not complex subject cutouts.</p>
   </section>

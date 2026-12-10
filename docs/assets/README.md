@@ -227,3 +227,32 @@ verification follow the final protected CI and stable release workflow.
 The staged page was visually checked at 1440×1000 and 390×844, including the
 Windows download guidance and keyboard-operated Updates FAQ. No horizontal
 overflow, broken loaded images or invalid internal anchors were found.
+
+## v3.1.0 website and README captures
+
+All 27 `openpaint-3.1.0-*.png` images were generated on 2026-12-10 UTC from a
+clean archive of application source `9cc73b5fb0dc7079c6cef7b71dc0ba14fcfd676d`.
+The Qt 6.12.1 Release build ran `websiteReleasePreview` on a private authenticated
+1600 × 1200 Xvfb display with Mesa OpenGL on Linux x86_64. The harness checked
+that glass was active at 40% surface opacity. Its generated four-layer landscape,
+staged gradient backdrop and temporary settings isolate the demonstration from
+the desktop. The artwork, icons and backdrop use the project's GPL-3.0-or-later
+license.
+
+The harness captured the actual 1449 × 1008 client window and applied its 22 px
+rounded corner mask at 4× resolution. Review covered every image, including the
+brush sample, the selection rotation grip, the caption border dialog, Paste as
+New Layer, and the connected radial gradient confined to the sun. All four
+corners have transparent alpha, the interior is opaque, and the PNG files
+contain only IHDR, pHYs, IDAT and IEND chunks. The source-harness capture took
+10.532 seconds. [Release manifest](../../website/release.json)
+
+To reproduce, build `openpaint_shell_tests` in Release configuration from the
+recorded source. On an isolated X11 display, run the following with the capture
+directory set to an empty output folder.
+
+```sh
+OPENPAINT_RELEASE_GLASS=1 OPENPAINT_CAPTURE_DIR="$PWD/captures" \
+QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=opengl \
+LIBGL_ALWAYS_SOFTWARE=1 build/release/openpaint_shell_tests websiteReleasePreview
+```
