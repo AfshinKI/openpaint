@@ -273,6 +273,7 @@ if(BUILD_TESTING)
     add_shell_tests(shell-controls
         brushSettingsWorkflow
         shapeRotationHandle
+        selectionAngleKeyboard
         dashedOutlineMenu
         brushMainActivation
         ribbonShapeKeyboard

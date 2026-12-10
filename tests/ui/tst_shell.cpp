@@ -16,6 +16,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QInputMethodEvent>
+#include <QLocale>
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
@@ -3734,6 +3735,61 @@ class ShellTest : public QObject {
         QTest::keyClick(window, Qt::Key_Escape);
         QCOMPARE(editor->selectionRect(), QRect(200, 180, 120, 60));
         QVERIFY(!editor->dirty());
+    }
+    void selectionAngleKeyboard_data() {
+        QTest::addColumn<Qt::Key>("finishKey");
+        QTest::addColumn<bool>("existingPreview");
+        QTest::newRow("return") << Qt::Key_Return << false;
+        QTest::newRow("keypad-enter") << Qt::Key_Enter << true;
+        QTest::newRow("escape-preview") << Qt::Key_Escape << true;
+        QTest::newRow("escape-unapplied-input") << Qt::Key_Escape << false;
+    }
+    void selectionAngleKeyboard() {
+        QFETCH(Qt::Key, finishKey);
+        QFETCH(bool, existingPreview);
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* options = window->findChild<QObject*>("selectionOptions");
+        auto* angle = window->findChild<QObject*>("selectionAngle");
+        QVERIFY(editor && options && angle);
+        auto* input = qvariant_cast<QQuickItem*>(angle->property("contentItem"));
+        QVERIFY(input);
+        const QLocale locale(finishKey == Qt::Key_Enter ? QLocale::German : QLocale::English);
+        QVERIFY(angle->setProperty("locale", QVariant::fromValue(locale)));
+        const QImage blank = editor->image();
+        editor->setTool(Editor::Tool::Pencil);
+        editor->begin({202, 185}, false);
+        editor->extend({224, 198});
+        editor->endGesture();
+        const QImage before = editor->image();
+        QVERIFY(before != blank);
+        editor->setTool(Editor::Tool::Select);
+        const QRect originalBounds(200, 180, 120, 60);
+        editor->selectRect(200, 180, 120, 60);
+        editor->setSelectionRotation(12.5);
+        const QImage expected = editor->image();
+        QVERIFY(expected != before);
+        editor->cancel();
+        if (existingPreview)
+            editor->setSelectionRotation(15);
+        QVERIFY(QMetaObject::invokeMethod(options, "open"));
+        QTRY_VERIFY(options->property("opened").toBool());
+        input->forceActiveFocus();
+        keyClick(Qt::Key_A, Qt::ControlModifier);
+        for (char key : locale.toString(12.5, 'f', 1).toLatin1())
+            keyClick(key);
+        keyClick(finishKey);
+        QTRY_VERIFY(!options->property("visible").toBool());
+        QVERIFY(!editor->floatingActive());
+        if (finishKey == Qt::Key_Escape) {
+            QCOMPARE(editor->selectionRect(), originalBounds);
+            QCOMPARE(editor->image(), before);
+        } else {
+            QCOMPARE(editor->image(), expected);
+            editor->undo();
+            QCOMPARE(editor->image(), before);
+        }
+        editor->undo();
+        QCOMPARE(editor->image(), blank);
     }
     void toolIconCursors() {
         auto* editor = window->findChild<Editor*>("editor");

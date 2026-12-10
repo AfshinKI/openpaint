@@ -12,6 +12,15 @@ PaintDialog {
     anchors.centerIn: parent
     standardButtons: Dialog.Close
     width: 360
+    Shortcut {
+        sequence: "Escape"
+        enabled: dialog.opened && dialog.activeFocus
+        onActivated: {
+            dialog.close();
+            if (dialog.editor.floatingActive)
+                dialog.editor.cancel();
+        }
+    }
     GridLayout {
         columns: 2
         Label {
@@ -65,6 +74,7 @@ PaintDialog {
             color: Theme.text
         }
         PaintSpinBox {
+            id: angle
             objectName: "selectionAngle"
             Accessible.name: qsTr("Selection rotation in degrees")
             from: -1800
@@ -76,10 +86,27 @@ PaintDialog {
                 bottom: -180
                 top: 180
                 decimals: 1
+                locale: angle.locale.name
             }
             textFromValue: (value, locale) => (value / 10).toLocaleString(locale, 'f', 1)
             valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text) * 10)
-            onValueModified: dialog.editor.selectionRotation = value / 10
+            onValueModified: {
+                if (dialog.opened)
+                    dialog.editor.selectionRotation = value / 10;
+            }
+            Connections {
+                target: angle.contentItem as TextInput
+                function onAccepted() {
+                    const input = angle.contentItem as TextInput;
+                    const degrees = angle.valueFromText(input.text, angle.locale) / 10;
+                    dialog.editor.selectionRotation = degrees;
+                    if (Math.abs(dialog.editor.selectionRotation - degrees) > 0.001)
+                        return;
+                    dialog.close();
+                    if (dialog.editor.floatingActive)
+                        dialog.editor.commitPreview();
+                }
+            }
         }
     }
 }
