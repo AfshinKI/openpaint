@@ -170,3 +170,10 @@ checked against their official GitHub release asset SHA-256 metadata. The manife
 records the corresponding upstream target commits; linuxdeploy retained its source
 commit, while appimagetool advanced to 11d54c9. Cache and download mismatch
 rejection remain unchanged. Packaging CI must pass before release promotion.
+
+On 2026-12-10 all four packaging downloads matched their official GitHub
+release asset SHA-256 digests. The December 1 linuxdeploy rebuild changed
+the x86_64 binary while using the same pinned source commit, `07333c6e`.
+The other three tools matched their existing pins.
+[linuxdeploy asset metadata](https://api.github.com/repos/linuxdeploy/linuxdeploy/releases/assets/817816807)
+and [upstream build](https://github.com/linuxdeploy/linuxdeploy/actions/runs/46668631235).

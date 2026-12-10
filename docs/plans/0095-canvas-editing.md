@@ -105,6 +105,10 @@ desktop. The native Windows clipboard suite uses generated DIB and PNG payloads.
 
 - Qt 6.12.1 development build, 26 CTest suites, format-check and QML lint passed.
   The 73 Python tooling tests, repository checks and website staging also passed.
+- The GCC AddressSanitizer and UndefinedBehaviorSanitizer build passed all 26
+  suites with a private, disconnected CUPS endpoint. With the host printer
+  connection, the printing assertions passed and LeakSanitizer reported 280
+  bytes in the system CUPS printer-description cache at exit.
 - Four shell workflows covered clipboard paste, rotation, text borders and brush
   settings on a private X11 display at 125% and 200% scale.
 - The Release capture harness generated 27 images from the application-source
