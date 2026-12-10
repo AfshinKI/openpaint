@@ -658,3 +658,18 @@ remain manual; Linux system packages and Flatpak retain package ownership. These
 are candidate behaviors; native acceptance is tracked in the
 [update plan](plans/0092-v3-automatic-updates.md) and
 [macOS plan](plans/0094-macos-automatic-updates.md).
+
+## Image → Screenshot
+
+The camera button opens a small standalone toolbar and hides the editor.
+Choose **Area**, **Monitor**, or **All monitors**. Settings offer a capture
+delay and a destination. The default copies the shot and pastes it into the
+active layer at the visible canvas origin. **New layer** pastes above the
+active layer and opens Layers. **Clipboard only** keeps the document intact.
+The toolbar remembers these choices until OpenPaint closes.
+
+Capture hides the toolbar before acquiring the image. Area uses a frozen
+desktop overview. Drag to draw a rectangle, then move it from inside or drag a
+corner to resize. Arrow keys move it and Shift+arrow keys resize it. Confirm
+the selection to take the shot. Monitor lets you select one display. On Wayland, the desktop asks which screens may be shared. Cancel or
+Escape returns to the drawing. Each successful paste is a single undo step.

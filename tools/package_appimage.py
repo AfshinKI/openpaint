@@ -13,6 +13,14 @@ import tarfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+# The portal passes a socket. PipeWire still loads its supported client modules at runtime.
+CAPTURE_MODULES = (
+    'pipewire-0.3/libpipewire-module-protocol-native.so',
+    'pipewire-0.3/libpipewire-module-client-node.so',
+    'spa-0.2/support/libspa-support.so',
+    'spa-0.2/support/libspa-dbus.so',
+)
+CAPTURE_ROOT = Path('usr/lib/openpaint-capture')
 
 
 def digest(path: Path) -> str:
@@ -55,7 +63,16 @@ def license_files(archive: Path, destination: Path) -> None:
                 shutil.copyfileobj(src, out)
 
 
-def audit(appdir: Path, private_prefixes: list[bytes]) -> list[dict]:
+def stage_capture_runtime(appdir: Path, system_lib: Path) -> None:
+    capture = appdir / CAPTURE_ROOT
+    for relative in CAPTURE_MODULES:
+        target = capture / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(system_lib / relative, target)
+    shutil.copyfile(ROOT / 'packaging/pipewire/client.conf', capture / 'client.conf')
+
+
+def audit(appdir: Path, private_prefixes: list[bytes], require_capture: bool = False) -> list[dict]:
     records = []
     for path in sorted(appdir.rglob('*')):
         if path.is_symlink():
@@ -80,15 +97,26 @@ def audit(appdir: Path, private_prefixes: list[bytes]) -> list[dict]:
                      'usr/plugins/wayland-shell-integration/libxdg-shell.so']:
         if not (appdir / required).is_file():
             raise ValueError('Missing runtime component: ' + required)
+    capture = appdir / CAPTURE_ROOT
+    if require_capture:
+        for relative in (*CAPTURE_MODULES, 'client.conf'):
+            if not (capture / relative).is_file():
+                raise ValueError('Missing PipeWire capture component: ' + relative)
+        if not (appdir / 'usr/lib/libpipewire-0.3.so.0').is_file():
+            raise ValueError('Missing bundled PipeWire client library')
     return records
 
 
 def system_packages(appdir: Path) -> list[dict]:
     result = {}
-    for library in sorted((appdir / 'usr/lib').glob('*.so*')):
+    libraries = list((appdir / 'usr/lib').glob('*.so*'))
+    libraries.extend((appdir / CAPTURE_ROOT).rglob('*.so'))
+    for library in sorted(libraries):
         if library.name.startswith(('libQt6', 'libicu')):
             continue
-        matches = subprocess.run(['dpkg-query', '-S', '*/' + library.name], capture_output=True, text=True, check=True)
+        system_name = library.relative_to(appdir / CAPTURE_ROOT) if library.is_relative_to(appdir / CAPTURE_ROOT) else library.name
+        matches = subprocess.run(['dpkg-query', '-S', '*/x86_64-linux-gnu/' + str(system_name)],
+                                 capture_output=True, text=True, check=True)
         packages = sorted({line.split(': /')[0] for line in matches.stdout.splitlines() if ': /' in line})
         packages = [package for package in packages if not ':' in package or package.endswith(':amd64')]
         if len(packages) != 1:
@@ -162,10 +190,24 @@ def main() -> None:
     # Explicitly include Wayland helpers and the TLS backend needed for release checks.
     for directory in ['wayland-graphics-integration-client', 'wayland-shell-integration', 'wayland-decoration-client', 'tls', 'printsupport', 'imageformats']:
         shutil.copytree(qt / 'plugins' / directory, appdir / 'usr/plugins' / directory)
-    run([cache / 'linuxdeploy-x86_64.AppImage', '--appdir', appdir, '--plugin', 'qt',
+    if args.kind == 'system':
+        capture_args = ['--exclude-library', 'libpipewire-0.3.so*']
+    else:
+        system_lib = Path('/usr/lib/x86_64-linux-gnu')
+        stage_capture_runtime(appdir, system_lib)
+        capture_args = ['--library', system_lib / 'libpipewire-0.3.so.0',
+                        '--deploy-deps-only', appdir / CAPTURE_ROOT,
+                        '--exclude-library', 'libpipewire-module-*.so']
+    run([cache / 'linuxdeploy-x86_64.AppImage', '--appdir', appdir, '--plugin', 'qt', *capture_args,
          '--library', '/usr/lib/x86_64-linux-gnu/libOpenGL.so.0',
          '--library', '/usr/lib/x86_64-linux-gnu/libssl.so.3',
          '--library', '/usr/lib/x86_64-linux-gnu/libcrypto.so.3'])
+    if args.kind != 'system':
+        # Ubuntu's client-node module otherwise searches a host directory first.
+        for relative in CAPTURE_MODULES:
+            module = appdir / CAPTURE_ROOT / relative
+            libdir = os.path.relpath(appdir / 'usr/lib', module.parent)
+            run(['patchelf', '--set-rpath', '$ORIGIN:$ORIGIN/' + libdir, module])
     launcher = appdir / 'AppRun'
     launcher.unlink()
     shutil.copyfile(ROOT / 'packaging/AppRun', launcher)
@@ -201,7 +243,7 @@ def main() -> None:
     private_prefixes = [] if Path.home() == Path('/root') else [str(Path.home()).encode()]
     if len(ROOT.parts) > 2:
         private_prefixes.append(str(ROOT).encode())
-    files = audit(appdir, private_prefixes)
+    files = audit(appdir, private_prefixes, require_capture=args.kind != 'system')
     commit = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
     inventory = {'version': version, 'source_commit': commit, 'architecture': 'x86_64', 'qt': '6.12.1', 'icu': '73.2',
                  'tools': tools, 'upstreamSources': sources, 'notices': notices, 'systemPackages': packages,

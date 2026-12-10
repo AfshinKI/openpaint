@@ -73,6 +73,21 @@ ApplicationWindow {
         id: printError
         title: qsTr("Printing")
     }
+    ScreenshotTool {
+        id: screenshotTool
+        objectName: "screenshotToolbar"
+        editorWindow: window
+        editor: window.editorController
+        onLayerAdded: window.layersVisible = true
+        onCaptureError: function (message) {
+            screenshotError.text = message;
+            screenshotError.open();
+        }
+    }
+    MessageDialog {
+        id: screenshotError
+        title: qsTr("Screenshot")
+    }
     Action {
         id: printAction
         text: qsTr("Print…")
@@ -180,6 +195,11 @@ ApplicationWindow {
             editor.saveFile(editor.fileUrl);
     }
     onClosing: function (close) {
+        if (screenshotTool.sessionActive) {
+            close.accepted = false;
+            screenshotTool.cancelCapture();
+            return;
+        }
         if (editor.busy) {
             close.accepted = false;
             return;
@@ -207,7 +227,7 @@ ApplicationWindow {
         repeat: true
         running: Appearance.welcomePending && !welcomeDialog.visible
         onTriggered: {
-            if (!window.Overlay.overlay.visible && !editor.busy && !editor.interactionActive)
+            if (window.visible && !window.Overlay.overlay.visible && !editor.busy && !editor.interactionActive)
                 welcomeDialog.open();
         }
     }
@@ -395,7 +415,8 @@ ApplicationWindow {
     Connections {
         target: editor
         function onErrorChanged() {
-            errorDialog.open();
+            if (!screenshotTool.sessionActive)
+                errorDialog.open();
         }
         function onSaved(success: bool) {
             if (success && !editor.dirty)
@@ -408,6 +429,11 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: editor.loading
         onActivated: editor.cancelIo()
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: screenshotTool.waitingForClipboard
+        onActivated: screenshotTool.cancelCapture()
     }
     Action {
         id: newAction
@@ -1326,12 +1352,22 @@ ApplicationWindow {
                     IconButton {
                         Layout.row: 0
                         Layout.column: 2
-                        Layout.rowSpan: 2
                         flat: true
                         symbol: "invert-colors"
                         ribbonIcon: true
                         objectName: "invertColorsButton"
                         action: invertColorsAction
+                    }
+                    IconButton {
+                        Layout.row: 1
+                        Layout.column: 2
+                        flat: true
+                        symbol: "screenshot"
+                        ribbonIcon: true
+                        objectName: "screenshotButton"
+                        text: qsTr("Take screenshot")
+                        enabled: !screenshotTool.sessionActive && !editor.busy && !editor.interactionActive && !window.documentOptionsOpen
+                        onClicked: screenshotTool.openToolbar(canvas.pasteOrigin())
                     }
                 }
                 Label {

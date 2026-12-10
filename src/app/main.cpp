@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/Editor.h"
 #include "platform/AppInfo.h"
+#include "platform/ScreenCapture.h"
 #include "platform/WindowStartup.h"
 #include "updates/MacUpdate.h"
 #include "updates/PortableUpdate.h"
@@ -40,6 +41,9 @@ class FinderOpenEvents : public QObject {
 #endif
 
 int main(int argc, char* argv[]) {
+#ifdef Q_OS_LINUX
+    openpaint::configurePortableCaptureRuntime();
+#endif
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
     if (!PortableUpdate::initializeProcess() || !WindowsUpdate::initializeProcess() ||
         !MacUpdate::initializeProcess())

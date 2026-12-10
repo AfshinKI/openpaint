@@ -54,6 +54,7 @@ OpenPaint requirement, not a claim about Microsoft behavior.
 | F25 | Linux/macOS/Windows installers, portable downloads and Updates screen | Platform product choice | M2–M5 | Updates screen, bounded manual and default-on startup/daily release checks ([plan 0037](plans/0037-release-notifications.md)) and install metadata implemented in [plan 0024](plans/0024-install-updates.md); AppImage recipe in [plan 0025](plans/0025-appimage-package.md); Flatpak recipe in [plan 0026](plans/0026-flatpak-package.md); alpha downloads and validation in [plan 0027](plans/0027-alpha-release.md); Ubuntu DEB installer in [plan 0030](plans/0030-debian-installer.md); v1.0.0 publication and Ubuntu 24.04 GNOME/X11 evidence in [plan 0031](plans/0031-stable-release.md); Apple silicon DMG and native glass shipped in [v2](plans/0062-macos-v2-release.md); the v3 candidate adds Windows packaging and unsigned automatic staging for eligible stable Linux portable, Windows and macOS installations, with native updater tests recorded and final package acceptance pending; [update plan](plans/0092-v3-automatic-updates.md). Signed automatic installation remains M5. |
 | F26 | Privacy controls, metadata removal, accessible keyboard UI | Product choice | M1–M5 | In progress: offline PNG metadata removal, keyboard lifecycle, accessible names/roles and GNOME portal workflow tested; see [desktop workflow](plans/0008-keyboard-desktop-workflow.md); Orca usability certification remains M4. |
 | F27 | Native printing and preview | Product choice; reference details need observation | M4 | v3 candidate: frozen visible composite fitted to one page, with Linux, macOS and Windows cancellation/PDF tests. Installed-package and physical-printer acceptance remain pending; [print plan](plans/0090-v3-formats-print.md). |
+| F28 | Desktop screenshot into the canvas or clipboard | Product choice informed by GNOME screenshot controls | M4 | Implemented on the 3.1 branch; [acceptance and platform evidence](plans/0096-screenshot-tool.md). |
 
 No percentage-complete claim until each row has a finite acceptance checklist.
 Move through Planned → In progress → Implemented → Verified, linking the feature
@@ -285,3 +286,10 @@ The implementation adds:
 
 These are development scope statements, not release/platform certification.
 The maintainer has authorized protected merge and publication after successful checks.
+
+## Screenshot capture
+
+The 3.1 branch adds a screenshot button to the Image group with area, monitor
+and whole-desktop capture, delayed capture, clipboard delivery and undoable
+paste on the current layer or a new layer. See the [capture plan and platform
+evidence](plans/0096-screenshot-tool.md).

@@ -186,3 +186,16 @@ Development builds, Linux package-managed installations and unsafe/shared/read-o
 locations retain manual/package-manager installation. See
 [update acceptance and limits](plans/0092-v3-automatic-updates.md) and
 [macOS authority and lifecycle](plans/0094-macos-automatic-updates.md).
+
+## User-initiated screenshot capture
+
+The Image toolbar captures only after the user presses Capture. OpenPaint
+keeps the frames and area preview in memory, places the finished shot on the
+system clipboard and optionally pastes it into the drawing. It does not create
+a screenshot file or persist a capture history. Desktop clipboard managers can
+retain clipboard content according to the user's system settings. Canceling
+or denying capture preserves the existing clipboard.
+
+Wayland and Flatpak use a portal-authorized, single-use PipeWire session with
+monitor sources. The session closes after acquiring one frame per approved
+display. macOS uses the system Screen Recording permission.

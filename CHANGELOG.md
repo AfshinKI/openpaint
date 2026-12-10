@@ -2,6 +2,10 @@
 
 ## 3.1.0 — in development
 
+- Capture an area, one monitor or the whole desktop from the Image toolbar.
+  Copy the shot to the clipboard and optionally paste it into the canvas or
+  a new layer. Capture settings include a delay.
+
 - Paste Windows clipboard images where the canvas is visible, with an option to
   paste on a new layer. Canvas growth and the paste share one undo step.
 - Drag selected pixels and active shapes directly, rotate a selection using its

@@ -132,3 +132,6 @@ the normal scoped-PR sequence only for this release. It does not close every M3â
 gate. The maintainer's later instruction authorizes protected merge and publication
 after successful checks. Signing is waived for the scoped unsigned automatic
 installer; checksum validation must not be described as publisher authentication.
+
+Screenshot capture is included in the 3.1 draft. The [screenshot plan](plans/0096-screenshot-tool.md)
+tracks desktop permissions, clipboard delivery and native platform checks.

@@ -287,6 +287,10 @@ class Editor : public QObject {
     Q_INVOKABLE void cutSelection();
     Q_INVOKABLE void pasteClipboard(QPoint origin = {}, bool newLayer = false);
     bool pasteImage(const QImage& image, QPoint origin = {}, bool newLayer = false);
+    bool pasteScreenshot(const QImage& image, QPoint origin, bool newLayer);
+    quint64 documentRevision() const {
+        return document.revision();
+    }
     Q_INVOKABLE void moveFloating(int x, int y);
     void nudgeSelection(int dx, int dy);
     bool canSelect() const {
@@ -433,6 +437,8 @@ class Editor : public QObject {
     bool gradientActive_ = false;
     QPointF gradientStart_, gradientEnd_;
     void refreshText();
+    bool startImagePaste(const QImage& source, QPoint origin, bool newLayer, bool allowColorKey);
+    bool finishDocumentPreview();
     bool startCopy(bool cut, bool merged = false);
     void finishCopy();
     QFutureWatcher<QByteArray> copyWatcher_;
@@ -458,6 +464,7 @@ class Editor : public QObject {
     std::optional<QPoint> selectionDragStart_;
     void refreshFloating();
     bool floatingActive_ = false, floatingMove_ = false, floatingDragging_ = false;
+    bool floatingAllowsColorKey_ = true;
     QImage floatingImage_, floatingComposite_;
     QRgb floatingColorKey_ = 0;
     bool floatingTransparent_ = false;

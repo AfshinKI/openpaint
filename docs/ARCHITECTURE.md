@@ -110,6 +110,13 @@ captures the paste anchor and reads either PNG bytes or the native Qt image.
 The worker decodes or normalizes the result before it enters the preview.
 Cut clears pixels after successful uncancelled encoding.
 
+ScreenshotController retains the invocation's paste origin, active layer and
+document revision. Platform acquisition returns in-memory per-display frames.
+CapturePreview draws the same layout used by the region compositor. The
+controller publishes the finished image to the clipboard and reuses the
+document paste transaction. A new-layer paste and any canvas expansion share
+one history entry. [Screen capture decision](decisions/0013-screen-capture.md).
+
 ### Tool contract
 
 Each tool implements begin/update/commit/cancel over normalized input samples

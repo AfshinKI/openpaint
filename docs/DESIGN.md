@@ -469,3 +469,11 @@ their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-siz
 Pencil, brush and eyedropper cursors use the visible icon tip as their drawing or
 sampling point, with white contrast edging and no detached crosshair. The eraser
 uses its scaled footprint outline; other tool cursors retain the cross marker. Panning restores the same tool cursor.
+
+## Screenshot controls
+
+A camera icon in the Image group opens a compact capture toolbar. The artwork
+window returns to its previous window state when capture completes or is
+canceled. The area selector displays a frozen desktop and the selected rectangle
+so its own controls stay outside the resulting image. Destination and delay
+are grouped under Settings. [Control specification](MENUS.md#image--screenshot).

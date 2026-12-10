@@ -730,8 +730,11 @@ void Editor::finish() {
         cancel();
         return;
     }
+    finishDocumentPreview();
+}
+bool Editor::finishDocumentPreview() {
     if (!document.active())
-        return;
+        return true;
     gradientActive_ = shapeActive_ = textActive_ = textDrawing_ = false;
     bool historyFailed = false;
     document.commitStroke(&historyFailed);
@@ -748,6 +751,7 @@ void Editor::finish() {
                 "restored."));
     emit pixelsChanged(QRect());
     emit changed();
+    return !historyFailed;
 }
 void Editor::cancel() {
     selectionDragStart_.reset();

@@ -29,6 +29,7 @@ opacity, generated demo artwork and a staged original gradient backdrop. See [ca
 
 ## Make it yours
 
+- Choose **Image → Screenshot** to capture an area, a monitor or the entire desktop. Choose canvas, new layer or clipboard only in the capture toolbar. OpenPaint copies the finished shot to the clipboard without creating a screenshot file.
 - Draw with brushes, pencil, shapes and splines. Add a mixed-font caption with an optional colored border.
 - Preview brush hardness, spacing, flow and stabilization as you adjust them, then save a named preset.
 - Erase with round or square tips, accurate size outlines and a centered slider preview.

@@ -196,6 +196,13 @@ void Editor::pasteClipboard(QPoint origin, bool newLayer) {
     }));
 }
 bool Editor::pasteImage(const QImage& source, QPoint origin, bool newLayer) {
+    return startImagePaste(source, origin, newLayer, true);
+}
+bool Editor::pasteScreenshot(const QImage& source, QPoint origin, bool newLayer) {
+    return startImagePaste(source, origin, newLayer, false) && finishDocumentPreview();
+}
+bool Editor::startImagePaste(const QImage& source, QPoint origin, bool newLayer,
+                             bool allowColorKey) {
     if (!canSelect() || source.isNull() || !openpaint::Document::validSize(source.size()))
         return false;
     finish();
@@ -232,6 +239,7 @@ bool Editor::pasteImage(const QImage& source, QPoint origin, bool newLayer) {
     }
     const bool toolChanged = tool_ != Tool::Select;
     tool_ = Tool::Select;
+    floatingAllowsColorKey_ = allowColorKey;
     floatingActive_ = true;
     floatingMove_ = floatingDragging_ = false;
     floatingPosition_ = origin;
@@ -243,6 +251,7 @@ bool Editor::pasteImage(const QImage& source, QPoint origin, bool newLayer) {
     return floatingActive_;
 }
 void Editor::beginMove(QPoint point) {
+    floatingAllowsColorKey_ = true;
     floatingComposite_ = {};
     floatingImage_ = selectedImage();
     if (floatingImage_.isNull())
@@ -287,16 +296,16 @@ void Editor::refreshFloating() {
     if (!floatingActive_)
         return;
     const auto key = qPremultiply(secondary.rgba());
-    if (floatingComposite_.isNull() || floatingTransparent_ != transparentSelection ||
-        (transparentSelection && key != floatingColorKey_)) {
-        floatingComposite_ =
-            transparentSelection ? colorKeyImage(floatingImage_, key) : floatingImage_;
+    const bool keyed = floatingAllowsColorKey_ && transparentSelection;
+    if (floatingComposite_.isNull() || floatingTransparent_ != keyed ||
+        (keyed && key != floatingColorKey_)) {
+        floatingComposite_ = keyed ? colorKeyImage(floatingImage_, key) : floatingImage_;
         if (floatingComposite_.isNull()) {
             cancel();
             fail(tr("There is not enough memory to preview this selection."));
             return;
         }
-        floatingTransparent_ = transparentSelection;
+        floatingTransparent_ = keyed;
         floatingColorKey_ = key;
     }
     const auto destination = selection().intersected(image().rect());

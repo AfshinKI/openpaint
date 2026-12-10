@@ -1,0 +1,36 @@
+# ADR 0013 — capture still images in memory
+
+Status: accepted for the 3.1 editing branch. Date: 2026-12-10.
+
+## Context
+
+A screenshot may contain private desktop content. An area can span screens
+with different resolutions and scales. The editor and the capture toolbar must
+be absent from the acquired frames.
+
+## Decision
+
+Capture after tool windows are hidden. Use the Qt screen backend on Windows,
+macOS and X11. macOS checks Screen Recording permission before acquiring
+pixels. On Wayland and in Flatpak, request monitor sources from the ScreenCast
+portal and consume one local PipeWire frame per authorized stream. Native
+permission dialogs retain control of which monitors the user shares.
+
+Retain frames with their desktop positions and pixel extents in memory. Use the
+same geometry for the selection preview and final crop. Copy the completed
+image to the system clipboard. For canvas destinations, publish a single
+undoable paste at the saved viewport origin. A stale drawing or a failed paste
+leaves the completed screenshot available on the clipboard.
+
+## Consequences
+
+Linux builds require Qt DBus and PipeWire. The stream-based path avoids the
+file URI returned by the screenshot portal. Desktop permissions, clipboard
+ownership and display scaling need platform-specific validation. On Wayland,
+the controller waits for keyboard focus on a visible app window before setting
+the clipboard. The portable Linux bundle ships its matching PipeWire client
+modules, and the Ubuntu DEB uses system packages. REA is a
+development research tool and is separate from the shipped application.
+
+[ScreenCast portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html)
+and [capture acceptance cases](../plans/0096-screenshot-tool.md).
