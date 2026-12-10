@@ -86,18 +86,24 @@ QList<CaptureFrame> desktopCaptureLayout() {
     return frames;
 }
 
-QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen) {
+QImage screenThumbnail(const QImage& pixels, QSize maxSize) {
+    if (pixels.isNull() || maxSize.isEmpty())
+        return {};
+    // Preserve native pixels on tiny outputs and keep even a very thin display visible.
+    const auto size = pixels.size()
+                          .scaled(maxSize.boundedTo(pixels.size()), Qt::KeepAspectRatio)
+                          .expandedTo({1, 1});
+    return cleanImage(pixels.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+}
+
+namespace {
+QList<CaptureFrame> grabFrames(QString* error, QScreen* onlyScreen, QSize thumbnailSize) {
     if (error)
         error->clear();
     const auto platform = QGuiApplication::platformName();
     if (platform != QStringLiteral("xcb") && platform != QStringLiteral("windows") &&
         platform != QStringLiteral("cocoa")) {
         setError(error, "This desktop requires the system screen capture service.");
-        return {};
-    }
-    const auto screens = QGuiApplication::screens();
-    if (screens.isEmpty() || (onlyScreen && !screens.contains(onlyScreen))) {
-        setError(error, "The selected monitor is no longer available.");
         return {};
     }
 #ifdef Q_OS_MACOS
@@ -108,12 +114,19 @@ QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen) {
         return {};
     }
 #endif
+    const auto screens = QGuiApplication::screens();
+    if (screens.isEmpty() || (onlyScreen && !screens.contains(onlyScreen))) {
+        setError(error, "The selected monitor is no longer available.");
+        return {};
+    }
     auto frames = desktopCaptureLayout();
     for (qsizetype i = 0; i < screens.size(); ++i) {
         if (onlyScreen && onlyScreen != screens[i])
             continue;
-        frames[i].pixels = screens[i]->grabWindow(0).toImage();
-        if (frames[i].pixels.isNull()) {
+        const auto pixels = screens[i]->grabWindow(0).toImage();
+        frames[i].pixels =
+            thumbnailSize.isEmpty() ? pixels : screenThumbnail(pixels, thumbnailSize);
+        if (frames[i].pixels.isNull() && thumbnailSize.isEmpty()) {
             setError(error, "The desktop could not capture the selected monitor.");
             return {};
         }
@@ -121,6 +134,24 @@ QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen) {
             return {frames.at(i)};
     }
     return frames;
+}
+} // namespace
+
+QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen) {
+    return grabFrames(error, onlyScreen, {});
+}
+
+QList<QImage> grabDesktopThumbnails(QSize maxSize, QString* error) {
+    if (maxSize.isEmpty()) {
+        setError(error, "The monitor thumbnail size is invalid.");
+        return {};
+    }
+    QList<QImage> images;
+    const auto frames = grabFrames(error, nullptr, maxSize);
+    images.reserve(frames.size());
+    for (const auto& frame : frames)
+        images.append(frame.pixels);
+    return images;
 }
 
 QRect captureBounds(const QList<CaptureFrame>& frames) {

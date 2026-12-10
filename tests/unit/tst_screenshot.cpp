@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "platform/ScreenshotController.h"
+#include "platform/WaylandScreenshotPicker.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QtTest>
@@ -30,6 +31,23 @@ class ScreenshotTest : public QObject {
         QTest::newRow("canvas-and-clipboard") << false << true;
         QTest::newRow("layer-only") << true << false;
         QTest::newRow("layer-and-clipboard") << true << true;
+    }
+    void externalPickerMonitorMapping() {
+        using openpaint::CaptureFrame;
+        const QList<CaptureFrame> native{{"Left", {-960, 0, 960, 540}, {}},
+                                         {"Middle", {0, 0, 1280, 720}, {}},
+                                         {"Above", {0, -1080, 1920, 1080}, {}}};
+        const QList<CaptureFrame> xwayland{{"XWAYLAND0", {1920, 2160, 2560, 1440}, {}},
+                                           {"XWAYLAND1", {0, 2160, 1920, 1080}, {}},
+                                           {"XWAYLAND2", {1920, 0, 3840, 2160}, {}}};
+        QCOMPARE(WaylandScreenshotPicker::matchOutputs(native, xwayland), QList<int>({1, 0, 2}));
+        QVERIFY(WaylandScreenshotPicker::matchOutputs(native, xwayland.mid(1)).isEmpty());
+        const QList<CaptureFrame> mirrored{{"A", {0, 0, 1280, 720}, {}},
+                                           {"B", {0, 0, 1280, 720}, {}}};
+        QCOMPARE(WaylandScreenshotPicker::matchOutputs(mirrored, mirrored), QList<int>({0, 1}));
+        auto ambiguous = mirrored;
+        ambiguous[0].name = QStringLiteral("XWAYLAND0");
+        QVERIFY(WaylandScreenshotPicker::matchOutputs(mirrored, ambiguous).isEmpty());
     }
     void pasteAndUndo() {
         QFETCH(bool, newLayer);
@@ -123,6 +141,35 @@ class ScreenshotTest : public QObject {
         QCOMPARE(clipboard->text(), QStringLiteral("Generated test marker"));
         QVERIFY(!editor.dirty());
         QCOMPARE(editor.layers().size(), 1);
+    }
+    void previewsLeaveDrawingAloneAndCaptureFreshPixels() {
+        Editor editor;
+        ScreenshotController service;
+        int reads = 0;
+        service.setDesktopGrabber(
+            [&](QString* error) {
+                auto frames = screens(error);
+                if (++reads == 2)
+                    frames.last().pixels.fill(Qt::magenta);
+                return frames;
+            },
+            layout());
+        auto* clipboard = QGuiApplication::clipboard();
+        clipboard->setText(QStringLiteral("Keep prior copy"));
+        service.requestMonitorPreviews();
+        QTRY_COMPARE(service.monitorPreviews().size(), 2);
+        QCOMPARE(reads, 1);
+        QCOMPARE(service.monitorPreviews()[0].value<QImage>().pixelColor(0, 0), QColor(Qt::cyan));
+        QCOMPARE(service.monitorPreviews()[1].value<QImage>().pixelColor(0, 0), QColor(Qt::black));
+        QVERIFY(!editor.dirty());
+        QCOMPARE(clipboard->text(), QStringLiteral("Keep prior copy"));
+        QSignalSpy done(&service, &ScreenshotController::finished);
+        service.capture(&editor, {}, service.Monitor, service.Canvas, false, {}, 1);
+        QTRY_COMPARE(done.count(), 1);
+        QCOMPARE(reads, 2);
+        QCOMPARE(editor.image().pixelColor(0, 0), QColor(Qt::magenta));
+        QVERIFY(service.monitorPreviews().isEmpty());
+        QCOMPARE(clipboard->text(), QStringLiteral("Keep prior copy"));
     }
     void staleDrawing_data() {
         QTest::addColumn<bool>("copy");

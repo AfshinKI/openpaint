@@ -472,10 +472,13 @@ uses its scaled footprint outline; other tool cursors retain the cross marker. P
 
 ## Screenshot controls
 
+Draw a border and resize handles on the desktop. Keep glass on the compact
+toolbar so the user can inspect fine detail inside and outside the selection.
 The screenshot toolbar uses the main editor's theme, surface opacity and icon
 controls. The drawing window gives way to the toolbar and one transparent
 selection overlay per display. Area shows a movable, resizable desktop
-rectangle. Monitor outlines the selected display. All monitors outlines the
-outer perimeter. The toolbar stays reachable over the selection. Options sit
+rectangle. Monitor shows thumbnails without visible display names and captures the display the user picks.
+All monitors starts the desktop capture directly. Ctrl+C captures the current
+area to both the drawing and the clipboard. Options sit
 beside the capture controls, including optional clipboard copying.
 [Control specification](MENUS.md#image--screenshot).

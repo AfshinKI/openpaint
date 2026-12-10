@@ -4,7 +4,10 @@
 
 - Capture an area, one monitor or the whole desktop from the Image toolbar.
   Adjust the outline directly on the desktop. The themed capture bar keeps
-  delay, destination and optional clipboard copying visible. Canvas is the default.
+  delay, destination and optional clipboard copying visible. Glass affects
+  the toolbar while the selected desktop stays sharp. Canvas is the default.
+  Capture all monitors in one click, choose one display by its thumbnail,
+  or press Ctrl+C to copy the selected area and paste it into the drawing.
 
 - Paste Windows clipboard images where the canvas is visible, with an option to
   paste on a new layer. Canvas growth and the paste share one undo step.

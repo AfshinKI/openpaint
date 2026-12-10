@@ -26,6 +26,17 @@ undoable paste at the saved viewport origin. A stale drawing or a failed paste
 preserves the drawing. When copying was requested, the completed screenshot
 is still available on the clipboard.
 
+Wayland fullscreen windows must obscure underlying applications. When XWayland
+is available, run the same toolbar and outline using the X11 window roles.
+Exchange configuration, geometry and downsized thumbnails over the picker's private pipes.
+While the thumbnail chooser is open, retain the portal grant. Release the
+preview readers after sampling, then use the same grant for a fresh frame
+from the selected display. Cancellation closes the session.
+Render against the editor's monitor layout so the native editor can use the
+returned rectangle directly for the permitted portal capture. If the output
+layouts cannot be matched, the native toolbar accepts exact coordinates.
+[Wayland fullscreen surface semantics](https://wayland.app/protocols/xdg-shell#xdg_toplevel:request:set_fullscreen).
+
 ## Consequences
 
 Linux builds require Qt DBus and PipeWire. The stream-based path avoids the

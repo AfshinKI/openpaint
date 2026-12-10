@@ -189,14 +189,16 @@ locations retain manual/package-manager installation. See
 
 ## User-initiated screenshot capture
 
-Opening the Image toolbar places selection outlines over the desktop without
-reading desktop pixels. Capture hides those outlines and reads the requested
-image into memory. The default output is the drawing. The system clipboard
-changes only when the user enables copying or chooses clipboard-only. OpenPaint
-keeps captures in memory. Desktop clipboard managers can
-retain clipboard content according to the user's system settings. Canceling
-or denying capture preserves the existing clipboard.
+Opening Screenshot in Area mode reads the monitor geometry. Choosing Monitor
+hides the controls and samples the available displays to show small thumbnails.
+Those previews stay in memory and are discarded when the chooser closes.
+Choosing a thumbnail reads a fresh full-resolution frame for the drawing.
+Clipboard writes require an explicit copy option, clipboard-only output or the
+area's Ctrl+C shortcut. Desktop clipboard managers can retain that content.
 
-Wayland and Flatpak use a portal-authorized, single-use PipeWire session with
-monitor sources. The session closes after acquiring one frame per approved
-display. macOS uses the system Screen Recording permission.
+Wayland and Flatpak use the desktop portal and local PipeWire streams. The
+portal controls which displays are shared. An approved preview session can
+supply the chosen display's final frame and closes on completion or cancellation.
+The XWayland picker exchanges settings, coordinates and downsized monitor
+previews with the native editor through private pipes. macOS uses its system
+Screen Recording permission. OpenPaint creates no screenshot or thumbnail files.

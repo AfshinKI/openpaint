@@ -94,17 +94,35 @@ PaintDialog {
                 if (dialog.opened)
                     dialog.editor.selectionRotation = value / 10;
             }
+            function acceptRotation() {
+                const input = angle.contentItem as TextInput;
+                if (!dialog.opened || !input.acceptableInput)
+                    return;
+                const degrees = angle.valueFromText(input.text, angle.locale) / 10;
+                dialog.editor.selectionRotation = degrees;
+                if (Math.abs(dialog.editor.selectionRotation - degrees) > 0.001)
+                    return;
+                dialog.close();
+                if (dialog.editor.floatingActive)
+                    dialog.editor.commitPreview();
+            }
             Connections {
                 target: angle.contentItem as TextInput
                 function onAccepted() {
-                    const input = angle.contentItem as TextInput;
-                    const degrees = angle.valueFromText(input.text, angle.locale) / 10;
-                    dialog.editor.selectionRotation = degrees;
-                    if (Math.abs(dialog.editor.selectionRotation - degrees) > 0.001)
-                        return;
-                    dialog.close();
-                    if (dialog.editor.floatingActive)
-                        dialog.editor.commitPreview();
+                    angle.acceptRotation();
+                }
+            }
+            Connections {
+                target: (angle.contentItem as TextInput).Keys
+                function onShortcutOverride(event) {
+                    if (event.key === Qt.Key_Enter || event.key === Qt.Key_Return)
+                        event.accepted = true;
+                }
+                function onPressed(event) {
+                    if ((event.key === Qt.Key_Enter || event.key === Qt.Key_Return) && !angle.inputMethodComposing) {
+                        event.accepted = true;
+                        angle.acceptRotation();
+                    }
                 }
             }
         }

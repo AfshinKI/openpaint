@@ -7,9 +7,11 @@ Status: implementation on the 3.1 editing branch. Feature F28, with F08 and F12.
 - Open Screenshot in the Image group. The drawing window gives way to a small
   toolbar with always-visible controls, the editor theme, and glass where supported.
   Choose an area, one monitor, or all monitors, with an optional delay.
-- An outline appears directly on the desktop. Adjust the rectangle across monitors,
-  switch the outlined display or outline the entire desktop. Escape
-  restores the editor and preserves its document and the existing clipboard.
+- An outline appears directly on the desktop. Start an area on any monitor
+  or span a boundary. Ctrl+C copies the area and pastes it into the drawing.
+  All monitors starts capture directly. Monitor shows a small thumbnail for
+  each display. Names are available to screen readers. Clicking a thumbnail
+  starts capture. Escape cancels a pending capture.
 - By default a capture pastes into the canvas at the visible origin and preserves
   the clipboard. A separate control enables clipboard copying. Choosing a new
   layer opens the Layers panel. Undo reverses the paste, layer creation and growth.
@@ -21,11 +23,31 @@ Status: implementation on the 3.1 editing branch. Feature F28, with F08 and F12.
 ## Platform behavior
 
 Windows, macOS and X11 capture monitor pixels through Qt. On Wayland and in
-Flatpak the desktop portal authorizes the monitors to share for one frame;
-the app releases the stream after acquiring the frame. OpenPaint hides its
-overlay windows and toolbar before capture so their controls stay out of the shot.
+Flatpak the desktop portal authorizes the monitors to share. Area and All
+monitors use one frame per approved output. Choosing Monitor first reads a
+thumbnail from each approved output and releases the PipeWire readers. The
+temporary portal session stays open while the user chooses. Selecting a tile
+reads a fresh, full-resolution frame from that display and closes the session.
+Cancellation also closes the session. OpenPaint hides its toolbar and outlines
+before reading previews or the final screenshot.
 On X11 without a compositor, a shaped outline leaves the desktop visible and
 an input-only window handles dragging and monitor selection.
+
+Wayland fullscreen surfaces obscure other windows. OpenPaint therefore uses
+a separate XWayland picker when it can match the display layout. If that picker
+is unavailable, the native Wayland toolbar accepts an exact rectangle in logical
+desktop coordinates, a monitor from the display list, or the whole desktop.
+On layer-shell compositors with `slurp` installed and compositor coordinate
+units, **Pick area** accepts a pointer drag and returns signed coordinates. Its
+transparent overlay allows the desktop to remain visible during selection.
+Escape returns to the toolbar with the previous area.
+Selecting Monitor requests permission for its previews. Area and All monitors
+request permission when capture starts. The standard Wayland
+Screenshot portal returns a file URI and cannot supply just selection coordinates.
+[Wayland fullscreen protocol](https://wayland.app/protocols/xdg-shell#xdg_toplevel:request:set_fullscreen)
+and [Screenshot portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html).
+The optional selector accepts a format string for coordinate output.
+[slurp manual](https://github.com/emersion/slurp/blob/master/slurp.1.scd).
 
 GNOME's area selector and screen mode informed the controls. OpenPaint uses the
 destination selected in its own toolbar.
@@ -53,6 +75,25 @@ A private D-Bus and PipeWire setup returned a generated 128 × 64 frame through
 a portal-authorized descriptor and closed the session. The same source worked
 with the staged portable client modules.
 
+A private portal and a generated 320 × 240 PipeWire video source exercised
+the monitor chooser with a single permission grant. The first remote produced
+a 213 × 160 preview. Opening another remote on the same session after choosing
+the monitor returned a fresh 320 × 240 image with changed pixels. Cancellation
+and attempts to select an unshared output closed the session before a second
+read.
+
+The installed GNOME screen-sharing portal on a private nested Mutter 46
+desktop displayed one consent dialog. Sharing the generated 1280 × 800
+display produced a 240 × 150 thumbnail of blue stripes. The fresh screenshot
+showed the fixture's later red phase at full resolution. The portal closed
+the session after capture.
+
+In a separate GNOME Wayland test, the XWayland picker rendered both expected
+fixture colors in its thumbnail. Clicking the tile pasted the newer pixels;
+Undo restored the drawing. Denying the preview produced a monitor icon and
+Cancel preserved the document. A two-display gallery fixture checks painted
+pixels in both thumbnail tiles against their respective sources.
+
 Two independent Qt 6.12.1 applications on a nested GNOME Mutter 46 compositor
 confirmed that a hidden Wayland client could lose a clipboard write. Restoring
 the capture window and waiting for keyboard focus allowed the other application
@@ -68,6 +109,24 @@ windows. A 480 × 360 logical screen accommodated all capture controls.
 
 The output tests cover the previous clipboard contents with copying off,
 explicit clipboard copies with both canvas destinations, and clipboard-only.
+On two independent X11 displays, a native pointer drag and Ctrl+C on the
+second display returned its exact global rectangle and requested both outputs.
+With Blur My Shell enabled in a private GNOME session, the toolbar retained
+glass and the fullscreen utility outline remained clear. A changing stripe
+pattern matched inside and outside the outline and across the pasted image.
 The native Windows primary-screen fixture uses its own generated image.
 Physical macOS screen-permission and mixed-display walkthroughs require a
 desktop session.
+
+With XWayland disabled on a nested GNOME 46 desktop, the native toolbar exposed
+editable area coordinates. With Blur My Shell enabled for OpenPaint, ten samples
+of 2,000 pixels outside the toolbar retained the exact alternating fixture colors.
+Native pointer and key events set all four fields and committed a new width with
+Ctrl+C. A generated frame produced a 234 × 76 clipboard image and an undoable paste.
+
+On Sway 1.9, two private 1024 × 768 outputs ran without XWayland. The
+compositor displayed a 594 × 194 floating toolbar. Escape cancelled a
+slurp 1.5 area drag. A second drag on the output at (−1024, −64) selected
+183 × 118 at (−969, 26). Ctrl+C pasted and copied a generated frame at
+the selected dimensions. A separate test checks cross-monitor rectangles,
+desktop gaps, invalid coordinates and arithmetic bounds.

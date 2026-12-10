@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "platform/LinuxScreenCapture.h"
 #include "platform/PipeWireFrame.h"
+#include "platform/WaylandRegionChooser.h"
 #include <QDBusArgument>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
 #include <QDBusVirtualObject>
+#include <QFile>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -20,6 +22,7 @@ class Portal : public QDBusVirtualObject {
     QStringList calls;
     QString request, session;
     QVariantMap options;
+    bool allowRemote = false;
     QString introspect(const QString&) const override {
         return {};
     }
@@ -29,9 +32,17 @@ class Portal : public QDBusVirtualObject {
             bus.send(message.createReply());
             return true;
         }
-        if (message.member() == "OpenPipeWireRemote")
+        if (message.member() == "OpenPipeWireRemote") {
+            if (allowRemote) {
+                QFile device(QProcess::nullDevice());
+                if (!device.open(QIODevice::ReadOnly))
+                    return false;
+                return bus.send(message.createReply(
+                    QVariant::fromValue(QDBusUnixFileDescriptor(device.handle()))));
+            }
             return bus.send(
                 message.createErrorReply(QDBusError::AccessDenied, "Generated fixture denial"));
+        }
         options = qdbus_cast<QVariantMap>(message.arguments().last());
         auto sender = message.service().mid(1);
         sender.replace('.', '_');
@@ -54,6 +65,20 @@ class Portal : public QDBusVirtualObject {
 class LinuxScreenCaptureTest : public QObject {
     Q_OBJECT
   private slots:
+    void regionChooserCoordinates() {
+        const QList<CaptureFrame> layout{{"Left", {-640, -200, 640, 480}, {}},
+                                         {"Right", {0, 0, 800, 600}, {}}};
+        const auto parse = [&](QByteArray value) {
+            return WaylandRegionChooser::parseRegion(value, layout);
+        };
+        QCOMPARE(parse("-632 -190 70 90\n"), QRect(-632, -190, 70, 90));
+        QCOMPARE(parse("-36 12 99 72"), QRect(-36, 12, 99, 72));
+        QVERIFY(parse("-650 -180 32 40").isNull());
+        QVERIFY(parse("380 -180 32 40").isNull()); // Gap above the right monitor.
+        QVERIFY(parse("12 48 0 3").isNull());
+        QVERIFY(parse("12 48 2147483647 3").isNull());
+        QVERIFY(parse("x 48 8 3").isNull());
+    }
     void monitorIdentity() {
         const CaptureFrame left{"left", QRect(-900, 0, 900, 700), {}};
         const CaptureFrame right{"right", QRect(0, 0, 1200, 800), {}};
@@ -172,6 +197,62 @@ class LinuxScreenCaptureTest : public QObject {
         QTRY_VERIFY(portal.calls.contains("Close"));
         QVERIFY(captured.isEmpty());
         QCOMPARE(cancelled.count(), 2);
+
+        LinuxScreenCapture previews(
+            client, nullptr,
+            [](const QDBusUnixFileDescriptor&, QList<PortalMonitor> monitors,
+               const std::atomic_bool&, QSize bound) {
+                auto frame = monitors.first().frame;
+                frame.pixels =
+                    QImage(bound.isValid() ? bound : QSize(320, 240), QImage::Format_RGB32);
+                frame.pixels.fill(bound.isValid() ? Qt::red : Qt::blue);
+                return PortalFrameResult{{frame}, {}};
+            });
+        QSignalSpy ready(&previews, &LinuxScreenCapture::previewsReady);
+        QSignalSpy finished(&previews, &LinuxScreenCapture::captured);
+        QSignalSpy previewCancelled(&previews, &LinuxScreenCapture::cancelled);
+        QSignalSpy previewFailed(&previews, &LinuxScreenCapture::failed);
+        portal.allowRemote = true;
+        auto openPicker = [&] {
+            portal.calls.clear();
+            previews.startMonitorPreviews();
+            QTRY_COMPARE(portal.calls.count("CreateSession"), 1);
+            portal.respond(service, 0, {{"session_handle", portal.session}});
+            QTRY_COMPARE(portal.calls.count("SelectSources"), 1);
+            QVERIFY(portal.options.value("multiple").toBool());
+            portal.respond(service, 0);
+            QTRY_COMPARE(portal.calls.count("Start"), 1);
+            portal.respond(service, 0, {{"streams", QVariant::fromValue(streams)}});
+            QTRY_COMPARE(ready.count(), 1);
+            QCOMPARE(portal.calls.count("OpenPipeWireRemote"), 1);
+            QVERIFY(!portal.calls.contains("Close"));
+        };
+        openPicker();
+        const auto thumbs = ready.takeFirst().at(0).value<QList<CaptureFrame>>();
+        QCOMPARE(thumbs.size(), 1);
+        QCOMPARE(thumbs.first().pixels.size(), QSize(240, 160));
+        QCOMPARE(thumbs.first().pixels.pixelColor(0, 0), QColor(Qt::red));
+        QVERIFY(finished.isEmpty());
+        previews.captureMonitor(thumbs.first());
+        QTRY_COMPARE(finished.count(), 1);
+        const auto fresh = finished.takeFirst().at(0).value<QList<CaptureFrame>>().first();
+        QCOMPARE(fresh.pixels.size(), QSize(320, 240));
+        QCOMPARE(fresh.pixels.pixelColor(0, 0), QColor(Qt::blue));
+        QCOMPARE(portal.calls.count("Start"), 1);
+        QCOMPARE(portal.calls.count("OpenPipeWireRemote"), 2);
+        QTRY_COMPARE(portal.calls.count("Close"), 1);
+        openPicker();
+        ready.clear();
+        previews.cancel();
+        QTRY_COMPARE(portal.calls.count("Close"), 1);
+        QCOMPARE(previewCancelled.count(), 1);
+        QCOMPARE(portal.calls.count("OpenPipeWireRemote"), 1);
+        openPicker();
+        previews.captureMonitor({"unshared", QRect(4, 6, 16, 12), {}});
+        QTRY_COMPARE(portal.calls.count("Close"), 1);
+        QCOMPARE(portal.calls.count("OpenPipeWireRemote"), 1);
+        QCOMPARE(previewFailed.count(), 1);
+        QVERIFY(finished.isEmpty());
     }
 };
 

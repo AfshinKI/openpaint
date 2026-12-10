@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import OpenPaint
 
@@ -9,6 +10,11 @@ ApplicationWindow {
     id: toolbar
     required property Window editorWindow
     required property Editor editor
+    property bool helperMode: false
+    property bool usingExternalPicker: false
+    property var helperMonitors: []
+    readonly property var targetMonitors: helperMode ? helperMonitors : captureService.monitors
+    readonly property bool coordinatePicker: !helperMode && Qt.platform.pluginName.startsWith("wayland")
     signal layerAdded
     signal captureError(string message)
     property bool sessionActive: false
@@ -18,16 +24,29 @@ ApplicationWindow {
     property int remainingSeconds: 0
     property rect captureArea
     property int captureMonitor: 0
+    property bool copyCanvasOverride: false
+    property bool monitorListOpen: false
+    property bool waitingForPreviews: false
+    property bool previewSessionOpen: false
     property bool nativeSurfaceAttached: false
     readonly property Item canvasController: null
     readonly property real backgroundAlpha: Appearance.effectiveGlassEnabled ? Appearance.surfaceOpacity / 100 : 1
-    readonly property bool compactLayout: screen.width < (captureService.monitors.length > 1 ? 720 : 580)
+    readonly property bool compactLayout: screen.width < (targetMonitors.length > 1 ? 720 : 580)
     title: qsTr("OpenPaint Screenshot")
     transientParent: null
-    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowCloseButtonHint | Qt.CustomizeWindowHint | Qt.WindowStaysOnTopHint
+    // Qt sets WM_TRANSIENT_FOR on X11 dialogs. The window manager can then
+    // keep the toolbar above its fullscreen selection even after a desktop drag.
+    flags: (Qt.platform.pluginName === "xcb" ? Qt.Dialog : Qt.Window) | Qt.WindowTitleHint | Qt.WindowCloseButtonHint | Qt.CustomizeWindowHint | Qt.WindowStaysOnTopHint
     visible: false
-    width: Math.ceil(controls.implicitWidth) + 24
-    height: Math.ceil(controls.implicitHeight) + 16
+    readonly property int toolbarWidth: Math.ceil(controls.implicitWidth) + 24
+    readonly property int toolbarHeight: Math.ceil(controls.implicitHeight) + 16
+    width: toolbarWidth
+    height: toolbarHeight
+    // Fixed-size tool windows can float over the workspace on tiling Wayland desktops.
+    minimumWidth: coordinatePicker ? toolbarWidth : 0
+    maximumWidth: coordinatePicker ? toolbarWidth : 16777215
+    minimumHeight: coordinatePicker ? toolbarHeight : 0
+    maximumHeight: coordinatePicker ? toolbarHeight : 16777215
     color: "transparent"
     background: Rectangle {
         radius: Theme.surfaceRadius
@@ -51,21 +70,56 @@ ApplicationWindow {
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.accentText
 
+    Component.onCompleted: {
+        if (helperMode)
+            Qt.callLater(startHelper);
+    }
+    function applyPreferences(mode: int, destination: int, copy: bool, delayIndex: int) {
+        preferences.mode = mode;
+        preferences.destination = destination;
+        preferences.copyToClipboard = copy;
+        preferences.delayIndex = delayIndex;
+    }
+    function startHelper() {
+        const config = externalPicker.initializeHelper();
+        if (!config.monitors)
+            return;
+        helperMonitors = config.monitors;
+        applyPreferences(config.mode, config.destination, config.copy, config.delayIndex);
+        Appearance.desktopBlurAvailable = config.desktopBlurAvailable;
+        screen = Application.screens[config.activeMonitor];
+        sessionActive = true;
+        showLocalToolbar();
+    }
     function openToolbar(origin: point) {
         if (sessionActive)
             return;
         pasteOrigin = origin;
-        if (!nativeSurfaceAttached) {
-            BlurSupport.attachWindow(toolbar, Appearance);
-            nativeSurfaceAttached = true;
-        }
         previousVisibility = editorWindow.visibility;
         sessionActive = true;
         screen = editorWindow.screen;
         captureService.refreshScreens();
         editorWindow.hide();
-        selection.open(screen);
-        transientParent = selection.windowFor(screen);
+        if (externalPicker.available) {
+            usingExternalPicker = true;
+            if (externalPicker.start(selection.screenIndex(screen), preferences.mode, preferences.destination, preferences.copyToClipboard, preferences.delayIndex, Appearance.desktopBlurAvailable))
+                return;
+            usingExternalPicker = false;
+        }
+        showLocalToolbar();
+    }
+    function showLocalToolbar() {
+        monitorListOpen = false;
+        if (!nativeSurfaceAttached) {
+            BlurSupport.attachWindow(toolbar, Appearance);
+            nativeSurfaceAttached = true;
+        }
+        selection.open(screen, !coordinatePicker);
+        presentToolbar();
+        shutter.forceActiveFocus();
+    }
+    function presentToolbar() {
+        transientParent = coordinatePicker ? null : selection.windowFor(screen);
         if (!Qt.platform.pluginName.startsWith("wayland")) {
             x = screen.virtualX + Math.round((screen.width - width) / 2);
             y = screen.virtualY + Math.max(0, screen.height - height - (screen.height < 500 ? 8 : 64));
@@ -74,7 +128,46 @@ ApplicationWindow {
         if (!Qt.platform.pluginName.startsWith("wayland"))
             raise();
         requestActivate();
-        shutter.forceActiveFocus();
+    }
+    function openMonitorList() {
+        if (monitorListOpen) {
+            monitorList.forceActiveFocus();
+            return;
+        }
+        captureArea = selection.area;
+        captureMonitor = selection.monitorIndex;
+        waitingForPreviews = true;
+        previewSessionOpen = true;
+        transientParent = null;
+        selection.close();
+        hide();
+        if (helperMode)
+            externalPicker.requestMonitorPreviews();
+        else
+            captureService.requestMonitorPreviews();
+    }
+    function showMonitorPreviews(receivedCount: int) {
+        if (!sessionActive || !waitingForPreviews || receivedCount !== targetMonitors.length)
+            return;
+        waitingForPreviews = false;
+        selection.open(screen, !coordinatePicker);
+        selection.area = captureArea;
+        selection.monitorIndex = captureMonitor;
+        monitorList.currentIndex = captureMonitor;
+        monitorListOpen = true;
+        presentToolbar();
+        monitorList.forceActiveFocus();
+    }
+    function closeMonitorList() {
+        waitingForPreviews = false;
+        monitorListOpen = false;
+        if (!previewSessionOpen)
+            return;
+        previewSessionOpen = false;
+        if (helperMode)
+            externalPicker.clearMonitorPreviews();
+        else
+            captureService.clearMonitorPreviews();
     }
     function restoreEditor() {
         if (!sessionActive)
@@ -83,10 +176,14 @@ ApplicationWindow {
         waitingForClipboard = false;
         countdown.stop();
         remainingSeconds = 0;
+        closeMonitorList();
         transientParent = null;
         selection.close();
         hide();
-        showEditor();
+        if (helperMode)
+            externalPicker.cancelHelper();
+        else
+            showEditor();
     }
     function showEditor() {
         if (!editorWindow.visible) {
@@ -100,19 +197,39 @@ ApplicationWindow {
         editorWindow.requestActivate();
     }
     function cancelCapture() {
-        if (visible)
+        if (usingExternalPicker)
+            externalPicker.cancel();
+        else if (visible || waitingForPreviews)
             restoreEditor();
         else
             captureService.cancel();
     }
-    function takeCapture() {
+    function selectMode(mode: int) {
+        preferences.mode = mode;
+        if (mode === ScreenshotController.Monitor) {
+            openMonitorList();
+        } else {
+            closeMonitorList();
+            if (mode === ScreenshotController.All)
+                takeCapture(false);
+        }
+    }
+    function chooseMonitor(index: int) {
+        if (index >= 0 && index < targetMonitors.length) {
+            selection.monitorIndex = index;
+            takeCapture(false);
+        }
+    }
+    function takeCapture(copyCanvas: bool) {
         if (!sessionActive || !visible || countdown.running)
             return;
+        copyCanvasOverride = copyCanvas;
+        monitorListOpen = false;
         captureArea = selection.area;
         captureMonitor = selection.monitorIndex;
         transientParent = null;
         selection.close();
-        remainingSeconds = [0, 3, 5, 10][delay.currentIndex];
+        remainingSeconds = copyCanvas ? 0 : [0, 3, 5, 10][delay.currentIndex];
         if (remainingSeconds > 0)
             countdown.start();
         else
@@ -120,7 +237,20 @@ ApplicationWindow {
     }
     function grabDesktop() {
         hide();
-        captureService.capture(editor, pasteOrigin, preferences.mode, preferences.destination, preferences.copyToClipboard, captureArea, captureMonitor);
+        if (helperMode) {
+            sessionActive = false;
+            externalPicker.finishHelper(preferences.mode, preferences.destination, preferences.copyToClipboard, captureArea, captureMonitor, preferences.delayIndex, copyCanvasOverride);
+        } else {
+            deliverCapture(captureArea, captureMonitor, copyCanvasOverride);
+        }
+    }
+    function deliverCapture(region: rect, monitor: int, copyCanvas: bool) {
+        const destination = copyCanvas && preferences.destination === ScreenshotController.ClipboardOnly ? ScreenshotController.Canvas : preferences.destination;
+        captureService.capture(editor, pasteOrigin, preferences.mode, destination, preferences.copyToClipboard || copyCanvas, region, monitor);
+    }
+    onHeightChanged: {
+        if (visible && !Qt.platform.pluginName.startsWith("wayland"))
+            y = Math.max(screen.virtualY, Math.min(y, screen.virtualY + screen.height - height - 8));
     }
     onClosing: function (event) {
         if (visible && sessionActive) {
@@ -131,7 +261,19 @@ ApplicationWindow {
     Shortcut {
         sequence: "Escape"
         enabled: toolbar.visible && toolbar.active
-        onActivated: toolbar.restoreEditor()
+        onActivated: {
+            if (toolbar.monitorListOpen) {
+                toolbar.closeMonitorList();
+                monitorButton.forceActiveFocus();
+            } else {
+                toolbar.restoreEditor();
+            }
+        }
+    }
+    Shortcut {
+        sequences: Qt.platform.os === "osx" ? [StandardKey.Copy, "Meta+C"] : [StandardKey.Copy]
+        enabled: toolbar.visible && toolbar.active && preferences.mode === ScreenshotController.Area && !countdown.running
+        onActivated: toolbar.takeCapture(true)
     }
     Timer {
         id: countdown
@@ -151,12 +293,52 @@ ApplicationWindow {
         property int delayIndex: 0
         property bool copyToClipboard: false
     }
+    WaylandScreenshotPicker {
+        id: externalPicker
+        objectName: "waylandScreenshotPicker"
+        onPreviewsRequested: {
+            toolbar.previewSessionOpen = true;
+            captureService.requestMonitorPreviews();
+        }
+        onPreviewsCleared: {
+            toolbar.previewSessionOpen = false;
+            captureService.clearMonitorPreviews();
+        }
+        onMonitorPreviewsChanged: toolbar.showMonitorPreviews(externalPicker.monitorPreviews.length)
+        onSelected: function (mode, destination, copy, region, monitorIndex, delayIndex, copyCanvas) {
+            toolbar.usingExternalPicker = false;
+            toolbar.applyPreferences(mode, destination, copy, delayIndex);
+            toolbar.deliverCapture(region, monitorIndex, copyCanvas);
+        }
+        onCancelled: {
+            toolbar.usingExternalPicker = false;
+            toolbar.restoreEditor();
+        }
+        onUnavailable: {
+            toolbar.usingExternalPicker = false;
+            toolbar.closeMonitorList();
+            toolbar.showLocalToolbar();
+        }
+        onFailed: function (message) {
+            toolbar.usingExternalPicker = false;
+            toolbar.restoreEditor();
+            toolbar.captureError(message);
+        }
+    }
     ScreenshotController {
         id: captureService
         objectName: "screenshotController"
         onLayoutChanged: {
-            if (countdown.running)
+            if (toolbar.usingExternalPicker)
+                externalPicker.cancel();
+            else if (countdown.running || toolbar.waitingForPreviews || toolbar.monitorListOpen)
                 toolbar.restoreEditor();
+        }
+        onMonitorPreviewsChanged: {
+            if (toolbar.usingExternalPicker)
+                externalPicker.sendMonitorPreviews(captureService);
+            else
+                toolbar.showMonitorPreviews(captureService.monitorPreviews.length);
         }
         onClipboardFocusNeeded: {
             toolbar.waitingForClipboard = true;
@@ -177,8 +359,9 @@ ApplicationWindow {
         id: selection
         objectName: "screenshotSelection"
         mode: preferences.mode
-        monitors: captureService.monitors
-        onCaptureRequested: toolbar.takeCapture()
+        monitors: toolbar.targetMonitors
+        onCaptureRequested: toolbar.takeCapture(false)
+        onCopyCaptureRequested: toolbar.takeCapture(true)
         onCancelRequested: toolbar.restoreEditor()
     }
     component ModeButton: PaintButton {
@@ -188,7 +371,7 @@ ApplicationWindow {
         autoExclusive: true
         checked: preferences.mode === captureMode
         Accessible.role: Accessible.RadioButton
-        onClicked: preferences.mode = captureMode
+        onClicked: toolbar.selectMode(captureMode)
         icon.width: 20
         icon.height: 20
         icon.color: Theme.text
@@ -220,6 +403,7 @@ ApplicationWindow {
                 captureMode: ScreenshotController.Area
             }
             ModeButton {
+                id: monitorButton
                 objectName: "screenshotMonitor"
                 text: qsTr("Monitor")
                 icon.source: "icons/monitor.svg"
@@ -230,16 +414,6 @@ ApplicationWindow {
                 text: qsTr("All monitors")
                 icon.source: "icons/monitors.svg"
                 captureMode: ScreenshotController.All
-            }
-            Choice {
-                visible: preferences.mode === ScreenshotController.Monitor && count > 1
-                Layout.maximumWidth: 144
-                objectName: "screenshotMonitorChoice"
-                Accessible.name: qsTr("Monitor to capture")
-                model: captureService.monitors
-                textRole: "name"
-                currentIndex: selection.monitorIndex
-                onActivated: index => selection.monitorIndex = index
             }
             Item {
                 visible: !toolbar.compactLayout
@@ -252,10 +426,11 @@ ApplicationWindow {
                 icon.source: "icons/screenshot.svg"
                 icon.color: Theme.text
                 highlighted: true
-                enabled: !countdown.running
-                onClicked: toolbar.takeCapture()
+                enabled: !countdown.running && !toolbar.monitorListOpen
+                onClicked: toolbar.takeCapture(false)
             }
             IconButton {
+                objectName: "screenshotCancel"
                 symbol: "none"
                 text: qsTr("Cancel screenshot")
                 onClicked: toolbar.restoreEditor()
@@ -299,6 +474,88 @@ ApplicationWindow {
                 checked: preferences.destination === ScreenshotController.ClipboardOnly || preferences.copyToClipboard
                 enabled: preferences.destination !== ScreenshotController.ClipboardOnly
                 onClicked: preferences.copyToClipboard = checked
+            }
+        }
+        CaptureCoordinates {
+            visible: toolbar.coordinatePicker && preferences.mode === ScreenshotController.Area
+            enabled: !countdown.running
+            desktop: selection.desktop
+            area: selection.area
+            monitors: toolbar.targetMonitors
+            onCopyCaptureRequested: toolbar.takeCapture(true)
+            onAreaEdited: function (area) {
+                selection.area = area;
+            }
+        }
+        GridView {
+            id: monitorList
+            objectName: "screenshotMonitorList"
+            Accessible.role: Accessible.List
+            Accessible.name: qsTr("Choose a monitor to capture")
+            Layout.fillWidth: true
+            readonly property int columns: Math.max(1, Math.floor(width / cellWidth))
+            cellWidth: Math.max(1, Math.min(134, width))
+            cellHeight: 80
+            Layout.preferredHeight: Math.min(Math.ceil(count / columns) * cellHeight, 160, Math.max(56, toolbar.screen.height / 3))
+            visible: toolbar.monitorListOpen
+            activeFocusOnTab: true
+            clip: true
+            keyNavigationEnabled: true
+            model: toolbar.targetMonitors
+            onCurrentIndexChanged: {
+                if (visible && currentIndex >= 0)
+                    selection.monitorIndex = currentIndex;
+            }
+            ScrollBar.vertical: ScrollBar {}
+            Keys.onReturnPressed: toolbar.chooseMonitor(currentIndex)
+            Keys.onEnterPressed: toolbar.chooseMonitor(currentIndex)
+            Keys.onSpacePressed: toolbar.chooseMonitor(currentIndex)
+            delegate: PaintButton {
+                id: monitorTile
+                required property int index
+                required property var modelData
+                objectName: "screenshotMonitorRow" + index
+                width: monitorList.cellWidth - 6
+                height: monitorList.cellHeight - 6
+                padding: 4
+                highlighted: monitorList.currentIndex === index
+                Accessible.name: {
+                    const geometry = modelData.geometry;
+                    const display = qsTr("Display %1").arg(index + 1);
+                    const name = modelData.name ? display + " · " + modelData.name : display;
+                    return qsTr("%1 · %2 × %3").arg(name).arg(geometry.width).arg(geometry.height);
+                }
+                contentItem: Item {
+                    MonitorThumbnail {
+                        id: preview
+                        objectName: "screenshotMonitorPreview" + monitorTile.index
+                        anchors.fill: parent
+                        source: toolbar.helperMode ? externalPicker : captureService
+                        monitorIndex: monitorTile.index
+                    }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 4
+                        visible: !preview.ready
+                        IconImage {
+                            width: 26
+                            height: 26
+                            source: "icons/monitor.svg"
+                            color: Theme.secondaryText
+                        }
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: monitorList.count > 1
+                            text: monitorTile.index + 1
+                            color: Theme.text
+                        }
+                    }
+                }
+                onHoveredChanged: {
+                    if (hovered)
+                        monitorList.currentIndex = index;
+                }
+                onClicked: toolbar.chooseMonitor(index)
             }
         }
     }

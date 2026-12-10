@@ -289,9 +289,11 @@ The maintainer has authorized protected merge and publication after successful c
 
 ## Screenshot capture
 
-The 3.1 branch adds a screenshot button to the Image group. A live outline
-marks the area, monitor or whole desktop. The compact toolbar follows the
-editor theme and exposes delay and output settings. Canvas is the default,
-with new layer, clipboard only and optional clipboard copying available.
+The 3.1 branch adds a screenshot button to the Image group. Drag an area and
+press Ctrl+C to copy it and paste into the drawing. Choose Monitor to see
+small, unlabeled screen thumbnails. Clicking one captures that display.
+All monitors captures the whole desktop in one click. The compact toolbar
+follows the editor theme and exposes delay and output settings. Canvas is
+the default, with new layer, clipboard only and optional clipboard copying available.
 See the [capture plan and platform
 evidence](plans/0096-screenshot-tool.md).

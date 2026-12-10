@@ -17,8 +17,10 @@
 namespace openpaint {
 namespace {
 struct MonitorReader {
-    explicit MonitorReader(qint64& remaining) : remainingPixels(remaining) {}
+    MonitorReader(qint64& remaining, QSize bounds)
+        : remainingPixels(remaining), thumbnailSize(bounds) {}
     qint64& remainingPixels;
+    QSize thumbnailSize;
     pw_stream* stream = nullptr;
     spa_hook listener{};
     spa_video_info_raw format{};
@@ -60,6 +62,8 @@ struct MonitorReader {
                     self.failed = true;
                 else {
                     self.image = copyPipeWireFrame(*buffer->buffer, self.format.format, size);
+                    if (self.thumbnailSize.isValid() && !self.image.isNull())
+                        self.image = screenThumbnail(self.image, self.thumbnailSize);
                     self.remainingPixels -= qint64(self.image.width()) * self.image.height();
                 }
             }
@@ -149,8 +153,8 @@ QImage copyPipeWireFrame(const spa_buffer& buffer, quint32 format, QSize size) {
 }
 
 PortalFrameResult readPortalFrames(const QDBusUnixFileDescriptor& remote,
-                                   QList<PortalMonitor> monitors,
-                                   const std::atomic_bool& cancelled) {
+                                   QList<PortalMonitor> monitors, const std::atomic_bool& cancelled,
+                                   QSize thumbnailSize) {
     PortalFrameResult result;
     result.error = QCoreApplication::translate(
         "LinuxScreenCapture", "The desktop could not supply a readable screenshot.");
@@ -177,7 +181,7 @@ PortalFrameResult readPortalFrames(const QDBusUnixFileDescriptor& remote,
     qint64 remainingPixels = 100'000'000;
     std::vector<std::unique_ptr<MonitorReader>> readers;
     for (const auto& monitor : monitors) {
-        readers.push_back(std::make_unique<MonitorReader>(remainingPixels));
+        readers.push_back(std::make_unique<MonitorReader>(remainingPixels, thumbnailSize));
         if (cancelled || !readers.back()->connect(core, monitor))
             return result;
     }

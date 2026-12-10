@@ -22,6 +22,10 @@ struct CaptureFrame {
 QList<CaptureFrame> desktopCaptureLayout();
 // GUI thread only. Call after the user requests a capture and OpenPaint's windows are hidden.
 QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen = nullptr);
+// Same ordering as desktopCaptureLayout(), with null slots for unreadable monitors.
+// GUI thread only, with the picker hidden. A backend or permission failure returns an empty list.
+QList<QImage> grabDesktopThumbnails(QSize maxSize, QString* error = nullptr);
+QImage screenThumbnail(const QImage& pixels, QSize maxSize);
 QRect captureBounds(const QList<CaptureFrame>& frames);
 QImage composeScreenCapture(const QList<CaptureFrame>& frames, QRect logicalArea,
                             QString* error = nullptr);

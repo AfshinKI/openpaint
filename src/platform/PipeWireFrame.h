@@ -19,6 +19,6 @@ struct PortalFrameResult {
 };
 QImage copyPipeWireFrame(const spa_buffer& buffer, quint32 format, QSize size);
 PortalFrameResult readPortalFrames(const QDBusUnixFileDescriptor& remote,
-                                   QList<PortalMonitor> monitors,
-                                   const std::atomic_bool& cancelled);
+                                   QList<PortalMonitor> monitors, const std::atomic_bool& cancelled,
+                                   QSize thumbnailSize = {});
 } // namespace openpaint

@@ -29,7 +29,7 @@ opacity, generated demo artwork and a staged original gradient backdrop. See [ca
 
 ## Make it yours
 
-- Choose **Image → Screenshot** to frame an area on your desktop, click a monitor, or capture all monitors. The capture goes to the canvas by default. Choose a new layer or enable clipboard copying in the toolbar.
+- Choose **Image → Screenshot** to frame an area on any display. Press **Ctrl+C** to copy the area and paste it into your drawing. **Monitor** lets you choose a display by its thumbnail, and **All monitors** starts the whole-desktop capture in one click. Ordinary captures go to the canvas with clipboard copying off by default.
 - Draw with brushes, pencil, shapes and splines. Add a mixed-font caption with an optional colored border.
 - Preview brush hardness, spacing, flow and stabilization as you adjust them, then save a named preset.
 - Erase with round or square tips, accurate size outlines and a centered slider preview.

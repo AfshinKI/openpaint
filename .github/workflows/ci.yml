@@ -79,7 +79,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y g++-13 clang-18 ninja-build python3-venv \
-            pkg-config libarchive-dev libpipewire-0.3-dev libxcb1-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 xvfb xauth libxtst6 xcompmgr
+            pkg-config libarchive-dev libpipewire-0.3-dev libwayland-dev libxcb1-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 xvfb xauth libxtst6 xcompmgr
       - name: Install pinned development tools and Qt
         run: |
           python3 -m venv build/tooling
@@ -150,7 +150,7 @@ jobs:
           apt-get update
           # Bring inherited libraries to versions with matching source indexes.
           DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
-          DEBIAN_FRONTEND=noninteractive apt-get install -y g++-13 cmake ninja-build python3-venv pkg-config libarchive-dev libpipewire-0.3-dev libxcb1-dev libpipewire-0.3-modules zlib1g-dev libcups2-dev \
+          DEBIAN_FRONTEND=noninteractive apt-get install -y g++-13 cmake ninja-build python3-venv pkg-config libarchive-dev libpipewire-0.3-dev libwayland-dev libxcb1-dev libpipewire-0.3-modules zlib1g-dev libcups2-dev \
             ca-certificates file git dpkg-dev binutils patchelf \
             libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 \
             libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 desktop-file-utils appstream \

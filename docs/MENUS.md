@@ -668,16 +668,33 @@ clipboard, capture and cancel are accessible directly in the toolbar.
 
 - **Area** starts with a rectangle on the display containing the editor. Drag
   to frame the region, drag inside it to move it, or drag a corner to resize.
-  The drawing can extend across monitor boundaries. Arrow keys move the box
-  and Shift+arrow keys resize it.
-- **Monitor** outlines the current display. Click another display or choose it
-  in the toolbar to move the outline there.
-- **All monitors** outlines the outside edges of the desktop, from the first
-  monitor to the last. The live desktop remains visible through the overlays.
+  Start on any monitor and extend the selection across monitor boundaries.
+  Arrow keys move the box and Shift+arrow keys resize it. **Ctrl+C** captures
+  the area, copies it to the clipboard and pastes it into the drawing.
+  The shortcut applies to this capture only.
+- **Monitor** shows a small thumbnail of each available display. Click the
+  thumbnail or focus it and press Enter to take a fresh screenshot and return
+  to the editor. Display names are available to screen readers. A monitor icon
+  identifies a display whose preview is unavailable.
+- **All monitors** starts a capture of the whole desktop directly. Both monitor
+  actions use the chosen output and honor an explicitly selected delay.
+
+On Wayland, OpenPaint uses XWayland for the live outline when it can match
+the displays. If the outline is unavailable, **Area** shows editable **X**,
+**Y**, **Width**, and **Height** fields in logical desktop coordinates.
+Choose the display's position and size under **Place on monitor** to center
+the area on that display, or enter coordinates
+directly. Displays to the left of or above the origin can use negative
+coordinates. Wayland compositors that support layer-shell also offer
+**Pick area** when the `slurp` utility is installed and coordinates match.
+**Monitor** still offers the thumbnail chooser, and **All monitors** includes
+the whole layout.
 
 **Canvas** pastes at the visible canvas origin. **New layer** adds the shot
 above the active layer and opens Layers. Clipboard copying starts off for
 canvas and new-layer captures. Enable **Copy to clipboard** to keep a copy or
 choose **Clipboard only** to leave the drawing untouched. A capture creates
 no screenshot file. Escape cancels. Capture hides the outlines and toolbar
-before reading pixels. On Wayland the desktop asks which monitors to share.
+before reading pixels. On Wayland, opening **Monitor** asks which displays
+to share for the thumbnails and final capture. The permission session closes
+when you finish or leave the chooser.

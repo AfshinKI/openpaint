@@ -9,10 +9,40 @@
 #include <QtTest>
 #include <memory>
 #include <vector>
+#ifdef Q_OS_LINUX
+#include <QtGui/qguiapplication_platform.h>
+#include <cstdlib>
+#include <xcb/xcb.h>
+#endif
 
 using namespace openpaint;
 
 namespace {
+#ifdef Q_OS_LINUX
+// Check the role actually advertised to the window manager on every X11 root.
+bool hasX11UtilityRole(QWindow* window) {
+    auto* native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    if (!native)
+        return false;
+    auto* connection = native->connection();
+    const auto atom = [connection](QByteArrayView name) {
+        const auto cookie = xcb_intern_atom(connection, true, name.size(), name.data());
+        std::unique_ptr<xcb_intern_atom_reply_t, decltype(&std::free)> reply(
+            xcb_intern_atom_reply(connection, cookie, nullptr), std::free);
+        return reply ? reply->atom : xcb_atom_t(XCB_NONE);
+    };
+    const auto types = atom("_NET_WM_WINDOW_TYPE");
+    const auto utility = atom("_NET_WM_WINDOW_TYPE_UTILITY");
+    if (!types || !utility)
+        return false;
+    const auto cookie =
+        xcb_get_property(connection, false, window->winId(), types, XCB_ATOM_ATOM, 0, 1);
+    std::unique_ptr<xcb_get_property_reply_t, decltype(&std::free)> reply(
+        xcb_get_property_reply(connection, cookie, nullptr), std::free);
+    return reply && reply->format == 32 && reply->value_len == 1 &&
+           *static_cast<xcb_atom_t*>(xcb_get_property_value(reply.get())) == utility;
+}
+#endif
 QImage generatedScreen(QSize size, QColor color) {
     QImage image(size, QImage::Format_ARGB32_Premultiplied);
     image.fill(color);
@@ -102,6 +132,54 @@ class ScreenCaptureTest : public QObject {
         QCOMPARE(composeScreenCapture(frames, {33000, 0, 1, 1}, &error).size(), QSize(1, 1));
         QVERIFY(error.isEmpty());
     }
+    void scaleMonitorThumbnail() {
+        auto portrait = generatedScreen({30, 90}, Qt::yellow);
+        portrait.setDevicePixelRatio(1.5);
+        portrait.setText("fixture", "generated");
+        const auto thumbnail = screenThumbnail(portrait, {40, 24});
+        QCOMPARE(thumbnail.size(), QSize(8, 24));
+        QCOMPARE(thumbnail.devicePixelRatio(), 1.0);
+        QVERIFY(thumbnail.textKeys().isEmpty());
+        QCOMPARE(thumbnail.pixelColor(4, 12), QColor(Qt::yellow));
+        QCOMPARE(screenThumbnail(thumbnail, {256, 192}).size(), thumbnail.size());
+        QVERIFY(screenThumbnail({}, {40, 24}).isNull());
+        QVERIFY(screenThumbnail(portrait, {}).isNull());
+    }
+    void copyAreaShortcut() {
+        if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+            QSKIP("Run with the offscreen platform to test keyboard selection on a generated "
+                  "display.");
+        auto* screen = QGuiApplication::primaryScreen();
+        QVERIFY(screen);
+        const QVariantList monitors{
+            QVariantMap{{"name", screen->name()}, {"geometry", screen->geometry()}}};
+        QQmlEngine engine;
+        QQmlComponent component(&engine, "OpenPaint", "DesktopSelection");
+        std::unique_ptr<QObject> selection(
+            component.createWithInitialProperties({{"monitors", monitors}, {"mode", 0}}));
+        QVERIFY2(selection, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(selection.get(), "open", Q_ARG(QVariant, QVariant{}),
+                                          Q_ARG(QVariant, true)));
+        auto* overlay = QGuiApplication::topLevelWindows().value(0);
+        QVERIFY(overlay);
+        QVERIFY(QTest::qWaitForWindowExposed(overlay));
+        QSignalSpy copy(selection.get(), SIGNAL(copyCaptureRequested()));
+        QVERIFY(copy.isValid());
+        QTest::keyClick(overlay, Qt::Key_C);
+        QCOMPARE(copy.size(), 0);
+        QTest::keyClick(overlay, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(copy.size(), 1);
+#ifdef Q_OS_MACOS
+        // Cocoa maps the physical Control key to MetaModifier and Command to ControlModifier.
+        QTest::keyClick(overlay, Qt::Key_C, Qt::MetaModifier);
+        QCOMPARE(copy.size(), 2);
+#endif
+        copy.clear();
+        selection->setProperty("mode", 1);
+        QTest::keyClick(overlay, Qt::Key_C, Qt::ControlModifier);
+        QVERIFY(copy.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(selection.get(), "close"));
+    }
     void isolatedX11Grab() {
         const int screenCount = qEnvironmentVariableIntValue("OPENPAINT_TEST_ISOLATED_SCREEN");
         if (screenCount <= 0 || QGuiApplication::platformName() != QStringLiteral("xcb"))
@@ -141,10 +219,22 @@ class ScreenCaptureTest : public QObject {
         const auto bounds = captureBounds(allFrames);
         const auto all = composeScreenCapture(allFrames, bounds, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
+        const QSize thumbnailLimit(96, 64);
+        const auto thumbnails = grabDesktopThumbnails(thumbnailLimit, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(thumbnails.size(), screens.size());
         for (qsizetype i = 0; i < allFrames.size(); ++i) {
             const QRect rect = allFrames[i].geometry.translated(-bounds.topLeft());
             const QPoint sample = rect.topLeft() + QPoint(rect.width() / 4, rect.height() / 2);
             QCOMPARE(all.pixelColor(sample), windows[i]->leftColor);
+            const auto& thumbnail = thumbnails[i];
+            QCOMPARE(thumbnail.size(),
+                     allFrames[i].pixels.size().scaled(thumbnailLimit, Qt::KeepAspectRatio));
+            QCOMPARE(thumbnail.devicePixelRatio(), 1.0);
+            QCOMPARE(thumbnail.pixelColor(thumbnail.width() / 4, thumbnail.height() / 2),
+                     windows[i]->leftColor);
+            QCOMPARE(thumbnail.pixelColor(3 * thumbnail.width() / 4, thumbnail.height() / 2),
+                     QColor(17, 60, 155));
         }
         QQmlEngine engine;
         QQmlComponent component(&engine, "OpenPaint", "DesktopSelection");
@@ -162,7 +252,8 @@ class ScreenCaptureTest : public QObject {
         std::unique_ptr<QObject> selection(
             component.createWithInitialProperties({{"monitors", monitors}, {"mode", 0}}));
         QVERIFY2(selection, qPrintable(component.errorString()));
-        QVERIFY(QMetaObject::invokeMethod(selection.get(), "open", Q_ARG(QVariant, QVariant{})));
+        QVERIFY(QMetaObject::invokeMethod(selection.get(), "open", Q_ARG(QVariant, QVariant{}),
+                                          Q_ARG(QVariant, true)));
         QList<QQuickWindow*> overlays;
         for (qsizetype i = 0; i < screens.size(); ++i) {
             QQuickWindow* overlay = nullptr;
@@ -173,6 +264,10 @@ class ScreenCaptureTest : public QObject {
             QVERIFY(QTest::qWaitForWindowExposed(overlay));
             QCOMPARE(overlay->screen(), screens[i]);
             QCOMPARE(overlay->size(), screens[i]->size());
+#ifdef Q_OS_LINUX
+            QVERIFY(hasX11UtilityRole(overlay));
+            QVERIFY(!hasX11UtilityRole(windows[i].get()));
+#endif
             overlays << overlay;
         }
         auto* primary = overlays.first();
@@ -185,9 +280,27 @@ class ScreenCaptureTest : public QObject {
         if (screens.size() == 2) {
             QVERIFY(area.intersects(layout[0].geometry));
             QVERIFY(area.intersects(layout[1].geometry));
+            auto* secondary = overlays[1];
+            const QPoint from(36, 42), to(98, 83);
+            QTest::mousePress(secondary, Qt::LeftButton, {}, from);
+            QTest::mouseMove(secondary, to);
+            QTest::mouseRelease(secondary, Qt::LeftButton, {}, to);
+            const auto output = layout[1].geometry;
+            const auto onDesktop = [&](QPoint p) {
+                return output.topLeft() + QPoint(p.x() * output.width() / secondary->width(),
+                                                 p.y() * output.height() / secondary->height());
+            };
+            QCOMPARE(selection->property("area").toRect(), QRect(onDesktop(from), onDesktop(to)));
+            QSignalSpy copy(selection.get(), SIGNAL(copyCaptureRequested()));
+            QVERIFY(copy.isValid());
+            QTest::keyClick(secondary, Qt::Key_C, Qt::ControlModifier);
+            QCOMPARE(copy.size(), 1);
+            QSignalSpy capture(selection.get(), SIGNAL(captureRequested()));
+            QVERIFY(capture.isValid());
             selection->setProperty("mode", 1);
-            QTest::mouseClick(overlays[1], Qt::LeftButton, {}, {20, 20});
+            QTest::mouseClick(secondary, Qt::LeftButton, {}, {20, 20});
             QCOMPARE(selection->property("monitorIndex").toInt(), 1);
+            QCOMPARE(capture.size(), 1);
             selection->setProperty("mode", 2);
             // This fixture arranges a shorter second root to the right of the first.
             // The All outline follows the exposed step, not their shared interior edge.
@@ -247,7 +360,8 @@ class ScreenCaptureTest : public QObject {
         std::unique_ptr<QObject> selection(
             component.createWithInitialProperties({{"monitors", monitors}, {"mode", 0}}));
         QVERIFY2(selection, qPrintable(component.errorString()));
-        QVERIFY(QMetaObject::invokeMethod(selection.get(), "open", Q_ARG(QVariant, QVariant{})));
+        QVERIFY(QMetaObject::invokeMethod(selection.get(), "open", Q_ARG(QVariant, QVariant{}),
+                                          Q_ARG(QVariant, true)));
         QWindow* overlay = nullptr;
         for (auto* w : QGuiApplication::topLevelWindows())
             if (w->objectName() == QStringLiteral("screenshotOverlay0"))

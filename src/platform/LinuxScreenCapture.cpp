@@ -13,6 +13,7 @@
 #include <QScreen>
 #include <QUuid>
 #include <QtConcurrentRun>
+#include <algorithm>
 #include <optional>
 
 namespace openpaint {
@@ -117,8 +118,8 @@ void configurePortableCaptureRuntime() {
 
 LinuxScreenCapture::LinuxScreenCapture(QObject* parent)
     : LinuxScreenCapture(QDBusConnection::sessionBus(), parent) {}
-LinuxScreenCapture::LinuxScreenCapture(QDBusConnection bus, QObject* parent)
-    : QObject(parent), bus_(std::move(bus)) {
+LinuxScreenCapture::LinuxScreenCapture(QDBusConnection bus, QObject* parent, FrameReader readFrames)
+    : QObject(parent), bus_(std::move(bus)), readFrames_(readFrames) {
     timeout_.setSingleShot(true);
     connect(&timeout_, &QTimer::timeout, this, [this] {
         fail(tr("The screen sharing portal did not respond. Open Screenshot to try again."));
@@ -133,12 +134,19 @@ QString LinuxScreenCapture::path(const QString& type, const QString& suffix) con
     return desktopPath + "/" + type + "/" + sender + "/" + suffix;
 }
 void LinuxScreenCapture::start(bool multiple) {
+    begin(multiple, false);
+}
+void LinuxScreenCapture::startMonitorPreviews() {
+    begin(true, true);
+}
+void LinuxScreenCapture::begin(bool multiple, bool previews) {
     cleanup();
     if (!bus_.isConnected()) {
         emit failed(tr("Connect to a desktop with a screen sharing portal to take a screenshot."));
         return;
     }
     multiple_ = multiple;
+    previews_ = previews;
     stop_ = std::make_shared<std::atomic_bool>(false);
     const QString sessionToken = token();
     session_ = path(QStringLiteral("session"), sessionToken);
@@ -213,22 +221,39 @@ void LinuxScreenCapture::response(uint code, const QVariantMap& results,
     case Stage::Select:
         request(Stage::Start, QStringLiteral("Start"), {session, QString{}}, {});
         break;
-    case Stage::Start:
-        openRemote(results);
+    case Stage::Start: {
+        auto monitors = monitorList(results.value(QStringLiteral("streams")));
+        if (monitors.isEmpty()) {
+            fail(tr("The desktop did not identify the shared monitor reliably. Check the display "
+                    "layout and try again."));
+            return;
+        }
+        if (previews_)
+            approved_ = monitors;
+        openRemote(std::move(monitors));
         break;
+    }
     default:
         break;
     }
 }
 
-void LinuxScreenCapture::openRemote(const QVariantMap& results) {
-    const auto monitors = monitorList(results.value(QStringLiteral("streams")));
-    if (monitors.isEmpty()) {
-        fail(tr("The desktop did not identify the shared monitor reliably. Check the display "
-                "layout and try again."));
+void LinuxScreenCapture::captureMonitor(const CaptureFrame& monitor) {
+    if (stage_ != Stage::ChoosingMonitor)
+        return;
+    const auto chosen = std::ranges::find_if(approved_, [&](const auto& entry) {
+        return entry.frame.geometry == monitor.geometry && entry.frame.name == monitor.name;
+    });
+    if (chosen == approved_.end()) {
+        fail(tr("This monitor was not shared. Choose Monitor again to change the selection."));
         return;
     }
+    previews_ = false;
+    openRemote({*chosen});
+}
+void LinuxScreenCapture::openRemote(QList<PortalMonitor> monitors) {
     stage_ = Stage::Remote;
+    timeout_.start(30000);
     auto message = QDBusMessage::createMethodCall(desktop, desktopPath, screenCast,
                                                   QStringLiteral("OpenPipeWireRemote"));
     message << QVariant::fromValue(QDBusObjectPath(session_)) << QVariantMap{};
@@ -254,12 +279,19 @@ void LinuxScreenCapture::openRemote(const QVariantMap& results) {
                 fail(result.error);
                 return;
             }
+            if (previews_) {
+                timeout_.stop();
+                stage_ = Stage::ChoosingMonitor;
+                emit previewsReady(result.frames);
+                return;
+            }
             cleanup();
             emit captured(result.frames);
         });
-        frames->setFuture(QtConcurrent::run([fd = reply.value(), monitors, stop] {
-            return readPortalFrames(fd, monitors, *stop);
-        }));
+        frames->setFuture(QtConcurrent::run(
+            [fd = reply.value(), monitors, stop, read = readFrames_, previews = previews_] {
+                return read(fd, monitors, *stop, previews ? QSize(240, 160) : QSize{});
+            }));
     });
 }
 void LinuxScreenCapture::unsubscribeRequest() {
@@ -281,6 +313,7 @@ void LinuxScreenCapture::cleanup() {
         session_.clear();
     }
     stage_ = Stage::Idle;
+    approved_.clear();
 }
 void LinuxScreenCapture::cancel() {
     const bool active = stage_ != Stage::Idle;

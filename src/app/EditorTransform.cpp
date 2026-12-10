@@ -73,8 +73,13 @@ void Editor::transformFloating(const QTransform& adjustment, qreal degrees) {
         return;
     }
     const auto center = pose.map(sourceBox.center());
-    const QPoint position(qRound(center.x() - size.width() / 2.0),
-                          qRound(center.y() - size.height() / 2.0));
+    // Matrix multiplication can put an exact half-pixel tie a few ulps on either
+    // side as the user changes angle. Use the same raster position for both paths.
+    const auto roundPosition = [](qreal value) {
+        return qRound(value + std::copysign(1e-8, value));
+    };
+    const QPoint position(roundPosition(center.x() - size.width() / 2.0),
+                          roundPosition(center.y() - size.height() / 2.0));
     const auto local = linear * QTransform::fromTranslate(-bounds.x(), -bounds.y());
     QImage result;
     if (local.isIdentity()) {

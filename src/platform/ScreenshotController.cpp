@@ -22,9 +22,28 @@ bool waylandDesktop() {
     return false;
 #endif
 }
+#ifdef Q_OS_LINUX
+bool needsPortal() {
+    return waylandDesktop() || QFileInfo::exists(QStringLiteral("/.flatpak-info"));
+}
+#endif
+using Frame = openpaint::CaptureFrame;
+auto matchingFrame(const QList<Frame>& layout, QList<Frame>& frames, const Frame& expected) {
+    auto match = std::ranges::find_if(frames, [&](const auto& frame) {
+        return frame.name == expected.name && frame.geometry == expected.geometry;
+    });
+    if (match == frames.end() && !expected.name.isEmpty() &&
+        std::ranges::count(layout, expected.name, &Frame::name) == 1 &&
+        std::ranges::count(frames, expected.name, &Frame::name) == 1)
+        match = std::ranges::find(frames, expected.name, &Frame::name);
+    return match;
+}
+constexpr QSize previewSize(240, 160);
 } // namespace
 
 ScreenshotController::ScreenshotController(QObject* parent) : QObject(parent) {
+    previewTimer_.setSingleShot(true);
+    connect(&previewTimer_, &QTimer::timeout, this, &ScreenshotController::loadMonitorPreviews);
     delay_.setSingleShot(true);
     connect(&delay_, &QTimer::timeout, this, &ScreenshotController::grab);
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this,
@@ -51,6 +70,7 @@ void ScreenshotController::refreshScreens() {
             return a.name == b.name && a.geometry == b.geometry;
         }))
         return;
+    clearMonitorPreviews();
     layout_ = layout;
     if (active_)
         fail(tr("The monitor layout changed. Select the screenshot area again."));
@@ -69,6 +89,92 @@ QVariantList ScreenshotController::monitors() const {
                                 {QStringLiteral("geometry"), frame.geometry}});
     return list;
 }
+void ScreenshotController::requestMonitorPreviews() {
+    if (active_)
+        return;
+    clearMonitorPreviews();
+    previewTimer_.start(200);
+}
+void ScreenshotController::clearMonitorPreviews() {
+    previewTimer_.stop();
+    previewSources_.clear();
+#ifdef Q_OS_LINUX
+    if (!active_)
+        closePortal();
+#endif
+    if (!previews_.isEmpty()) {
+        previews_.clear();
+        emit monitorPreviewsChanged();
+    }
+}
+void ScreenshotController::loadMonitorPreviews() {
+#ifdef Q_OS_LINUX
+    if (!grabber_ && needsPortal()) {
+        openPortal();
+        portal_->startMonitorPreviews();
+        return;
+    }
+#endif
+    QString error;
+    if (grabber_) {
+        publishPreviews(grabber_(&error));
+        return;
+    }
+    const auto images = openpaint::grabDesktopThumbnails(previewSize, &error);
+    auto frames = layout_;
+    for (qsizetype i = 0; i < images.size() && i < frames.size(); ++i)
+        frames[i].pixels = images[i];
+    publishPreviews(std::move(frames));
+}
+void ScreenshotController::publishPreviews(QList<Frame> frames) {
+    previews_.clear();
+    previewSources_.clear();
+    for (const auto& output : layout_) {
+        auto match = matchingFrame(layout_, frames, output);
+        if (match == frames.end() || match->pixels.isNull()) {
+            previews_.append(QImage{});
+            previewSources_.append(Frame{});
+        } else {
+            previews_.append(openpaint::screenThumbnail(match->pixels, previewSize));
+            previewSources_.append({match->name, match->geometry, {}});
+            frames.erase(match);
+        }
+    }
+    emit monitorPreviewsChanged();
+}
+#ifdef Q_OS_LINUX
+void ScreenshotController::closePortal() {
+    if (auto* portal = std::exchange(portal_, nullptr)) {
+        disconnect(portal, nullptr, this, nullptr);
+        portal->cancel();
+        portal->deleteLater();
+    }
+}
+void ScreenshotController::openPortal() {
+    closePortal();
+    auto* portal = new openpaint::LinuxScreenCapture(this);
+    portal_ = portal;
+    connect(portal, &openpaint::LinuxScreenCapture::captured, this, &ScreenshotController::receive);
+    connect(portal, &openpaint::LinuxScreenCapture::previewsReady, this,
+            &ScreenshotController::publishPreviews);
+    connect(portal, &openpaint::LinuxScreenCapture::failed, this, [this](const QString& message) {
+        if (active_) {
+            fail(message);
+        } else {
+            closePortal();
+            publishPreviews({});
+        }
+    });
+    connect(portal, &openpaint::LinuxScreenCapture::cancelled, this, [this] {
+        if (active_) {
+            cancel();
+        } else {
+            closePortal();
+            publishPreviews({});
+        }
+    });
+}
+#endif
 void ScreenshotController::capture(Editor* editor, QPoint origin, int mode, int destination,
                                    bool copyToClipboard, QRect region, int monitorIndex) {
     if (active_)
@@ -94,6 +200,12 @@ void ScreenshotController::capture(Editor* editor, QPoint origin, int mode, int 
         emit failed(tr("Select an area on a connected monitor."));
         return;
     }
+    previewTimer_.stop();
+#ifdef Q_OS_LINUX
+    approvedMonitor_ = mode == Monitor ? previewSources_.value(monitorIndex) : Frame{};
+    if (approvedMonitor_.geometry.isEmpty())
+        closePortal();
+#endif
     editor_ = editor;
     origin_ = origin;
     revision_ = editor->documentRevision();
@@ -106,14 +218,13 @@ void ScreenshotController::capture(Editor* editor, QPoint origin, int mode, int 
 }
 void ScreenshotController::grab() {
 #ifdef Q_OS_LINUX
-    if (!grabber_ && (waylandDesktop() || QFileInfo::exists(QStringLiteral("/.flatpak-info")))) {
-        portal_ = new openpaint::LinuxScreenCapture(this);
-        connect(portal_, &openpaint::LinuxScreenCapture::captured, this,
-                &ScreenshotController::receive);
-        connect(portal_, &openpaint::LinuxScreenCapture::failed, this, &ScreenshotController::fail);
-        connect(portal_, &openpaint::LinuxScreenCapture::cancelled, this,
-                &ScreenshotController::cancel);
-        portal_->start(requestedScreens_.size() > 1);
+    if (!grabber_ && needsPortal()) {
+        if (portal_ && requestedScreens_.size() == 1) {
+            portal_->captureMonitor(approvedMonitor_);
+        } else {
+            openPortal();
+            portal_->start(requestedScreens_.size() > 1);
+        }
         return;
     }
 #endif
@@ -135,13 +246,7 @@ void ScreenshotController::receive(QList<openpaint::CaptureFrame> frames) {
     QList<openpaint::CaptureFrame> selected;
     for (int index : requestedScreens_) {
         const auto& expected = layout_[index];
-        auto match = std::ranges::find_if(frames, [&](const auto& frame) {
-            return frame.name == expected.name && frame.geometry == expected.geometry;
-        });
-        if (match == frames.end() && !expected.name.isEmpty() &&
-            std::ranges::count(layout_, expected.name, &openpaint::CaptureFrame::name) == 1 &&
-            std::ranges::count(frames, expected.name, &openpaint::CaptureFrame::name) == 1)
-            match = std::ranges::find(frames, expected.name, &openpaint::CaptureFrame::name);
+        auto match = matchingFrame(layout_, frames, expected);
         if (match == frames.end()) {
             fail(tr("The selected monitor was unavailable. Share the monitors inside the "
                     "screenshot outline."));
@@ -198,14 +303,7 @@ void ScreenshotController::resumeClipboard() {
 void ScreenshotController::reset() {
     active_ = false;
     delay_.stop();
-#ifdef Q_OS_LINUX
-    if (portal_) {
-        disconnect(portal_, nullptr, this, nullptr);
-        portal_->cancel();
-        portal_->deleteLater();
-        portal_ = nullptr;
-    }
-#endif
+    clearMonitorPreviews();
     editor_.clear();
     pendingClipboard_ = {};
     requestedScreens_.clear();
@@ -215,8 +313,10 @@ void ScreenshotController::fail(const QString& message) {
     emit failed(message);
 }
 void ScreenshotController::cancel() {
-    if (!active_)
+    if (!active_) {
+        clearMonitorPreviews();
         return;
+    }
     reset();
     emit cancelled();
 }

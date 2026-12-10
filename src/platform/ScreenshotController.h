@@ -17,6 +17,7 @@ class ScreenshotController : public QObject {
     QML_ELEMENT
     Q_PROPERTY(QRect desktopBounds READ desktopBounds NOTIFY layoutChanged)
     Q_PROPERTY(QVariantList monitors READ monitors NOTIFY layoutChanged)
+    Q_PROPERTY(QVariantList monitorPreviews READ monitorPreviews NOTIFY monitorPreviewsChanged)
   public:
     enum Mode { Area, Monitor, All };
     Q_ENUM(Mode)
@@ -27,6 +28,11 @@ class ScreenshotController : public QObject {
         return openpaint::captureBounds(layout_);
     }
     QVariantList monitors() const;
+    QVariantList monitorPreviews() const {
+        return previews_;
+    }
+    Q_INVOKABLE void requestMonitorPreviews();
+    Q_INVOKABLE void clearMonitorPreviews();
     using DesktopGrabber = std::function<QList<openpaint::CaptureFrame>(QString*)>;
     void setDesktopGrabber(DesktopGrabber grabber, QList<openpaint::CaptureFrame> layout = {});
     Q_INVOKABLE void refreshScreens();
@@ -35,6 +41,7 @@ class ScreenshotController : public QObject {
     Q_INVOKABLE void cancel();
   signals:
     void layoutChanged();
+    void monitorPreviewsChanged();
     void clipboardFocusNeeded();
     void finished(bool layerAdded);
     void cancelled();
@@ -42,6 +49,12 @@ class ScreenshotController : public QObject {
 
   private:
     void watchScreen(QScreen* screen);
+    void loadMonitorPreviews();
+    void publishPreviews(QList<openpaint::CaptureFrame> frames);
+#ifdef Q_OS_LINUX
+    void openPortal();
+    void closePortal();
+#endif
     void grab();
     void receive(QList<openpaint::CaptureFrame> frames);
     void deliver(const QImage& pixels);
@@ -49,6 +62,9 @@ class ScreenshotController : public QObject {
     void fail(const QString& message);
     void reset();
     QTimer delay_;
+    QTimer previewTimer_;
+    QVariantList previews_;
+    QList<openpaint::CaptureFrame> previewSources_;
     DesktopGrabber grabber_;
     QList<openpaint::CaptureFrame> layout_;
     QList<int> requestedScreens_;
@@ -63,5 +79,6 @@ class ScreenshotController : public QObject {
     QImage pendingClipboard_;
 #ifdef Q_OS_LINUX
     openpaint::LinuxScreenCapture* portal_ = nullptr;
+    openpaint::CaptureFrame approvedMonitor_;
 #endif
 };

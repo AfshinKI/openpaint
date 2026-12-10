@@ -12,6 +12,7 @@ QtObject {
     property rect area
     property int monitorIndex: 0
     signal captureRequested
+    signal copyCaptureRequested
     signal cancelRequested
 
     readonly property rect desktop: {
@@ -39,13 +40,13 @@ QtObject {
     function windowFor(display: var): Window {
         return windows.objectAt(screenIndex(display)) as Window;
     }
-    function open(display: var) {
+    function open(display: var, showOverlays = true) {
         if (!monitors.length)
             return;
         monitorIndex = Math.min(screenIndex(display), monitors.length - 1);
         const r = monitors[monitorIndex].geometry;
         area = Qt.rect(r.x + Math.floor(r.width / 4), r.y + Math.floor(r.height / 4), Math.max(1, Math.floor(r.width / 2)), Math.max(1, Math.floor(r.height / 2)));
-        active = true;
+        active = showOverlays;
     }
     function close() {
         active = false;
@@ -116,7 +117,9 @@ QtObject {
             title: qsTr("Screenshot selection")
             transientParent: null
             screen: Application.screens[index]
-            flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+            // X11 compositors distinguish utility overlays from application windows
+            // eligible for glass. Publish that role before the window is mapped.
+            flags: (Qt.platform.pluginName === "xcb" ? Qt.Tool : Qt.Window) | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
             // Win32 layered-window hit testing sends zero-alpha pixels through to
             // the application underneath, including the inside of the selection.
             color: Qt.platform.os === "windows" ? "#01000000" : "transparent"
@@ -170,7 +173,12 @@ QtObject {
                     // window also lets desktop window managers keep the toolbar above it.
                     x = screen.virtualX;
                     y = screen.virtualY;
-                    show();
+                    // Cover the X11 panel as well, so a region can start at a
+                    // screen edge even when the system panel normally owns it.
+                    if (Qt.platform.pluginName === "xcb")
+                        showFullScreen();
+                    else
+                        show();
                 }
                 nativeSurface.attach(overlay);
             }
@@ -198,33 +206,11 @@ QtObject {
                     selection.cancelRequested();
                 }
             }
-            // Our display surface stays transparent. Only the mask, perimeter and
-            // handles draw over the live desktop; no screenshot backs this window.
+            // The selection border and handles leave the live desktop visible on every display.
             Item {
                 id: surface
                 anchors.fill: parent
                 clip: true
-                Repeater {
-                    model: {
-                        if (overlay.monitorMode && !overlay.selectedMonitor)
-                            return [Qt.rect(0, 0, surface.width, surface.height)];
-                        if (!overlay.regionMode)
-                            return [];
-                        const r = overlay.box;
-                        const w = surface.width, h = surface.height;
-                        const l = selection.clamp(r.x, 0, w), t = selection.clamp(r.y, 0, h);
-                        const right = selection.clamp(r.x + r.width, 0, w), bottom = selection.clamp(r.y + r.height, 0, h);
-                        return [Qt.rect(0, 0, w, t), Qt.rect(0, bottom, w, h - bottom), Qt.rect(0, t, l, bottom - t), Qt.rect(right, t, w - right, bottom - t)];
-                    }
-                    Rectangle {
-                        required property rect modelData
-                        x: modelData.x
-                        y: modelData.y
-                        width: modelData.width
-                        height: modelData.height
-                        color: "#38000000"
-                    }
-                }
                 Rectangle {
                     objectName: "screenshotOverlayOutline"
                     visible: overlay.regionMode || overlay.selectedMonitor
@@ -339,6 +325,7 @@ QtObject {
                         }
                     }
                     onPressed: function (mouse) {
+                        overlay.requestActivate();
                         forceActiveFocus();
                         if (overlay.monitorMode) {
                             selection.monitorIndex = overlay.index;
@@ -358,8 +345,18 @@ QtObject {
                         if (overlay.regionMode)
                             updateArea(mouse.x, mouse.y);
                     }
+                    onClicked: {
+                        if (overlay.monitorMode)
+                            selection.captureRequested();
+                    }
                     Keys.onPressed: function (event) {
                         switch (event.key) {
+                        case Qt.Key_C:
+                            // Qt maps the physical Control key to Meta on macOS.
+                            if (!overlay.regionMode || !(event.modifiers === Qt.ControlModifier || Qt.platform.os === "osx" && event.modifiers === Qt.MetaModifier))
+                                return;
+                            selection.copyCaptureRequested();
+                            break;
                         case Qt.Key_Escape:
                             selection.cancelRequested();
                             break;
