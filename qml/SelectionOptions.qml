@@ -60,5 +60,26 @@ PaintDialog {
             value: dialog.editor.selectionRect.height
             onValueModified: dialog.editor.selectRect(dialog.editor.selectionRect.x, dialog.editor.selectionRect.y, dialog.editor.selectionRect.width, value)
         }
+        Label {
+            text: qsTr("Rotation (°)")
+            color: Theme.text
+        }
+        PaintSpinBox {
+            objectName: "selectionAngle"
+            Accessible.name: qsTr("Selection rotation in degrees")
+            from: -1800
+            to: 1800
+            editable: true
+            stepSize: 10
+            value: Math.round(dialog.editor.selectionRotation * 10)
+            validator: DoubleValidator {
+                bottom: -180
+                top: 180
+                decimals: 1
+            }
+            textFromValue: (value, locale) => (value / 10).toLocaleString(locale, 'f', 1)
+            valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text) * 10)
+            onValueModified: dialog.editor.selectionRotation = value / 10
+        }
     }
 }

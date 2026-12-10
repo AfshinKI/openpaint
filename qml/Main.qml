@@ -281,6 +281,7 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         z: 3
         visible: window.editorController.tool === Editor.Text
+        onChooseBorderColor: colorDialog.begin(window.editorController.textBorderColor, "textBorder")
         onReturnToText: {
             if (window.editorController.textReady)
                 textOverlay.focusInput();
@@ -620,7 +621,15 @@ ApplicationWindow {
         text: qsTr("Paste")
         shortcut: StandardKey.Paste
         enabled: editor.canSelect && !editor.busy && !window.textInputFocused && !window.documentOptionsOpen
-        onTriggered: editor.pasteClipboard()
+        onTriggered: editor.pasteClipboard(canvas.pasteOrigin(), false)
+    }
+    Action {
+        id: pasteLayerAction
+        objectName: "pasteLayerAction"
+        icon.source: "icons/layer-add.svg"
+        text: qsTr("Paste as New Layer")
+        enabled: pasteAction.enabled
+        onTriggered: editor.pasteClipboard(canvas.pasteOrigin(), true)
     }
     Action {
         id: selectAllAction
@@ -766,6 +775,7 @@ ApplicationWindow {
                     }
                 }
                 PaintMenu {
+                    objectName: "editMenu"
                     title: qsTr("&Edit")
                     PaintMenuItem {
                         text: qsTr("Remove plain background")
@@ -774,8 +784,11 @@ ApplicationWindow {
                     }
                     PaintMenu {
                         title: qsTr("Gradient")
+                        implicitWidth: 304
                         PaintMenuItem {
                             text: qsTr("Linear gradient")
+                            checkable: true
+                            checked: editor.tool === Editor.Gradient && !editor.gradientRadial
                             enabled: !editor.busy && !editor.textActive
                             onTriggered: {
                                 editor.gradientRadial = false;
@@ -784,11 +797,20 @@ ApplicationWindow {
                         }
                         PaintMenuItem {
                             text: qsTr("Radial gradient")
+                            checkable: true
+                            checked: editor.tool === Editor.Gradient && editor.gradientRadial
                             enabled: !editor.busy && !editor.textActive
                             onTriggered: {
                                 editor.gradientRadial = true;
                                 editor.tool = Editor.Gradient;
                             }
+                        }
+                        PaintMenuItem {
+                            text: qsTr("Limit gradient to connected area")
+                            checkable: true
+                            checked: editor.gradientConnectedOnly
+                            enabled: !editor.busy
+                            onTriggered: editor.gradientConnectedOnly = !editor.gradientConnectedOnly
                         }
                     }
                     PaintMenuItem {
@@ -806,6 +828,9 @@ ApplicationWindow {
                     }
                     PaintMenuItem {
                         action: pasteAction
+                    }
+                    PaintMenuItem {
+                        action: pasteLayerAction
                     }
                     MenuSeparator {}
                     PaintMenuItem {
@@ -1406,13 +1431,14 @@ ApplicationWindow {
                             PaintMenu {
                                 id: fillModeMenu
                                 objectName: "fillModeMenu"
+                                implicitWidth: 304
                                 y: parent.height
                                 PaintMenuItem {
                                     objectName: "contiguousFillItem"
                                     text: qsTr("Contiguous fill")
                                     symbol: "fill"
                                     checkable: true
-                                    checked: !editor.fillAllMatching
+                                    checked: editor.tool !== Editor.Gradient && !editor.fillAllMatching
                                     onTriggered: {
                                         editor.fillAllMatching = false;
                                         editor.tool = Editor.Fill;
@@ -1423,7 +1449,7 @@ ApplicationWindow {
                                     text: qsTr("Replace matching color")
                                     symbol: "fill-all"
                                     checkable: true
-                                    checked: editor.fillAllMatching
+                                    checked: editor.tool !== Editor.Gradient && editor.fillAllMatching
                                     onTriggered: {
                                         editor.fillAllMatching = true;
                                         editor.tool = Editor.Fill;
@@ -1433,6 +1459,8 @@ ApplicationWindow {
                                 PaintMenuItem {
                                     text: qsTr("Linear gradient")
                                     symbol: "gradient"
+                                    checkable: true
+                                    checked: editor.tool === Editor.Gradient && !editor.gradientRadial
                                     onTriggered: {
                                         editor.gradientRadial = false;
                                         editor.tool = Editor.Gradient;
@@ -1441,10 +1469,19 @@ ApplicationWindow {
                                 PaintMenuItem {
                                     text: qsTr("Radial gradient")
                                     symbol: "gradient"
+                                    checkable: true
+                                    checked: editor.tool === Editor.Gradient && editor.gradientRadial
                                     onTriggered: {
                                         editor.gradientRadial = true;
                                         editor.tool = Editor.Gradient;
                                     }
+                                }
+                                PaintMenuItem {
+                                    text: qsTr("Limit gradient to connected area")
+                                    checkable: true
+                                    checked: editor.gradientConnectedOnly
+                                    enabled: !editor.busy
+                                    onTriggered: editor.gradientConnectedOnly = !editor.gradientConnectedOnly
                                 }
                             }
                         }
@@ -2528,6 +2565,8 @@ ApplicationWindow {
             customPalette.remember(chosen, replacementSlot);
             if (colorTarget === "primary")
                 editor.primary = chosen;
+            else if (colorTarget === "textBorder")
+                editor.textBorderColor = chosen;
             else
                 editor.secondary = chosen;
         }

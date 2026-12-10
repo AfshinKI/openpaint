@@ -44,8 +44,8 @@ TransformResult transformImage(const QImage& source, const QRegion& mask, Transf
     }
     if (kind == TransformKind::CanvasResize) {
         if (!Document::validSize(options.size) || !mask.isEmpty() ||
-            std::abs(qint64(options.canvasOrigin.x())) > 16384 ||
-            std::abs(qint64(options.canvasOrigin.y())) > 16384)
+            std::abs(qint64(options.canvasOrigin.x())) > openpaint::Document::maxDimension ||
+            std::abs(qint64(options.canvasOrigin.y())) > openpaint::Document::maxDimension)
             return {{}, {}, QCoreApplication::translate("Transform", "Invalid canvas dimensions.")};
         QImage result(options.size, source.format());
         if (result.isNull())

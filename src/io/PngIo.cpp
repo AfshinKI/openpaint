@@ -9,6 +9,7 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QSaveFile>
+#include <QTemporaryFile>
 #include <QTransform>
 #include <QtEndian>
 #include <cstring>
@@ -80,10 +81,35 @@ QImage orientImage(QImage image, int orientation) {
         return image;
     }
 }
+void configureImageReaderBudget() {
+    // QImageReader has a process-wide decode allocation ceiling, independent
+    // of the dimension and file-size checks. Honor explicit administrator limits.
+    static const bool configured = [] {
+        if (!qEnvironmentVariableIsSet("QT_IMAGEIO_MAXALLOC") &&
+            QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 448)
+            QImageReader::setAllocationLimit(448);
+        return true;
+    }();
+    Q_UNUSED(configured)
+}
 QImage cleanImage(QImage image) {
     if (image.colorSpace().isValid() && image.colorSpace() != QColorSpace(QColorSpace::SRgb))
         image.convertToColorSpace(QColorSpace::SRgb);
     image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull())
+        return {};
+    const QImage defaults(1, 1, image.format());
+    const QColorSpace srgb(QColorSpace::SRgb);
+    // Keep sharing only for a canonical profile. An equivalent vendor ICC can
+    // still carry private descriptions or other metadata in its byte payload.
+    if ((!image.colorSpace().isValid() || image.colorSpace().iccProfile() == srgb.iccProfile()) &&
+        image.textKeys().isEmpty() && image.offset().isNull() && image.devicePixelRatio() == 1 &&
+        image.dotsPerMeterX() == defaults.dotsPerMeterX() &&
+        image.dotsPerMeterY() == defaults.dotsPerMeterY()) {
+        if (!image.colorSpace().isValid())
+            image.setColorSpace(srgb);
+        return image;
+    }
     QImage clean(image.size(), image.format());
     if (clean.isNull())
         return {};
@@ -95,12 +121,18 @@ QImage cleanImage(QImage image) {
 static ImageResult readPng(QIODevice& file, const Cancellation& cancellation) {
     if (cancelled(cancellation))
         return {{}, {}, true};
-    if (file.size() > 128 * 1024 * 1024)
-        return {{}, tr("The image exceeds the 128 MiB PNG limit.")};
+    if (file.size() > maxEncodedImageBytes)
+        return {{}, tr("The image exceeds the 448 MiB PNG limit.")};
     const qint64 encodedSize = file.size();
     if (file.read(8) != QByteArray::fromHex("89504e470d0a1a0a"))
         return {{}, tr("Only PNG images are supported in this version.")};
-    QByteArray filtered = QByteArray::fromHex("89504e470d0a1a0a");
+    QTemporaryFile spool;
+    QBuffer buffer;
+    QIODevice& filtered = encodedSize > 32 * 1024 * 1024 ? static_cast<QIODevice&>(spool)
+                                                         : static_cast<QIODevice&>(buffer);
+    if (!filtered.open(QIODevice::ReadWrite) ||
+        filtered.write(QByteArray::fromHex("89504e470d0a1a0a")) != 8)
+        return {{}, tr("Not enough temporary storage to decode this PNG.")};
     bool ended = false, removedMetadata = false, seenHeader = false, seenData = false;
     bool seenExif = false, dataEnded = false;
     int orientation = 1;
@@ -113,13 +145,6 @@ static ImageResult readPng(QIODevice& file, const Cancellation& cancellation) {
         if (qint64(length) + 4 > encodedSize - file.pos())
             return {{}, tr("The PNG contains an invalid chunk.")};
         const auto type = header.mid(4);
-        const auto payload = file.read(qint64(length) + 4);
-        if (payload.size() != qint64(length) + 4)
-            return {{}, tr("The PNG is truncated.")};
-        auto crc = crc32(0, reinterpret_cast<const Bytef*>(type.constData()), 4);
-        crc = crc32(crc, reinterpret_cast<const Bytef*>(payload.constData()), length);
-        if (crc != qFromBigEndian<quint32>(payload.constData() + length))
-            return {{}, tr("The PNG contains a damaged chunk.")};
         if ((!seenHeader && type != "IHDR") || (type == "IHDR" && (seenHeader || length != 13)) ||
             (type == "IDAT" && dataEnded) || (type == "IEND" && (length != 0 || !seenData)))
             return {{}, tr("The PNG contains an invalid chunk sequence.")};
@@ -131,6 +156,33 @@ static ImageResult readPng(QIODevice& file, const Cancellation& cancellation) {
             dataEnded = true;
         if (type == "acTL" || type == "fcTL" || type == "fdAT")
             return {{}, tr("Animated PNG is not supported. Open a static PNG instead.")};
+        const bool exif = type == "eXIf", profileChunk = type == "iCCP";
+        const bool strip = exif || type == "tEXt" || type == "iTXt" || type == "zTXt";
+        if ((exif && length > 16 * 1024 * 1024) || (profileChunk && length > 5 * 1024 * 1024))
+            return {{}, tr("The PNG metadata exceeds the decode limits.")};
+        if (!strip && filtered.write(header) != header.size())
+            return {{}, tr("Not enough temporary storage to decode this PNG.")};
+        auto crc = crc32(0, reinterpret_cast<const Bytef*>(type.constData()), 4);
+        QByteArray payload;
+        quint32 remaining = length;
+        while (remaining) {
+            if (cancelled(cancellation))
+                return {{}, {}, true};
+            const auto data = file.read(std::min<quint32>(remaining, 65536));
+            if (data.isEmpty())
+                return {{}, tr("The PNG is truncated.")};
+            remaining -= quint32(data.size());
+            crc = crc32(crc, reinterpret_cast<const Bytef*>(data.constData()), uInt(data.size()));
+            if (exif || profileChunk)
+                payload += data;
+            if (!strip && filtered.write(data) != data.size())
+                return {{}, tr("Not enough temporary storage to decode this PNG.")};
+        }
+        const auto checksum = file.read(4);
+        if (checksum.size() != 4 || crc != qFromBigEndian<quint32>(checksum.constData()))
+            return {{}, tr("The PNG contains a damaged chunk.")};
+        if (!strip && filtered.write(checksum) != 4)
+            return {{}, tr("Not enough temporary storage to decode this PNG.")};
         if (type == "iCCP") {
             const auto nameEnd = payload.indexOf('\0');
             if (nameEnd < 1 || nameEnd > 79 || nameEnd + 2 >= length || payload[nameEnd + 1] != 0)
@@ -154,9 +206,6 @@ static ImageResult readPng(QIODevice& file, const Cancellation& cancellation) {
             removedMetadata = true;
         } else if (type == "tEXt" || type == "iTXt" || type == "zTXt") {
             removedMetadata = true;
-        } else {
-            filtered += header;
-            filtered += payload;
         }
         if (type == "IEND") {
             ended = true;
@@ -167,12 +216,13 @@ static ImageResult readPng(QIODevice& file, const Cancellation& cancellation) {
     }
     if (!ended || file.pos() != encodedSize)
         return {{}, tr("The PNG is truncated.")};
-    QBuffer buffer(&filtered);
-    buffer.open(QIODevice::ReadOnly);
-    QImageReader reader(&buffer, "png");
+    if (!filtered.seek(0))
+        return {{}, tr("The temporary PNG stream could not be read.")};
+    configureImageReaderBudget();
+    QImageReader reader(&filtered, "png");
     reader.setAutoTransform(false);
     if (!Document::validSize(reader.size()))
-        return {{}, tr("Image exceeds the limit: 16,384 pixels per side and 32 million pixels.")};
+        return {{}, tr("Image exceeds the limit: 32,767 pixels per side and 100 million pixels.")};
     QImage image = reader.read();
     if (image.isNull())
         return {{}, tr("The PNG could not be decoded. The current drawing is unchanged.")};
@@ -250,6 +300,10 @@ ImageResult savePng(const QString& path, const QImage& image, const Cancellation
     if (cancelled(cancellation)) {
         file.cancelWriting();
         return {{}, {}, true};
+    }
+    if (file.pos() > maxEncodedImageBytes) {
+        file.cancelWriting();
+        return {{}, tr("PNG exceeds the 448 MiB encoded limit. The original file was preserved.")};
     }
     if (!(commit ? commit(file) : file.commit()))
         return {{}, tr("File replacement failed. The original file has been preserved.")};

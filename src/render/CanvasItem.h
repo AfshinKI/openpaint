@@ -54,9 +54,11 @@ class CanvasItem : public QQuickPaintedItem {
     void setGridSpacing(int pixels);
     Q_INVOKABLE void centerOn(QPointF point);
     Q_INVOKABLE void fit();
+    Q_INVOKABLE QPoint pasteOrigin() const;
     Q_INVOKABLE void zoomBy(qreal factor);
     void zoomAt(qreal factor, QPointF anchor);
     void paint(QPainter* painter) override;
+    void paintArtwork(QPainter& painter, QRectF target, QRectF viewport) const;
 
   protected:
     void geometryChange(const QRectF& now, const QRectF& before) override;

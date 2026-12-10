@@ -232,6 +232,16 @@ void CanvasItem::fit() {
 void CanvasItem::zoomBy(qreal factor) {
     zoomAt(factor, {width() / 2, height() / 2});
 }
+QPoint CanvasItem::pasteOrigin() const {
+    if (!editor_)
+        return {};
+    const QRectF visible(toDocument(boundingRect().topLeft()),
+                         toDocument(boundingRect().bottomRight()));
+    const auto intersection = visible.intersected(QRectF(QPointF(), editor_->imageSize()));
+    if (intersection.isEmpty())
+        return {};
+    return {int(std::floor(intersection.left())), int(std::floor(intersection.top()))};
+}
 void CanvasItem::zoomAt(qreal factor, QPointF anchor) {
     if (!std::isfinite(factor) || factor <= 0 || !std::isfinite(anchor.x()) ||
         !std::isfinite(anchor.y()))
@@ -250,29 +260,56 @@ void CanvasItem::geometryChange(const QRectF& now, const QRectF& before) {
     if (fitted_)
         fit();
 }
+void CanvasItem::paintArtwork(QPainter& painter, QRectF target, QRectF viewport) const {
+    const QRectF visible = target.intersected(viewport);
+    if (!editor_ || visible.isEmpty())
+        return;
+    const auto size = editor_->imageSize();
+    const qreal sx = target.width() / size.width(), sy = target.height() / size.height();
+    QTransform toScreen(sx, 0, 0, sy, target.x(), target.y());
+    const QRect canvas(QPoint(), size);
+    const QRect source = toScreen.inverted().mapRect(visible).toAlignedRect().intersected(canvas);
+    if (qint64(size.width()) * size.height() <= 4000000) {
+        painter.drawImage(toScreen.mapRect(QRectF(source)), editor_->displayImage(), source);
+        return;
+    }
+    // Bound the memory used for blending several visible layers. The one-pixel
+    // gutter supplies neighboring samples during minification at tile edges.
+    constexpr int tileSize = 1024;
+    for (int y = source.y(); y <= source.bottom(); y += tileSize) {
+        for (int x = source.x(); x <= source.right(); x += tileSize) {
+            const auto tile = QRect(x, y, tileSize, tileSize).intersected(source);
+            const auto padded = tile.adjusted(-1, -1, 1, 1).intersected(canvas);
+            painter.save();
+            painter.setClipRect(toScreen.mapRect(QRectF(tile)), Qt::IntersectClip);
+            editor_->drawDisplayRegion(painter, toScreen.mapRect(QRectF(padded)), padded);
+            painter.restore();
+        }
+    }
+}
 void CanvasItem::paint(QPainter* painter) {
     if (!editor_)
         return;
     // Qt calls paint during scene-graph synchronization while the GUI thread is blocked.
     // No worker mutates the document; do not retain a snapshot between pointer events.
-    const auto& image = editor_->displayImage();
-    const QRectF target(origin_, QSizeF(image.size()) * zoom_);
+    const QRectF imageRect(QPointF(), editor_->imageSize());
+    const QRectF target(origin_, imageRect.size() * zoom_);
     QImage checks(16, 16, QImage::Format_RGB32);
     checks.fill(QColor("#ffffff"));
     QPainter tile(&checks);
     tile.fillRect(0, 0, 8, 8, QColor("#d9d9d9"));
     tile.fillRect(8, 8, 8, 8, QColor("#d9d9d9"));
     tile.end();
-    painter->fillRect(target, QBrush(checks));
+    painter->fillRect(target.intersected(boundingRect()), QBrush(checks));
     painter->setRenderHint(QPainter::SmoothPixmapTransform, zoom_ < 1);
-    painter->drawImage(target, image);
+    paintArtwork(*painter, target, boundingRect());
     if (gridVisible_ && gridSpacing_ * zoom_ >= 6) {
         painter->save();
         painter->setClipRect(target.intersected(boundingRect()));
         painter->setRenderHint(QPainter::Antialiasing, false);
         painter->setPen(QPen(QColor(80, 80, 80, 150), 1));
-        const auto visible = QRectF(toDocument({0, 0}), toDocument({width(), height()}))
-                                 .intersected(QRectF(image.rect()));
+        const auto visible =
+            QRectF(toDocument({0, 0}), toDocument({width(), height()})).intersected(imageRect);
         const int left = std::max(0, int(std::floor(visible.left() / gridSpacing_)) * gridSpacing_);
         const int top = std::max(0, int(std::floor(visible.top() / gridSpacing_)) * gridSpacing_);
         for (int x = left; x <= visible.right(); x += gridSpacing_)
@@ -375,13 +412,12 @@ void CanvasItem::paint(QPainter* painter) {
         painter->restore();
     }
     if (hovering_ && !space_ && !panning_ && !editor_->busy() &&
-        editor_->tool() == Editor::Tool::ColorPicker &&
-        QRectF(image.rect()).contains(samplePoint)) {
+        editor_->tool() == Editor::Tool::ColorPicker && imageRect.contains(samplePoint)) {
         const auto tip = hoverPoint_;
         const QRectF swatch(tip + QPointF(12, 16), QSizeF(28, 28));
         painter->fillRect(swatch, QBrush(checks));
-        painter->fillRect(swatch, image.pixelColor(int(std::floor(samplePoint.x())),
-                                                   int(std::floor(samplePoint.y()))));
+        painter->fillRect(swatch, editor_->compositeColor(
+                                      QPoint(qFloor(samplePoint.x()), qFloor(samplePoint.y()))));
         painter->setPen(QPen(Qt::black, 1));
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(swatch);

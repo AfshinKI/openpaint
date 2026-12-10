@@ -7,6 +7,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QtConcurrent>
+#include <algorithm>
 
 namespace {
 QImage colorKeyImage(QImage image, QRgb key) {
@@ -147,55 +148,99 @@ void Editor::finishCopy() {
     cutAfterCopy_ = false;
     emit changed();
 }
-void Editor::pasteClipboard() {
+void Editor::pasteClipboard(QPoint origin, bool newLayer) {
     if (!canSelect() || busy_)
         return;
     const auto* mime = QGuiApplication::clipboard()->mimeData(QClipboard::Clipboard);
-    if (!mime || !mime->hasFormat(QStringLiteral("image/png"))) {
-        fail(tr("The clipboard has no PNG image. Copy an image as PNG, then try again."));
-        return;
+    QByteArray bytes;
+    QImage native;
+    const auto pngFormat = mime && mime->hasFormat(QStringLiteral("image/png"))
+                               ? QStringLiteral("image/png")
+                               : QStringLiteral("application/x-qt-windows-mime;value=\"PNG\"");
+    if (mime && mime->hasFormat(pngFormat)) {
+        bytes = mime->data(pngFormat);
+        if (bytes.size() > openpaint::maxEncodedImageBytes) {
+            fail(tr("The encoded clipboard image is too large to read."));
+            return;
+        }
     }
-    const auto bytes = mime->data(QStringLiteral("image/png"));
-    if (bytes.size() > 128 * 1024 * 1024) {
-        fail(tr("The clipboard image exceeds the 128 MiB PNG limit."));
+    if (bytes.isEmpty() && mime && mime->hasImage()) {
+        // Qt's platform clipboard converts native Windows bitmaps on the GUI thread.
+        native = QGuiApplication::clipboard()->image(QClipboard::Clipboard);
+        if (!native.isNull() && !openpaint::Document::validSize(native.size())) {
+            fail(tr("The clipboard image exceeds the supported canvas size."));
+            return;
+        }
+    }
+    if (bytes.isEmpty() && native.isNull()) {
+        fail(tr("The clipboard has no supported image. Copy an image, then try again."));
         return;
     }
     finish();
+    pasteOrigin_ = origin;
+    pasteNewLayer_ = newLayer;
+    pasteRevision_ = document.revision();
     busy_ = loading_ = pasting_ = clipboardBusy_ = true;
     cancellation_ = std::make_shared<std::atomic_bool>(false);
     emit changed();
-    watcher_.setFuture(QtConcurrent::run(
-        [bytes, token = cancellation_] { return openpaint::decodePng(bytes, token); }));
+    watcher_.setFuture(QtConcurrent::run([bytes, native, token = cancellation_] {
+        if (!bytes.isEmpty())
+            return openpaint::decodePng(bytes, token);
+        openpaint::ImageResult result;
+        if (!token->load())
+            result.image = openpaint::cleanImage(native);
+        result.cancelled = token->load();
+        if (!result.cancelled && result.image.isNull())
+            result.error = tr("There is not enough memory to read the clipboard image.");
+        return result;
+    }));
 }
-bool Editor::pasteImage(const QImage& source) {
+bool Editor::pasteImage(const QImage& source, QPoint origin, bool newLayer) {
     if (!canSelect() || source.isNull() || !openpaint::Document::validSize(source.size()))
         return false;
     finish();
     floatingComposite_ = {};
     floatingImage_ = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    if (floatingImage_.isNull())
+    if (floatingImage_.isNull()) {
+        fail(tr("There is not enough memory to paste this image."));
         return false;
+    }
+    floatingImage_.setDevicePixelRatio(1);
     floatingOriginalSelection_ = document.selection();
-    setTool(Tool::Select);
+    const auto size = imageSize();
+    origin = {std::clamp(origin.x(), 0, size.width() - 1),
+              std::clamp(origin.y(), 0, size.height() - 1)};
+    const auto needed =
+        size.expandedTo({origin.x() + source.width(), origin.y() + source.height()});
     document.setSelection({});
-    if (!document.beginPreview(true)) {
+    if (!document.beginPastePreview(needed, secondary, newLayer)) {
         document.setSelection(floatingOriginalSelection_);
         floatingImage_ = {};
+        if (!openpaint::Document::validSize(needed))
+            fail(tr("The pasted image at this position would exceed the supported canvas size."));
+        else if (!newLayer && !document.canMovePixels())
+            fail(tr("Choose a visible, unlocked layer or use Paste as New Layer."));
+        else if (newLayer && !document.layers()[activeLayer()].groupVisible)
+            fail(tr("Show the active layer group before pasting into it."));
+        else if (needed != size && std::ranges::any_of(document.layers(), [](const auto& layer) {
+                     return layer.pixelsLocked || layer.positionLocked || layer.alphaLocked;
+                 }))
+            fail(tr("Unlock the layers before expanding the canvas for this paste."));
+        else
+            fail(tr("Paste exceeds the available layer or undo capacity."));
         return false;
     }
-    if (!document.expandPreview(image().size().expandedTo(source.size()), secondary)) {
-        document.cancelStroke();
-        document.setSelection(floatingOriginalSelection_);
-        floatingImage_ = {};
-        fail(tr("The pasted image exceeds the canvas or history memory limit."));
-        return false;
-    }
+    const bool toolChanged = tool_ != Tool::Select;
+    tool_ = Tool::Select;
     floatingActive_ = true;
     floatingMove_ = floatingDragging_ = false;
-    floatingPosition_ = {};
+    floatingPosition_ = origin;
     floatingRegion_ = floatingImage_.rect();
-    refreshFloating();
-    return true;
+    if (toolChanged)
+        emit settingsChanged();
+    else
+        refreshFloating();
+    return floatingActive_;
 }
 void Editor::beginMove(QPoint point) {
     floatingComposite_ = {};
@@ -213,11 +258,13 @@ void Editor::beginMove(QPoint point) {
         return;
     }
     floatingActive_ = floatingMove_ = floatingDragging_ = true;
+    liftedRasterKey_ = floatingImage_.cacheKey();
     refreshFloating();
 }
 void Editor::nudgeSelection(int dx, int dy) {
-    if (dx < -16384 || dx > 16384 || dy < -16384 || dy > 16384 || loading() ||
-        (previewActive() && !floatingActive_) || !hasSelection())
+    if (dx < -openpaint::Document::maxDimension || dx > openpaint::Document::maxDimension ||
+        dy < -openpaint::Document::maxDimension || dy > openpaint::Document::maxDimension ||
+        loading() || (previewActive() && !floatingActive_) || !hasSelection())
         return;
     if (!floatingActive_) {
         setTool(Tool::Select);
@@ -230,6 +277,9 @@ void Editor::moveFloating(int x, int y) {
     if (!floatingActive_ || x <= -floatingImage_.width() || y <= -floatingImage_.height() ||
         x >= image().width() || y >= image().height())
         return;
+    if (!selectionTransformSource_.isNull())
+        selectionPose_ *=
+            QTransform::fromTranslate(x - floatingPosition_.x(), y - floatingPosition_.y());
     floatingPosition_ = {x, y};
     refreshFloating();
 }
@@ -250,13 +300,26 @@ void Editor::refreshFloating() {
         floatingColorKey_ = key;
     }
     const auto destination = selection().intersected(image().rect());
+    if (floatingMove_ && !transparentSelection && floatingImage_.cacheKey() == liftedRasterKey_ &&
+        destination == floatingOriginalSelection_) {
+        // Moving back onto the original mask restores even partially transparent
+        // pixels exactly, without compositing them a second time.
+        document.updatePreview({}, {});
+        emit pixelsChanged({});
+        emit changed();
+        return;
+    }
     const auto affected =
         floatingMove_ ? destination.united(floatingOriginalSelection_) : destination;
     const auto rect = affected.boundingRect();
-    QImage patch = document.previewBase().copy(rect);
-    if (patch.isNull())
-        return;
-    {
+    QImage patch;
+    if (!rect.isEmpty()) {
+        patch = document.previewBase().copy(rect);
+        if (patch.isNull()) {
+            cancel();
+            fail(tr("There is not enough memory to preview this selection."));
+            return;
+        }
         QPainter painter(&patch);
         painter.translate(-rect.topLeft());
         if (floatingMove_) {
@@ -269,7 +332,11 @@ void Editor::refreshFloating() {
         painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
         painter.drawImage(floatingPosition_, floatingComposite_);
     }
-    document.updatePreview(patch, rect);
+    if (!document.updatePreview(patch, rect)) {
+        cancel();
+        fail(tr("The selection preview could not be applied."));
+        return;
+    }
     emit pixelsChanged({});
     emit changed();
 }

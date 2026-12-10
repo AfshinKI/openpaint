@@ -65,9 +65,9 @@ QML, network access, GitHub, installation format, or AI providers.
   selection mask, and history. A layer owns name, visibility, opacity, blend mode, protection flags, group membership, and pixels.
   M1 has one layer but uses the same ownership boundary.
 - M1 may use a full QImage per layer and bounded dirty-rectangle undo patches.
-  The initial layered implementation retains bounded full rasters (32 layers,
-  128 MiB total layer pixels). Tile storage remains required before raising those
-  bounds for large multilayer documents; see ADR 0008.
+  The 3.1 implementation uses demand-zero transparent rasters, bounded layer
+  storage, and reversible differences for large edits. A visible tile blends only
+  the layers that contribute to it. See the [large-image decision](decisions/0012-large-raster-edits.md).
 - All durable edits are commands with before/after state or deterministic patch
   data. A stroke is one command, regardless of input-event count. Dialog previews,
   selection moves, and transforms commit once or cancel without changing pixels.
@@ -81,8 +81,9 @@ QML, network access, GitHub, installation format, or AI providers.
   on commit. Persistent vector objects and later re-editable text are outside 1.0.
   This avoids pretending OpenRaster preserves an object model it does not store.
 
-Fill workers return a candidate raster and changed rectangle. `Document::applyPatch`
-checks source revision, bounds and history budget before committing one patch.
+Fill workers return a candidate raster and changed rectangle. For large edits
+they prepare reversible differences in 128 × 128 tiles. The document checks the
+source revision, dimensions and history budget before committing the result.
 Cancellation is rechecked on the GUI thread before application.
 
 Dimension-changing commands use bounded full-raster before/after history alongside
@@ -103,9 +104,11 @@ flushes input-method composition before committing one raster history patch.
 Floating selection content uses an immutable source image and the same document
 preview transaction. Its original mask is retained for cancellation; the destination
 mask moves with the content. Move clears the source before source-over compositing,
-so overlap never samples earlier previews. Clipboard PNG decode shares the bounded
-file parser. Both encoding and decoding run on workers; only the GUI thread
-accesses the clipboard. Cut clears pixels after successful uncancelled encoding.
+so overlap never samples earlier previews. Rotation and handle resizing compose
+an affine transform on the retained source pixels and mask. The GUI thread
+captures the paste anchor and reads either PNG bytes or the native Qt image.
+The worker decodes or normalizes the result before it enters the preview.
+Cut clears pixels after successful uncancelled encoding.
 
 ### Tool contract
 
@@ -271,7 +274,7 @@ there. Tests with injected desktop probes retain their isolated behavior.
 
 Oversized paste uses a bounded layer-stack snapshot inside the document preview.
 Expansion is provisional until commit; cancellation restores the original stack.
-Commit records canvas growth and pasted pixels in one stack history command.
+The history command reconstructs canvas growth from the dimensions and extension color, and retains the changed pixels for undo and redo. A new-layer paste records the new layer in the same command.
 
 Save As and Export accept extensionless filenames using the selected format,
 without changing the portal-granted path. Extensionless OpenRaster is detected

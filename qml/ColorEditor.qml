@@ -44,7 +44,7 @@ PaintDialog {
         }
     }
     contentItem: ColumnLayout {
-        Accessible.name: dialog.colorTarget === "primary" ? qsTr("Edit primary color") : qsTr("Edit secondary color")
+        Accessible.name: dialog.colorTarget === "textBorder" ? qsTr("Edit text border color") : dialog.colorTarget === "primary" ? qsTr("Edit primary color") : qsTr("Edit secondary color")
         spacing: 12
         RowLayout {
             spacing: 12

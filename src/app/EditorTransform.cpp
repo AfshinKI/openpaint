@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Editor.h"
+#include <QColorSpace>
+#include <QPainter>
 #include <QtConcurrent>
 #include <algorithm>
 #include <cmath>
@@ -30,6 +32,89 @@ void Editor::setShapeRotation(qreal degrees) {
     shapeTransform_ *= rotation;
     shapeRotation_ = normalized;
     refreshShape();
+}
+void Editor::resetSelectionTransform() {
+    liftedRasterKey_ = 0;
+    selectionTransformSource_ = {};
+    selectionTransformMask_ = {};
+    selectionPose_.reset();
+    selectionRotation_ = 0;
+}
+bool Editor::beginSelectionTransform() {
+    if (busy() || !hasSelection() || (previewActive() && !floatingActive_))
+        return false;
+    if (!floatingActive_) {
+        beginMove(selectionRect().topLeft());
+        floatingDragging_ = false;
+    }
+    if (!floatingActive_)
+        return false;
+    if (tool_ != Tool::Select) {
+        tool_ = Tool::Select;
+        emit settingsChanged();
+    }
+    if (selectionTransformSource_.isNull()) {
+        selectionTransformSource_ = floatingImage_;
+        selectionTransformMask_ = floatingRegion_;
+        selectionPose_ = QTransform::fromTranslate(floatingPosition_.x(), floatingPosition_.y());
+    }
+    return true;
+}
+void Editor::transformFloating(const QTransform& adjustment, qreal degrees) {
+    const auto pose = selectionPose_ * adjustment;
+    const auto sourceBox = QRectF(selectionTransformSource_.rect());
+    // Keep subpixel placement in the pose. Repeated rotations and resizes always
+    // sample the same original, including after a move.
+    const QTransform linear(pose.m11(), pose.m12(), pose.m21(), pose.m22(), 0, 0);
+    const auto bounds = linear.mapRect(sourceBox);
+    const QSize size(qCeil(bounds.width() - 1e-8), qCeil(bounds.height() - 1e-8));
+    if (!openpaint::Document::validSize(size)) {
+        fail(tr("This selection transform exceeds the image size limit."));
+        return;
+    }
+    const auto center = pose.map(sourceBox.center());
+    const QPoint position(qRound(center.x() - size.width() / 2.0),
+                          qRound(center.y() - size.height() / 2.0));
+    const auto local = linear * QTransform::fromTranslate(-bounds.x(), -bounds.y());
+    QImage result;
+    if (local.isIdentity()) {
+        result = selectionTransformSource_;
+    } else {
+        result = QImage(size, QImage::Format_ARGB32_Premultiplied);
+        if (result.isNull()) {
+            fail(tr("There is not enough memory to transform this selection."));
+            return;
+        }
+        result.setColorSpace(selectionTransformSource_.colorSpace());
+        result.fill(Qt::transparent);
+        QPainter painter(&result);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, !transparentSelection);
+        painter.setTransform(local);
+        painter.drawImage(QPointF(), selectionTransformSource_);
+    }
+    const auto mask = local.map(selectionTransformMask_).intersected(result.rect());
+    if (mask.isEmpty())
+        return;
+    selectionPose_ = pose;
+    selectionRotation_ = degrees;
+    floatingImage_ = result;
+    floatingRegion_ = mask;
+    floatingPosition_ = position;
+    floatingComposite_ = {};
+    refreshFloating();
+}
+void Editor::setSelectionRotation(qreal degrees) {
+    if (!std::isfinite(degrees) || std::abs(degrees) > 1000000)
+        return;
+    const qreal normalized = std::remainder(degrees, 360.0);
+    if (qFuzzyCompare(normalized + 360, selectionRotation_ + 360) || !beginSelectionTransform())
+        return;
+    const auto center = selectionPose_.map(QRectF(selectionTransformSource_.rect()).center());
+    QTransform rotation;
+    rotation.translate(center.x(), center.y());
+    rotation.rotate(normalized - selectionRotation_);
+    rotation.translate(-center.x(), -center.y());
+    transformFloating(rotation, normalized);
 }
 void Editor::setSmartGuides(bool enabled) {
     if (smartGuides_ == enabled)
@@ -109,8 +194,10 @@ void Editor::moveActiveBounds(int x, int y, qreal tolerance) {
 }
 void Editor::resizeCanvas(int x, int y, int width, int height) {
     if (busy() || previewActive() || hasSelection() ||
-        !openpaint::Document::validSize({width, height}) || std::abs(qint64(x)) > 16384 ||
-        std::abs(qint64(y)) > 16384 || (x == 0 && y == 0 && imageSize() == QSize(width, height)))
+        !openpaint::Document::validSize({width, height}) ||
+        std::abs(qint64(x)) > openpaint::Document::maxDimension ||
+        std::abs(qint64(y)) > openpaint::Document::maxDimension ||
+        (x == 0 && y == 0 && imageSize() == QSize(width, height)))
         return;
     openpaint::TransformOptions options;
     options.size = {width, height};
@@ -136,10 +223,13 @@ void Editor::resizeActiveBounds(int x, int y, int width, int height) {
         adjustment.translate(-before.x(), -before.y());
         shapeTransform_ *= adjustment;
         refreshShape();
-    } else {
-        startTransform(openpaint::TransformKind::ResizeSkew, {{width, height}, 0, 0, true});
-        if (transforming_)
-            transformPosition_ = target.topLeft();
+    } else if (beginSelectionTransform()) {
+        const auto extent = selectionPose_.mapRect(QRectF(selectionTransformSource_.rect()));
+        QTransform adjustment;
+        adjustment.translate(x, y);
+        adjustment.scale(width / extent.width(), height / extent.height());
+        adjustment.translate(-extent.x(), -extent.y());
+        transformFloating(adjustment, selectionRotation_);
     }
 }
 void Editor::invertColors() {
@@ -205,7 +295,7 @@ void Editor::startTransform(openpaint::TransformKind operation,
                 layer.pixels = transformed.image;
                 result.layers.push_back(std::move(layer));
                 if (qint64(transformed.image.sizeInBytes()) * qint64(layers.size()) >
-                    128 * 1024 * 1024) {
+                    openpaint::Document::maxLayerBytes) {
                     result.error = tr("This transform exceeds the layer undo budget.");
                     return result;
                 }
@@ -230,6 +320,7 @@ void Editor::finishTransform() {
             fail(tr("This edit exceeds the undo budget. The drawing is unchanged."));
         emit pixelsChanged(rect);
     } else if (transformFromFloating_) {
+        resetSelectionTransform();
         floatingImage_ = result.image;
         floatingRegion_ = result.mask;
         floatingPosition_ = transformPosition_;

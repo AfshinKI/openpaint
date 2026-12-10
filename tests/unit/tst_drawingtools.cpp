@@ -170,6 +170,69 @@ class DrawingToolsTest : public QObject {
             QVERIFY(!brush.begin({32, 32}, {10, 10}, Qt::black, 10, 0, 100, {}, settings));
     }
 
+    void continuousRoundBrush() {
+        Document doc({100, 54});
+        const auto blank = doc.image();
+        QVERIFY(doc.beginStroke({12.5, 30.5}, Qt::black, 20, false, 0));
+        doc.extendStroke({84.5, 30.5});
+        for (int x = 12; x <= 84; ++x)
+            QCOMPARE(doc.image().pixelColor(x, 20), QColor(127, 127, 127));
+        doc.cancelStroke();
+        QCOMPARE(doc.image(), blank);
+
+        // A fractional final segment reaches the pointer even when shorter
+        // than the distance to the next conventional stamp.
+        QVERIFY(doc.beginStroke({10.5, 20.5}, Qt::black, 8, false, 0));
+        doc.extendStroke({11.5, 20.5});
+        QCOMPARE(doc.image().pixelColor(15, 20), QColor(127, 127, 127));
+        doc.cancelStroke();
+        const QList<QPointF> curve{{6.5, 12.5},  {18.5, 5.5},  {30.5, 18.5},
+                                   {46.5, 37.5}, {63.5, 45.5}, {84.5, 30.5}};
+        auto draw = [&](bool split) {
+            if (!doc.beginStroke(curve.first(), Qt::black, 1, false, 0))
+                return QImage();
+            for (int i = 1; i < curve.size(); ++i) {
+                if (split)
+                    doc.extendStroke((curve[i - 1] + curve[i]) / 2);
+                doc.extendStroke(curve[i]);
+            }
+            const auto painted = doc.image();
+            doc.cancelStroke();
+            return painted;
+        };
+        const auto sparse = draw(false);
+        QCOMPARE(draw(true), sparse);
+        for (const auto& point : curve)
+            QCOMPARE(sparse.pixelColor(int(point.x()), int(point.y())), QColor(Qt::black));
+    }
+    void brushSettingsSample() {
+        const auto normal = Brush::preview(0, Qt::black, {300, 80}, 16);
+        QVERIFY(!normal.isNull());
+        QVERIFY(normal != Brush::preview(0, Qt::black, {300, 80}, 4));
+        QVERIFY(normal != Brush::preview(0, Qt::red, {300, 80}, 16));
+        QVERIFY(normal != Brush::preview(0, Qt::black, {300, 80}, 16, 50));
+        for (const BrushSettings settings :
+             {BrushSettings{60, 15, 100}, BrushSettings{100, 120, 100}, BrushSettings{100, 15, 50},
+              BrushSettings{100, 15, 100, 60}})
+            QVERIFY(normal != Brush::preview(0, Qt::black, {300, 80}, 16, 100, settings));
+    }
+    void brushCoverageAcrossTileEdges() {
+        QImage original(400, 264, QImage::Format_ARGB32_Premultiplied);
+        original.fill(Qt::white);
+        for (const int style : {0, 1, 2, 6}) {
+            QImage split = original, whole = original;
+            Brush first, second;
+            const QPointF start(119.5, 118.5), end(259.5, 258.5);
+            QVERIFY(first.begin(original.size(), start, Qt::blue, 9, style, 72));
+            QVERIFY(second.begin(original.size(), start, Qt::blue, 9, style, 72));
+            first.extend(whole, original, end);
+            for (int i = 0; i <= 140; ++i)
+                second.extend(split, original, start + QPointF(i, i));
+            QCOMPARE(whole, split);
+            for (int i : {8, 9, 10, 136, 137, 138})
+                QVERIFY(whole.pixelColor(119 + i, 118 + i) != Qt::white);
+        }
+    }
     void strokeStabilizationAndCancellation() {
         const auto stroke = [](int smoothing) {
             Document document({128, 64});
@@ -230,12 +293,30 @@ class DrawingToolsTest : public QObject {
         QCOMPARE(translucent.image.pixelColor(2, 2), QColor(127, 127, 127));
     }
 
+    void gradientsStayInSeedComponent() {
+        QImage base(11, 7, QImage::Format_ARGB32_Premultiplied);
+        base.fill(Qt::white);
+        for (int y = 0; y < base.height(); ++y)
+            base.setPixelColor(5, y, Qt::black);
+        QRegion selection(base.rect());
+        selection -= QRect(2, 2, 1, 1);
+        for (bool radial : {false, true}) {
+            const auto patch =
+                renderGradient(base, {1, 1}, {9, 5}, Qt::red, Qt::blue, radial, 100, selection);
+            QCOMPARE(patch.rect, QRect(0, 0, 5, 7));
+            QVERIFY(patch.image.pixelColor(4, 4) != QColor(Qt::white));
+            QCOMPARE(patch.image.pixelColor(2, 2), QColor(Qt::white));
+            QVERIFY(renderGradient(base, {2, 2}, {9, 5}, Qt::red, Qt::blue, radial, 100, selection)
+                        .rect.isEmpty());
+        }
+    }
+
     void gradientSelectionUndoAndCancel() {
         Document doc({16, 16});
         const auto before = doc.image();
         const QRegion selection = QRegion(QRect(2, 2, 4, 4)) + QRegion(QRect(10, 10, 3, 3));
-        const auto patch =
-            renderGradient(before, {0, 0}, {16, 16}, Qt::red, Qt::blue, false, 100, selection);
+        const auto patch = renderGradient(before, {0, 0}, {16, 16}, Qt::red, Qt::blue, false, 100,
+                                          selection, {}, false);
         QCOMPARE(patch.rect, selection.boundingRect());
         QCOMPARE(patch.image.pixelColor(6, 6), QColor(Qt::white));
         QVERIFY(doc.beginPreview());

@@ -142,6 +142,10 @@ class ShellTest : public QObject {
         const auto pixels = editor->image();
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(dialog->property("visible").toBool());
+        auto* sample = dialog->findChild<QQuickItem*>("brushSettingsSample");
+        QVERIFY(sample);
+        QCOMPARE(sample->property("tipSize"), editor->property("brushSize"));
+        QCOMPARE(sample->property("color"), editor->property("primary"));
         for (const auto& name :
              {"brushHardness", "brushSpacing", "brushStabilization", "brushFlow"}) {
             auto* input = window->findChild<QQuickItem*>(name);
@@ -151,6 +155,8 @@ class ShellTest : public QObject {
             keyClick(before == 100 ? Qt::Key_Down : Qt::Key_Up);
             QVERIFY(input->property("value").toInt() != before);
             QCOMPARE(editor->property(name).toInt(), input->property("value").toInt());
+            auto setting = QByteArray(name).mid(5).toLower();
+            QCOMPARE(sample->property(setting.constData()), editor->property(name));
         }
         auto* name = window->findChild<QObject*>("brushPresetName");
         auto* save = window->findChild<QObject*>("saveBrushPresetButton");
@@ -1807,6 +1813,26 @@ class ShellTest : public QObject {
         QVERIFY(editor->floatingActive());
         keyClick(Qt::Key_Escape);
         QCOMPARE(editor->image(), pasted);
+
+        canvas->zoomBy(4 / canvas->zoom());
+        canvas->centerOn({840, 400});
+        const auto origin = canvas->pasteOrigin();
+        QVERIFY(origin.x() > 0 && origin.y() > 0);
+        const auto view = canvas->origin();
+        keyClick(Qt::Key_V, Qt::ControlModifier);
+        QTRY_VERIFY(editor->floatingActive());
+        QCOMPARE(editor->floatingPosition(), origin);
+        QCOMPARE(canvas->origin(), view);
+        keyClick(Qt::Key_Escape);
+        auto* pasteLayer = window->findChild<QObject*>(QStringLiteral("pasteLayerAction"));
+        QVERIFY(pasteLayer);
+        QVERIFY(QMetaObject::invokeMethod(pasteLayer, "trigger", Q_ARG(QObject*, nullptr)));
+        QTRY_VERIFY(editor->floatingActive());
+        QCOMPARE(editor->floatingPosition(), origin);
+        QCOMPARE(editor->activeLayer(), 1);
+        QCOMPARE(canvas->origin(), view);
+        keyClick(Qt::Key_Escape);
+        QCOMPARE(editor->layers().size(), 1);
     }
 
     void rectangularSelectionWorkflow() {
@@ -2061,6 +2087,59 @@ class ShellTest : public QObject {
         QVERIFY(!editor->textActive());
     }
 
+    void textBorderWorkflow() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* button = window->findChild<QQuickItem*>("textBorderButton");
+        auto* dialog = window->findChild<QObject*>("textBorderDialog");
+        auto* style = window->findChild<QQuickItem*>("textBorderStyleButton");
+        auto* width = window->findChild<QQuickItem*>("textBorderWidth");
+        auto* input = window->findChild<QQuickItem*>("inlineTextInput");
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        QVERIFY(editor && button && dialog && style && width && input && canvas);
+        editor->setTool(Editor::Tool::Text);
+        editor->begin({20, 20}, false);
+        editor->extend({134, 120});
+        editor->endGesture();
+        editor->setTextDraft("Caption with wrapped text");
+        auto* wrapper = input->property("textDocument").value<QQuickTextDocument*>();
+        QVERIFY(wrapper);
+        QFont bold = wrapper->textDocument()->defaultFont();
+        bold.setBold(true);
+        editor->formatTextRange(bold, 0, 7);
+        const auto before = editor->image();
+        button->forceActiveFocus();
+        keyClick(Qt::Key_Space);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(!width->isEnabled());
+        style->forceActiveFocus();
+        keyClick(Qt::Key_Space);
+        QTRY_VERIFY(!visualItems(window->contentItem(), "textBorderStyle1").isEmpty());
+        auto* solid = visualItems(window->contentItem(), "textBorderStyle1").first();
+        solid->forceActiveFocus();
+        keyClick(Qt::Key_Return);
+        QTRY_COMPARE(editor->textBorderStyle, 0);
+        QVERIFY(width->isEnabled());
+        width->forceActiveFocus();
+        keyClick(Qt::Key_Up);
+        QCOMPARE(editor->textBorderWidth, 2);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QVERIFY(editor->textReady());
+        QVERIFY(editor->image() != before);
+        const auto bordered = editor->image();
+        const auto initialZoom = canvas->zoom();
+        canvas->zoomBy(2);
+        QVERIFY(canvas->zoom() > initialZoom);
+        QCOMPARE(input->width(), editor->textRect().width() - 2 * editor->textBorderWidth);
+        QCOMPARE(input->x(), editor->textBorderWidth * canvas->zoom());
+        QCOMPARE(editor->displayImage(), bordered);
+        QTextCursor cursor(wrapper->textDocument());
+        cursor.setPosition(2);
+        QVERIFY(cursor.charFormat().font().bold());
+        cursor.setPosition(12);
+        QVERIFY(!cursor.charFormat().font().bold());
+        editor->cancel();
+        QVERIFY(!editor->dirty());
+    }
     void inlineTextWorkflow() {
         auto* canvas = window->findChild<CanvasItem*>(QStringLiteral("canvas"));
         auto* editor = canvas->editor();
@@ -2847,6 +2926,9 @@ class ShellTest : public QObject {
         QScopedPointer<QObject> backing(stagedGlass ? backdrop.create() : nullptr);
         if (stagedGlass) {
             QVERIFY(backing);
+            QVERIFY(appearance->effectiveGlassEnabled());
+            QCOMPARE(appearance->surfaceOpacity(), 40);
+            QVERIFY(window->rendererInterface()->graphicsApi() != QSGRendererInterface::Software);
             qobject_cast<QQuickItem*>(backing.data())->setParentItem(window->contentItem());
         }
         const auto releaseCapture = [&](const QString& name) {
@@ -3009,6 +3091,8 @@ class ShellTest : public QObject {
         }
         editor->cancel();
         editor->setTool(Editor::Tool::Brush);
+        editor->setProperty("brushSize", 16);
+        editor->setProperty("primary", QColor("#285484"));
         editor->setProperty("brushHardness", 35);
         editor->setProperty("brushFlow", 40);
         editor->setProperty("brushStabilization", 25);
@@ -3076,6 +3160,68 @@ class ShellTest : public QObject {
         QVERIFY(releaseCapture(prefix + "-file-print-light.png"));
         QVERIFY(QMetaObject::invokeMethod(fileMenu, "close"));
         QTRY_VERIFY(!fileMenu->property("visible").toBool());
+        auto* editMenu = window->findChild<QObject*>("editMenu");
+        QVERIFY(editMenu);
+        QVERIFY(QMetaObject::invokeMethod(editMenu, "open"));
+        QTRY_VERIFY(editMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-paste-layer-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(editMenu, "close"));
+        QTRY_VERIFY(!editMenu->property("visible").toBool());
+
+        editor->selectLayer(0);
+        editor->setTool(Editor::Tool::Gradient);
+        editor->setProperty("primary", QColor("#fff3c9"));
+        editor->setProperty("secondary", QColor("#f59463"));
+        editor->setProperty("gradientRadial", true);
+        editor->begin({765, 183}, false);
+        editor->extend({838, 245});
+        editor->endGesture();
+        QTRY_VERIFY(!editor->busy());
+        QVERIFY(editor->dirty());
+        auto* fillMenu = window->findChild<QObject*>("fillModeMenu");
+        QVERIFY(QMetaObject::invokeMethod(fillMenu, "open"));
+        QTRY_VERIFY(fillMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-gradient-area-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(fillMenu, "close"));
+        QTRY_VERIFY(!fillMenu->property("visible").toBool());
+        editor->undo();
+        QVERIFY(!editor->dirty());
+
+        editor->selectLayer(2);
+        editor->setTool(Editor::Tool::Select);
+        editor->selectRect(546, 322, 260, 102);
+        editor->setSelectionRotation(-15);
+        QCOMPARE(editor->selectionRotation(), -15);
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-selection-rotation-light.png"));
+        editor->cancel();
+        editor->deselect();
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>("darkThemeAction"), "trigger",
+                                          Q_ARG(QObject*, nullptr)));
+        editor->setTool(Editor::Tool::Text);
+        editor->setProperty("primary", QColor("#fff1cb"));
+        editor->setProperty("textSize", 30);
+        editor->setProperty("textAlignment", 1);
+        editor->setProperty("textBorderColor", QColor("#ffe7ad"));
+        editor->setProperty("textBorderStyle", 0);
+        editor->setProperty("textBorderWidth", 3);
+        editor->begin({122, 94}, false);
+        editor->extend({407, 155});
+        editor->endGesture();
+        QVERIFY(editor->setTextDraft("Mountain study"));
+        auto* borderDialog = window->findChild<QObject*>("textBorderDialog");
+        QVERIFY(QMetaObject::invokeMethod(borderDialog, "open"));
+        QTRY_VERIFY(borderDialog->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-text-border-dark.png"));
+        QVERIFY(QMetaObject::invokeMethod(borderDialog, "close"));
+        QTRY_VERIFY(!borderDialog->property("visible").toBool());
+        editor->cancel();
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>("lightThemeAction"),
+                                          "trigger", Q_ARG(QObject*, nullptr)));
         editor->setTool(Editor::Tool::Eraser);
         auto* eraserMenu = window->findChild<QObject*>("eraserMenu");
         auto* sizeSlider = window->findChild<QQuickItem*>("strokeSize");
@@ -3567,6 +3713,26 @@ class ShellTest : public QObject {
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!editor->previewActive());
         QVERIFY(!grip->isVisible());
+        QVERIFY(!editor->dirty());
+        editor->setTool(Editor::Tool::Select);
+        editor->selectRect(200, 180, 120, 60);
+        QTRY_VERIFY(grip->isVisible());
+        grip->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(editor->selectionRotation(), 15.0);
+        auto* options = window->findChild<QObject*>("selectionOptions");
+        auto* angle = window->findChild<QObject*>("selectionAngle");
+        QVERIFY(options && angle && QMetaObject::invokeMethod(options, "open"));
+        QTRY_VERIFY(options->property("visible").toBool());
+        QCOMPARE(angle->property("value").toInt(), 150);
+        QVERIFY(angle->setProperty("value", 125));
+        QVERIFY(QMetaObject::invokeMethod(angle, "valueModified"));
+        QCOMPARE(editor->selectionRotation(), 12.5);
+        QVERIFY(QMetaObject::invokeMethod(options, "close"));
+        QTRY_VERIFY(!options->property("visible").toBool());
+        grip->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(editor->selectionRect(), QRect(200, 180, 120, 60));
         QVERIFY(!editor->dirty());
     }
     void toolIconCursors() {

@@ -36,7 +36,7 @@ OpenPaint requirement, not a claim about Microsoft behavior.
 | F07 | Text, font/style/size/alignment and background | R1; detailed control behavior needs observation | M2 | Implemented: inline plain text, system font/style/alignment, optional background, floating formatting toolbar and outside-click/Ctrl+Enter raster commit; [plan 0015](plans/0015-inline-text.md). |
 | F08 | Rectangle/free-form/color selection; copy/cut/paste | R1 | M2 | Implemented: rectangle/free-form selection, inversion, color-key transparency, numeric bounds, selection clearing on tool changes and undoable background-color deletion; [plan 0016](plans/0016-rectangular-selection.md). Move and PNG clipboard: [plan 0017](plans/0017-selection-clipboard.md); free-form and transparent selection: [plan 0018](plans/0018-freeform-selection.md). |
 | F09 | Crop, resize/skew, flip, right-angle rotate, invert colors | R1 supports crop/resize/flip/rotate; skew needs observation | M2 | Implemented: crop, flips and right-angle rotations for image/selection, with dimension-aware undo; [plan 0019](plans/0019-crop-rotate-flip.md). Canvas crop/expand and active selection, shape and text corner handles: [alpha polish](plans/0028-alpha-ui-polish.md). Active-layer color inversion shipped in v2; see [plan 0059](plans/0059-invert-colors.md). Pixel/percent resize, resampling and bounded skew: [plan 0020](plans/0020-resize-skew.md). |
-| F10 | Freeform rotation of active content | R4: Paint 11.2601.391.0 preview | M4 | Planned |
+| F10 | Freeform rotation of active content | R4: Paint 11.2601.391.0 preview | M4 | The 3.1 branch adds free-angle rotation for selected and pasted pixels, a grip with 15° snapping, and numeric angle entry. [Plan and validation](plans/0095-canvas-editing.md). |
 | F11 | Zoom, pan, status, rulers, grid | R1; exact parity not claimed | M1–M4 | Implemented: zoom/pan, region zoom, presets, synchronized 1–3200% slider, Fit, status and persistent pixel rulers; [rulers](plans/0069-canvas-rulers.md), [region zoom](plans/0079-region-zoom-tool.md). The v3 candidate adds a view-only grid and navigator thumbnail; see [v3 development](#v3-implementation). |
 | F12 | Add/delete/rename/reorder/duplicate/merge layers | R1 covers layers/reorder/merge; other operations are product choices pending audit | M3 | Shipped in v2: bounded raster layers, undoable stack operations and OpenRaster persistence; [plan 0058](plans/0058-layers.md), [release evidence and platform limits](plans/0062-macos-v2-release.md). |
 | F13 | Transparent canvas, layer visibility/opacity | R1 plus OpenPaint contract; detailed parity needs observation | M3 | Shipped in v2: bounded raster layers, undoable stack operations and OpenRaster persistence; [plan 0058](plans/0058-layers.md), [release evidence and platform limits](plans/0062-macos-v2-release.md). |
@@ -61,6 +61,10 @@ plan, implementation PR, tests, and manual evidence when status changes.
 “Verified” is for a named release/platform and does not imply perpetual parity.
 
 ## Explicit gaps
+
+The [3.1 editing plan](plans/0095-canvas-editing.md) tracks Windows snips and
+visible-area paste, brush smoothing and a live sample, large image/layer editing,
+bounded gradients, direct dragging, caption borders and Paste as New Layer.
 
 1. An exact Microsoft Paint build/channel, full shape inventory, hidden submenus,
    shortcut conflicts, print behavior and edge cases still need a hands-on audit.

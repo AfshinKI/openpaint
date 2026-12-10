@@ -5,6 +5,7 @@
 #include <QPointF>
 #include <QRect>
 #include <QRegion>
+#include <vector>
 namespace openpaint {
 struct BrushSettings {
     int hardness = 100;
@@ -18,13 +19,24 @@ class Brush {
                const QRegion& selection = {}, const BrushSettings& settings = {});
     QRect extend(QImage& image, const QImage& original, QPointF point);
     void clear() {
-        coverage_ = {};
+        coverage_.clear();
+        failed_ = false;
     }
-    static QImage preview(int style, QColor color);
+    bool failed() const {
+        return failed_;
+    }
+    static QImage preview(int style, QColor color, QSize size = {100, 28}, int width = 14,
+                          int opacity = 100, const BrushSettings& settings = {});
 
   private:
     QRect dab(QImage& image, const QImage& original, QPointF point);
-    QImage coverage_;
+    QRect sweepTip(QImage& image, const QImage& original, QPointF point);
+    uchar* coverageRow(int x, int y);
+    static constexpr int tileSide = 128;
+    std::vector<QImage> coverage_;
+    QSize canvasSize_;
+    int tileColumns_ = 0;
+    bool failed_ = false;
     QRegion selection_;
     QPointF previous_, inputPrevious_, filtered_;
     QColor color_;

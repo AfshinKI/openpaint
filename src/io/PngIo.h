@@ -10,6 +10,8 @@
 class QSaveFile;
 class QIODevice;
 namespace openpaint {
+inline constexpr qint64 maxEncodedImageBytes = 448LL * 1024 * 1024;
+void configureImageReaderBudget();
 using Cancellation = std::shared_ptr<std::atomic_bool>;
 struct ImageResult {
     QImage image;

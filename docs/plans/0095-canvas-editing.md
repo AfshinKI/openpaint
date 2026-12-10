@@ -1,6 +1,6 @@
 # OpenPaint 3.1.0 proposal — editing large pictures and screenshots
 
-Status: proposed. The implementation and release checks below are open.
+Status: implementation and validation on [PR #95](https://github.com/AfshinKI/openpaint/pull/95).
 
 Feature IDs: F03, F04, F06–F14, F16. Milestones: scoped M3 and M4 work.
 
@@ -29,7 +29,7 @@ against protected `main`. Each step below can be reviewed as a separate commit.
 
 Clipboard platform references: [Qt image MIME data](https://doc.qt.io/qt-6/qmimedata.html) and [Windows Snipping Tool](https://support.microsoft.com/en-us/windows/apps/use-snipping-tool-to-capture-screenshots).
 
-## New feature candidates for the same PR
+## Approved additions for the same PR
 
 | Priority | Addition | Acceptance case |
 | --- | --- | --- |
@@ -37,8 +37,7 @@ Clipboard platform references: [Qt image MIME data](https://doc.qt.io/qt-6/qmime
 | 2 | **Live brush sample** | Show a short curved stroke in Brush Settings using the active tip, size, color, hardness, spacing, flow, opacity and stabilization. Changing a setting updates the sample using the same renderer as the canvas. |
 | 3 | **Exact selection angle** | Enter an angle such as 12.5° in Selection Options. The grip and numeric field update the same preview, with Enter to apply and Escape to cancel. |
 
-These are proposals for the minor update. Paste as New Layer is the first choice
-because it keeps the snip separate from the original picture after saving and reopening.
+The maintainer requested all three additions together with the ten reported improvements.
 
 ## Implementation order
 
@@ -95,7 +94,9 @@ format check and fixed origin in [EditorSelection.cpp](../../src/app/EditorSelec
 gesture precedence in [Editor.cpp](../../src/app/Editor.cpp), layer limits in
 [Document.cpp](../../src/document/Document.cpp), and the differing fill paths in
 [Fill.cpp](../../src/tools/Fill.cpp) and [Gradient.cpp](../../src/tools/Gradient.cpp).
-The size targets and brush feel need measured and hands-on acceptance.
-
-The first implementation commit should add the paste and large-layer regression
-cases and record the 3.0 baseline with generated fixtures. All edits run locally.
+The branch implements the reported changes and all three additions. Linux Release
+fixtures exercised the 100 MP image and the panorama through editing, undo, and
+an OpenRaster round trip. See the [measurements](../decisions/0012-large-raster-edits.md).
+The brush controls and engine have generated stroke tests. Direct comparison
+with Windows Paint and an installed Snipping Tool walkthrough require a Windows
+desktop. The native Windows clipboard suite uses generated DIB and PNG payloads.

@@ -1,6 +1,6 @@
 # Delivery plan
 
-The proposed [3.1.0 canvas editing plan](plans/0095-canvas-editing.md) covers
+The [3.1.0 canvas editing branch](plans/0095-canvas-editing.md) covers
 Windows snips, smoother brushes, large layered pictures, fill boundaries,
 selection movement and rotation, and text-box borders in one minor-update PR.
 

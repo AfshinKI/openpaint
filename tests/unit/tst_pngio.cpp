@@ -299,7 +299,7 @@ class PngTest : public QObject {
         file.close();
         QVERIFY(!openpaint::loadPng(path).ok());
         // Generated valid PNG header with dimensions outside our allocation bounds.
-        QImage wide(16385, 1, QImage::Format_RGB32);
+        QImage wide(openpaint::Document::maxDimension + 1, 1, QImage::Format_RGB32);
         wide.fill(Qt::white);
         QVERIFY(wide.save(path, "PNG"));
         QVERIFY(!openpaint::loadPng(path).ok());

@@ -358,6 +358,82 @@ class ClipboardTest : public QObject {
             QCOMPARE(openpaint::loadPng(dir.filePath("expanded.png")).image, pasted);
         }
     }
+    void nativeClipboardImageAtVisibleOrigin() {
+        ClipboardEditor editor;
+        QImage base(40, 30, QImage::Format_ARGB32_Premultiplied);
+        base.fill(Qt::white);
+        editor.reset(base);
+        const auto original = editor.image();
+        editor.selectRect(2, 2, 3, 3);
+        const auto selection = editor.selection();
+        QImage snip(12, 10, QImage::Format_ARGB32);
+        snip.setDevicePixelRatio(2);
+        snip.fill(Qt::red);
+        snip.setPixelColor(11, 9, QColor(0, 0, 255, 128));
+        auto* native = new QMimeData;
+        native->setImageData(snip);
+        QGuiApplication::clipboard()->setMimeData(native);
+        editor.pasteClipboard({36, 25}, true);
+        QTRY_VERIFY(!editor.busy());
+        QVERIFY(editor.floatingActive());
+        QCOMPARE(editor.floatingPosition(), QPoint(36, 25));
+        QCOMPARE(editor.imageSize(), QSize(48, 35));
+        QCOMPARE(editor.activeLayer(), 1);
+        QCOMPARE(editor.layers().size(), 2);
+        QCOMPARE(editor.image().pixelColor(0, 0), QColor(Qt::transparent));
+        QCOMPARE(editor.image().pixelColor(36, 25), QColor(Qt::red));
+        QCOMPARE(editor.image().pixelColor(47, 34), snip.pixelColor(11, 9));
+        editor.cancel();
+        QCOMPARE(editor.activeLayer(), 0);
+        QCOMPARE(editor.layers().size(), 1);
+        QCOMPARE(editor.image(), original);
+        QCOMPARE(editor.selection(), selection);
+        QVERIFY(!editor.dirty());
+        QVERIFY(!editor.canUndo());
+
+        editor.pasteClipboard({36, 25}, true);
+        QTRY_VERIFY(!editor.busy());
+        editor.moveFloating(10, 10);
+        editor.commitPreview();
+        QVERIFY(editor.needsProject());
+        const auto pasted = editor.image();
+        QCOMPARE(pasted.pixelColor(10, 10), QColor(Qt::red));
+        QCOMPARE(pasted.pixelColor(36, 25), QColor(Qt::transparent));
+        editor.undo();
+        QCOMPARE(editor.image(), original);
+        QCOMPARE(editor.activeLayer(), 0);
+        QCOMPARE(editor.layers().size(), 1);
+        QVERIFY(!editor.canUndo());
+        editor.redo();
+        QCOMPARE(editor.activeLayer(), 1);
+        QCOMPARE(editor.image(), pasted);
+        QTemporaryDir directory;
+        const auto file = QUrl::fromLocalFile(directory.filePath("snip.ora"));
+        editor.saveFile(file);
+        QTRY_VERIFY(!editor.busy());
+        ClipboardEditor reopened;
+        reopened.openFile(file);
+        QTRY_VERIFY(!reopened.busy());
+        QCOMPARE(reopened.layers().size(), 2);
+        QCOMPARE(reopened.layerImage(1), pasted);
+        QCOMPARE(reopened.layerImage(0).copy(original.rect()), original);
+    }
+    void newLayerPasteAboveLockedPixels() {
+        ClipboardEditor editor;
+        QImage snip(2, 2, QImage::Format_ARGB32_Premultiplied);
+        snip.fill(Qt::red);
+        editor.setLayerLocks(true, true, false);
+        const auto original = editor.image();
+        QVERIFY(!editor.pasteImage(snip, {5, 5}));
+        QVERIFY(!editor.floatingActive());
+        QVERIFY(editor.pasteImage(snip, {5, 5}, true));
+        editor.commitPreview();
+        QCOMPARE(editor.layerImage(0), original);
+        QCOMPARE(editor.layerImage(1).pixelColor(5, 5), QColor(Qt::red));
+        editor.undo();
+        QCOMPARE(editor.layers().size(), 1);
+        QCOMPARE(editor.activeLayer(), 0);
+    }
     void pasteClippingAndFileCommit() {
         ClipboardEditor editor;
         editor.setTool(Editor::Tool::Select);
@@ -408,7 +484,8 @@ class ClipboardTest : public QObject {
         QTRY_VERIFY(!editor.busy());
         QVERIFY(!editor.floatingActive());
         QCOMPARE(editor.image(), base);
-        QImage tooWide(16385, 1, QImage::Format_ARGB32_Premultiplied);
+        QImage tooWide(openpaint::Document::maxDimension + 1, 1,
+                       QImage::Format_ARGB32_Premultiplied);
         tooWide.fill(Qt::white);
         QByteArray oversized;
         QBuffer encoded(&oversized);

@@ -73,6 +73,48 @@ class TextTest : public QObject {
         style.font.setPixelSize(513);
         QVERIFY(openpaint::renderText(base, rect, QStringLiteral("Text"), style).image.isNull());
     }
+    void captionBorder() {
+        Editor editor;
+        const auto blank = editor.image();
+        QCOMPARE(editor.textBorderStyle, -1);
+        editor.setTool(Editor::Tool::Text);
+        editor.begin({12, 12}, false);
+        editor.extend({292, 102});
+        editor.endGesture();
+        editor.setTextDraft(QStringLiteral("Bordered caption"));
+        const auto noBorder = editor.image();
+        const auto edge = QPoint(32, 12);
+        QCOMPARE(noBorder.pixelColor(edge), QColor(Qt::white));
+        editor.setProperty("textBorderColor", QColor(Qt::red));
+        editor.setProperty("textBorderWidth", 3);
+        QList<QImage> outputs;
+        for (int i = 0; i < 5; ++i) {
+            editor.setProperty("textBorderStyle", i);
+            const auto preview = editor.image();
+            QCOMPARE(editor.displayImage(), preview);
+            QVERIFY(preview != noBorder);
+            QVERIFY(!outputs.contains(preview));
+            outputs.push_back(preview);
+        }
+        editor.setProperty("textBorderStyle", 0);
+        QCOMPARE(editor.image().pixelColor(edge), QColor(Qt::red));
+        editor.setProperty("textBackground", true);
+        editor.setProperty("secondary", QColor(Qt::yellow));
+        editor.setTextBounds(22, 22, 260, 70);
+        QCOMPARE(editor.image().pixelColor(edge), QColor(Qt::white));
+        QCOMPARE(editor.image().pixelColor(42, 22), QColor(Qt::red));
+        QCOMPARE(editor.image().pixelColor(100, 82), QColor(Qt::yellow));
+        const auto committed = editor.image();
+        editor.commitPreview();
+        editor.undo();
+        QCOMPARE(editor.image(), blank);
+        editor.redo();
+        QCOMPARE(editor.image(), committed);
+        QTemporaryDir dir;
+        editor.saveFile(QUrl::fromLocalFile(dir.filePath("caption.png")));
+        QTRY_VERIFY(!editor.busy());
+        QCOMPARE(openpaint::loadPng(dir.filePath("caption.png")).image, committed);
+    }
     void draftHistoryAndSave() {
         Editor editor;
         const auto original = editor.image();

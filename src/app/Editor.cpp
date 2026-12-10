@@ -59,6 +59,9 @@ void Editor::setTool(Tool tool) {
     emit settingsChanged();
 }
 void Editor::begin(QPointF point, bool secondaryButton) {
+    selectionDragStart_.reset();
+    shapeDragStart_.reset();
+    appendPointOnRelease_ = false;
     if (tool_ == Tool::Zoom)
         return;
     shapeInputBlocked_ = false;
@@ -78,9 +81,15 @@ void Editor::begin(QPointF point, bool secondaryButton) {
         emit changed();
         return;
     }
-    if (shapeActive_ && !openpaint::isPointShape(shapeKind)) {
-        if (!resizeBounds().contains(point))
+    if (shapeActive_ && (!openpaint::isPointShape(shapeKind) ||
+                         (shapePoints_.size() >= 3 && resizeBounds().contains(point)))) {
+        if (!resizeBounds().contains(point)) {
             finish();
+        } else if (!secondaryButton) {
+            shapeDragStart_ = point;
+            shapeDragOrigin_ = resizeBounds().topLeft();
+            appendPointOnRelease_ = openpaint::isPointShape(shapeKind);
+        }
         shapeInputBlocked_ = true;
         return;
     }
@@ -89,18 +98,13 @@ void Editor::begin(QPointF point, bool secondaryButton) {
         return;
     if (tool_ == Tool::Select) {
         const QPoint pixel(int(std::floor(point.x())), int(std::floor(point.y())));
+        if (!secondaryButton && selection().contains(pixel)) {
+            selectionDragStart_ = pixel;
+            return;
+        }
         if (colorSelection) {
             if (!secondaryButton)
                 startColorSelection(pixel);
-            return;
-        }
-        if (floatingActive_ && selection().contains(pixel)) {
-            floatingDragging_ = true;
-            floatingDragOffset_ = pixel - floatingPosition_;
-            return;
-        }
-        if (!floatingActive_ && document.selection().contains(pixel)) {
-            beginMove(pixel);
             return;
         }
         finish();
@@ -118,8 +122,9 @@ void Editor::begin(QPointF point, bool secondaryButton) {
         return;
     }
     if (tool_ == Tool::ColorPicker) {
-        const auto color = (sampleMerged ? document.composite() : image())
-                               .pixelColor(int(std::floor(point.x())), int(std::floor(point.y())));
+        const QPoint pixel(qFloor(point.x()), qFloor(point.y()));
+        const auto color =
+            sampleMerged ? document.compositeColor(pixel) : image().pixelColor(pixel);
         auto& target = secondaryButton ? secondary : primary;
         if (target != color) {
             target = color;
@@ -145,6 +150,7 @@ void Editor::begin(QPointF point, bool secondaryButton) {
             return;
         finish();
         fillRevision_ = document.revision();
+        fillLayerId_ = document.layers()[size_t(activeLayer())].id;
         const QImage snapshot = image();
         const auto color = secondaryButton ? secondary : primary;
         cancellation_ = std::make_shared<std::atomic_bool>(false);
@@ -153,10 +159,14 @@ void Editor::begin(QPointF point, bool secondaryButton) {
         fillWatcher_.setFuture(
             QtConcurrent::run([snapshot, color, point, tolerance = 0, token = cancellation_,
                                selection = document.selection(), smoothEdges = true,
+                               budget = document.historyBudget(),
+                               alphaLocked = document.layers()[size_t(activeLayer())].alphaLocked,
                                fillOpacity = opacity, allMatching = fillAllMatching] {
-                return openpaint::fillRegion(
+                auto result = openpaint::fillRegion(
                     snapshot, QPoint(int(std::floor(point.x())), int(std::floor(point.y()))), color,
                     tolerance, token, selection, smoothEdges, fillOpacity, allMatching);
+                return openpaint::prepareFillHistory(snapshot, std::move(result), budget,
+                                                     alphaLocked, token.get());
             }));
         return;
     }
@@ -177,15 +187,7 @@ void Editor::begin(QPointF point, bool secondaryButton) {
     }
     if (tool_ == Tool::Shape) {
         if (shapeActive_ && openpaint::isPointShape(shapeKind)) {
-            if (shapePoints_.size() >= 4096) {
-                shapeInputBlocked_ = true;
-                fail(tr("A point-based shape can contain at most 4096 points."));
-                return;
-            }
-            point = shapeTransform_.inverted().map(point);
-            shapePoints_.append(point);
-            shapeEnd_ = point;
-            refreshShape();
+            appendShapePoint(point);
             return;
         }
         finish();
@@ -212,6 +214,31 @@ void Editor::begin(QPointF point, bool secondaryButton) {
     }
 }
 void Editor::extend(QPointF point, bool constrain, qreal snapTolerance) {
+    if (selectionDragStart_ || shapeDragStart_) {
+        if (!std::isfinite(point.x()) || !std::isfinite(point.y()) ||
+            std::abs(point.x()) > 1000000 || std::abs(point.y()) > 1000000)
+            return;
+        if (shapeDragStart_) {
+            const auto delta = point - *shapeDragStart_;
+            if (!delta.isNull() || resizeBounds().topLeft() != shapeDragOrigin_) {
+                appendPointOnRelease_ = false;
+                const auto target = (shapeDragOrigin_ + delta).toPoint();
+                moveActiveBounds(target.x(), target.y(), snapTolerance);
+            }
+            return;
+        }
+        const QPoint pixel(qFloor(point.x()), qFloor(point.y()));
+        const auto start = *selectionDragStart_;
+        if (pixel == start)
+            return;
+        selectionDragStart_.reset();
+        if (floatingActive_) {
+            floatingDragging_ = true;
+            floatingDragOffset_ = start - floatingPosition_;
+        } else {
+            beginMove(start);
+        }
+    }
     if (gradientActive_) {
         if (!std::isfinite(point.x()) || !std::isfinite(point.y()) ||
             std::abs(point.x()) > 1000000 || std::abs(point.y()) > 1000000)
@@ -299,6 +326,10 @@ void Editor::extend(QPointF point, bool constrain, qreal snapTolerance) {
 }
 void Editor::endGesture() {
     clearGuides();
+    if (shapeDragStart_ && appendPointOnRelease_)
+        appendShapePoint(*shapeDragStart_);
+    selectionDragStart_.reset();
+    shapeDragStart_.reset();
     if (floatingActive_) {
         floatingDragging_ = false;
         return;
@@ -318,6 +349,16 @@ void Editor::endGesture() {
     shapeInputBlocked_ = false;
     if (!shapeActive_)
         finish();
+}
+void Editor::appendShapePoint(QPointF point) {
+    if (shapePoints_.size() >= 4096) {
+        shapeInputBlocked_ = true;
+        fail(tr("A point-based shape can contain at most 4096 points."));
+        return;
+    }
+    shapeEnd_ = shapeTransform_.inverted().map(point);
+    shapePoints_.append(shapeEnd_);
+    refreshShape();
 }
 void Editor::removeShapePoint() {
     if (!shapeActive_ || !openpaint::isPointShape(shapeKind) || shapePoints_.size() <= 2)
@@ -346,6 +387,7 @@ void Editor::applyGradient() {
     gradientActive_ = false;
     const QImage snapshot = image();
     fillRevision_ = document.revision();
+    fillLayerId_ = document.layers()[size_t(activeLayer())].id;
     cancellation_ = std::make_shared<std::atomic_bool>(false);
     busy_ = filling_ = true;
     emit changed();
@@ -353,19 +395,28 @@ void Editor::applyGradient() {
     fillWatcher_.setFuture(
         QtConcurrent::run([snapshot, start = gradientStart_, end = gradientEnd_, first = primary,
                            last = secondary, radial = gradientRadial, strength = opacity,
-                           selection = document.selection(), token = cancellation_] {
-            const auto patch = openpaint::renderGradient(snapshot, start, end, first, last, radial,
-                                                         strength, selection, token);
+                           selection = document.selection(), token = cancellation_,
+                           connectedOnly = gradientConnectedOnly, budget = document.historyBudget(),
+                           alphaLocked = document.layers()[size_t(activeLayer())].alphaLocked] {
+            auto patch = openpaint::renderGradient(snapshot, start, end, first, last, radial,
+                                                   strength, selection, token, connectedOnly);
             if (patch.failed)
                 return openpaint::FillResult{{}, {}, true};
             if (patch.rect.isEmpty() || token->load())
                 return openpaint::FillResult{};
-            QImage output = snapshot;
-            QPainter painter(&output);
-            painter.setCompositionMode(QPainter::CompositionMode_Source);
-            painter.drawImage(patch.rect.topLeft(), patch.image);
-            painter.end();
-            return openpaint::FillResult{output, patch.rect, false};
+            QImage output;
+            if (patch.rect == snapshot.rect())
+                output = std::move(patch.image);
+            else {
+                output = snapshot.copy();
+                if (output.isNull())
+                    return openpaint::FillResult{{}, {}, true};
+                QPainter painter(&output);
+                painter.setCompositionMode(QPainter::CompositionMode_Source);
+                painter.drawImage(patch.rect.topLeft(), patch.image);
+            }
+            return openpaint::prepareFillHistory(snapshot, {std::move(output), patch.rect, false},
+                                                 budget, alphaLocked, token.get());
         }));
 }
 void Editor::removeBackground(int tolerance) {
@@ -373,6 +424,7 @@ void Editor::removeBackground(int tolerance) {
         document.layers()[size_t(activeLayer())].alphaLocked)
         return;
     fillRevision_ = document.revision();
+    fillLayerId_ = document.layers()[size_t(activeLayer())].id;
     const QImage snapshot = image();
     cancellation_ = std::make_shared<std::atomic_bool>(false);
     busy_ = filling_ = true;
@@ -593,8 +645,9 @@ bool Editor::setTextDraft(const QString& text) {
     return true;
 }
 void Editor::setTextBounds(int x, int y, int width, int height) {
-    if (!textActive_ || width < 1 || height < 1 || width > 16384 || height > 16384 || x < 0 ||
-        y < 0 || x >= image().width() || y >= image().height())
+    if (!textActive_ || width < 1 || height < 1 || width > openpaint::Document::maxDimension ||
+        height > openpaint::Document::maxDimension || x < 0 || y < 0 || x >= image().width() ||
+        y >= image().height())
         return;
     textRect_ = QRect(x, y, width, height).intersected(image().rect());
     refreshText();
@@ -610,7 +663,8 @@ void Editor::refreshText() {
     font.setStrikeOut(textStrikeout);
     const auto patch = openpaint::renderText(
         document.previewBase(), textRect_, textDraft_,
-        {font, textColor(), textBackgroundColor(), textBackground, textAlignment},
+        {font, textColor(), textBackgroundColor(), textBackground, textAlignment, textBorderStyle,
+         textBorderWidth, textBorderColor},
         inlineDocument_ && inlineDocument_->toPlainText() == textDraft_ ? inlineDocument_.data()
                                                                         : nullptr);
     if (!patch.rect.isEmpty())
@@ -619,8 +673,9 @@ void Editor::refreshText() {
     emit changed();
 }
 void Editor::selectRect(int x, int y, int width, int height) {
-    if (!canSelect() || x < 0 || y < 0 || width < 1 || height < 1 || width > 16384 ||
-        height > 16384 || x >= image().width() || y >= image().height())
+    if (!canSelect() || x < 0 || y < 0 || width < 1 || height < 1 ||
+        width > openpaint::Document::maxDimension || height > openpaint::Document::maxDimension ||
+        x >= image().width() || y >= image().height())
         return;
     finish();
     document.setSelection(QRect(x, y, width, height).intersected(image().rect()));
@@ -659,6 +714,8 @@ void Editor::commitPreview() {
     finish();
 }
 void Editor::finish() {
+    selectionDragStart_.reset();
+    shapeDragStart_.reset();
     if (gradientActive_) {
         applyGradient();
         return;
@@ -672,17 +729,25 @@ void Editor::finish() {
     if (!document.active())
         return;
     gradientActive_ = shapeActive_ = textActive_ = textDrawing_ = false;
-    document.commitStroke();
+    bool historyFailed = false;
+    document.commitStroke(&historyFailed);
     if (floatingActive_) {
-        document.setSelection(selection().intersected(image().rect()));
+        document.setSelection(historyFailed ? floatingOriginalSelection_
+                                            : selection().intersected(image().rect()));
         floatingActive_ = floatingDragging_ = false;
         floatingImage_ = floatingComposite_ = {};
         floatingRegion_ = floatingOriginalSelection_ = {};
+        resetSelectionTransform();
     }
+    if (historyFailed)
+        fail(tr("There is not enough memory to keep this edit in Undo. The previous drawing was "
+                "restored."));
     emit pixelsChanged(QRect());
     emit changed();
 }
 void Editor::cancel() {
+    selectionDragStart_.reset();
+    shapeDragStart_.reset();
     clearGuides();
     if (selecting_) {
         document.setSelection(previousSelection_);
@@ -701,6 +766,7 @@ void Editor::cancel() {
         floatingActive_ = floatingDragging_ = false;
         floatingImage_ = floatingComposite_ = {};
         floatingRegion_ = floatingOriginalSelection_ = {};
+        resetSelectionTransform();
     }
     emit pixelsChanged(QRect());
     emit changed();
@@ -744,13 +810,20 @@ Editor::Editor(QObject* parent) : QObject(parent) {
     connect(this, &Editor::settingsChanged, this, &Editor::refreshText);
     connect(this, &Editor::settingsChanged, this, &Editor::refreshFloating);
     connect(&fillWatcher_, &QFutureWatcher<openpaint::FillResult>::finished, this, [this] {
-        const auto result = fillWatcher_.result();
+        const auto result = fillWatcher_.future().takeResult();
         busy_ = filling_ = false;
         if (!cancellation_->load()) {
             if (result.failed)
-                fail(tr("The edit could not be completed within the image limits."));
+                fail(result.historyExceeded
+                         ? tr("This edit exceeds the undo memory budget. Select a smaller area and "
+                              "try again.")
+                         : tr("There is not enough working memory to complete this edit."));
+            else if (fillLayerId_ != document.layers()[size_t(activeLayer())].id)
+                fail(tr("The active layer changed before the edit finished."));
             else if (!result.rect.isEmpty()) {
-                if (document.applyPatch(result.image, result.rect, fillRevision_))
+                if (result.delta
+                        ? document.applyWorkerDelta(result.image, result.delta, fillRevision_)
+                        : document.applyPatch(result.image, result.rect, fillRevision_))
                     emit pixelsChanged(result.rect);
                 else
                     fail(tr(
@@ -761,7 +834,7 @@ Editor::Editor(QObject* parent) : QObject(parent) {
         emit changed();
     });
     connect(&watcher_, &QFutureWatcher<openpaint::ImageResult>::finished, this, [this] {
-        const auto result = watcher_.result();
+        auto result = watcher_.future().takeResult();
         const bool wasLoading = loading_;
         const bool wasPasting = pasting_;
         const bool wasExporting = exporting_;
@@ -770,13 +843,22 @@ Editor::Editor(QObject* parent) : QObject(parent) {
             if (wasExporting) {
                 // Successful copy exports leave the working drawing's save state intact.
             } else if (wasPasting) {
-                if (!cancellation_ || !cancellation_->load())
-                    pasteImage(result.image);
+                if (!cancellation_ || !cancellation_->load()) {
+                    if (document.revision() == pasteRevision_)
+                        pasteImage(result.image, pasteOrigin_, pasteNewLayer_);
+                    else
+                        fail(tr("The drawing changed before the paste completed."));
+                }
             } else if (wasLoading && (!cancellation_ || !cancellation_->load())) {
-                if (result.format == "ora")
-                    document.resetLayers(result.layers);
-                else
-                    document.reset(result.image);
+                const bool opened = result.format == "ora"
+                                        ? document.resetLayers(std::move(result.layers))
+                                        : document.reset(result.image);
+                if (!opened) {
+                    fail(tr("There is not enough memory to open the image. The current drawing was "
+                            "preserved."));
+                    emit changed();
+                    return;
+                }
                 backingProject_ = result.format == "ora";
                 const auto suffix = QFileInfo(operationUrl_.toLocalFile()).suffix().toLower();
                 fileUrl_ = backingProject_ ||
@@ -1017,7 +1099,7 @@ bool Editor::enableLayers() {
         const bool added = document.addLayer();
         layerChanged(added);
         if (!added)
-            return false;
+            return true; // Keep the panel accessible for inspecting the existing layers.
     }
     layersInitialized_ = true;
     return true;

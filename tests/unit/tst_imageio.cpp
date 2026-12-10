@@ -324,6 +324,8 @@ class ImageIoTest : public QObject {
         QVERIFY(write(path, "<!DOCTYPE svg [<!ENTITY a 'x'>]>" + start + "<text>&a;</text></svg>"));
         QVERIFY(!openpaint::loadImage(path).ok());
         QVERIFY(write(path, "<svg width=\"20000\" height=\"20\"/>"));
+        QCOMPARE(openpaint::loadImage(path).image.size(), QSize(20000, 20));
+        QVERIFY(write(path, "<svg width=\"32768\" height=\"20\"/>"));
         QVERIFY(!openpaint::loadImage(path).ok());
         QVERIFY(write(path, start + QByteArray(65, '<') + "</svg>"));
         QVERIFY(!openpaint::loadImage(path).ok());
@@ -461,7 +463,7 @@ class ImageIoTest : public QObject {
         }
         QFile huge(path);
         QVERIFY(huge.open(QIODevice::WriteOnly));
-        QVERIFY(huge.resize(128 * 1024 * 1024 + 1));
+        QVERIFY(huge.resize(openpaint::maxEncodedImageBytes + 1));
         huge.close();
         QVERIFY(!openpaint::loadImage(path).ok());
     }

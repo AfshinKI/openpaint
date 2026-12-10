@@ -167,11 +167,9 @@ ShapePatch renderShape(const QImage& base, QPointF start, QPointF end, int kind,
     QPainter painter(&image);
     painter.translate(-rect.topLeft());
     painter.setRenderHint(QPainter::Antialiasing);
-    constexpr Qt::PenStyle styles[] = {Qt::SolidLine, Qt::DashLine, Qt::DotLine, Qt::DashDotLine,
-                                       Qt::DashDotDotLine};
-    painter.setPen(outline
-                       ? QPen(outlineColor, width, styles[lineStyle], Qt::RoundCap, Qt::RoundJoin)
-                       : QPen(Qt::NoPen));
+    painter.setPen(
+        outline ? QPen(outlineColor, width, OutlineStyles[lineStyle], Qt::RoundCap, Qt::RoundJoin)
+                : QPen(Qt::NoPen));
     painter.setBrush(fill && closed ? QBrush(fillColor) : Qt::NoBrush);
     painter.drawPath(path);
     painter.end();

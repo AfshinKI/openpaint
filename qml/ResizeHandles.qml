@@ -29,15 +29,15 @@ Item {
             const leading = activeCorner === 4 || activeCorner === 6;
             const fixed = horizontal ? (leading ? b.x + b.width : b.x) : (leading ? b.y + b.height : b.y);
             const coordinate = horizontal ? point.x : point.y;
-            const edge = Math.round(Math.max(leading ? fixed - 16384 : fixed + 1, Math.min(leading ? fixed - 1 : fixed + 16384, coordinate)));
+            const edge = Math.round(Math.max(leading ? fixed - handles.editor.maxImageDimension : fixed + 1, Math.min(leading ? fixed - 1 : fixed + handles.editor.maxImageDimension, coordinate)));
             draftBounds = horizontal ? Qt.rect(leading ? edge : fixed, b.y, Math.abs(edge - fixed), b.height) : Qt.rect(b.x, leading ? edge : fixed, b.width, Math.abs(edge - fixed));
             return;
         }
         const opposite = corner(initialBounds, 3 - activeCorner);
         const left = activeCorner % 2 === 0;
         const top = activeCorner < 2;
-        const x = Math.round(Math.max(left ? (canvasMode ? opposite.x - 16384 : 0) : opposite.x + 1, Math.min(left ? opposite.x - 1 : (canvasMode ? opposite.x + 16384 : editor.imageSize.width), point.x)));
-        const y = Math.round(Math.max(top ? (canvasMode ? opposite.y - 16384 : 0) : opposite.y + 1, Math.min(top ? opposite.y - 1 : (canvasMode ? opposite.y + 16384 : editor.imageSize.height), point.y)));
+        const x = Math.round(Math.max(left ? (canvasMode ? opposite.x - handles.editor.maxImageDimension : 0) : opposite.x + 1, Math.min(left ? opposite.x - 1 : (canvasMode ? opposite.x + handles.editor.maxImageDimension : editor.imageSize.width), point.x)));
+        const y = Math.round(Math.max(top ? (canvasMode ? opposite.y - handles.editor.maxImageDimension : 0) : opposite.y + 1, Math.min(top ? opposite.y - 1 : (canvasMode ? opposite.y + handles.editor.maxImageDimension : editor.imageSize.height), point.y)));
         draftBounds = Qt.rect(left ? x : opposite.x, top ? y : opposite.y, Math.abs(x - opposite.x), Math.abs(y - opposite.y));
     }
     function apply() {
@@ -69,6 +69,46 @@ Item {
         border.width: 1
         border.color: Theme.accent
         visible: handles.dragging
+    }
+    Repeater {
+        model: handles.editor.textReady ? 4 : 0
+        delegate: MouseArea {
+            id: frameEdge
+            required property int index
+            readonly property bool horizontal: index < 2
+            readonly property rect box: Qt.rect(handles.canvas.origin.x + handles.bounds.x * handles.canvas.zoom, handles.canvas.origin.y + handles.bounds.y * handles.canvas.zoom, handles.bounds.width * handles.canvas.zoom, handles.bounds.height * handles.canvas.zoom)
+            x: box.x + (index === 3 ? box.width : 0) - (horizontal ? 0 : 3)
+            y: box.y + (index === 1 ? box.height : 0) - (horizontal ? 3 : 0)
+            width: horizontal ? box.width : 6
+            height: horizontal ? 6 : box.height
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            property point pressPoint
+            property rect originalBounds
+            property bool moved: false
+            onPressed: mouse => {
+                moved = false;
+                pressPoint = mapToItem(handles.canvas, mouse.x, mouse.y);
+                originalBounds = handles.activeBounds;
+            }
+            function move(mouse) {
+                const point = mapToItem(handles.canvas, mouse.x, mouse.y);
+                if (!moved && point.x === pressPoint.x && point.y === pressPoint.y)
+                    return;
+                moved = true;
+                handles.editor.moveActiveBounds(Math.round(originalBounds.x + (point.x - pressPoint.x) / handles.canvas.zoom), Math.round(originalBounds.y + (point.y - pressPoint.y) / handles.canvas.zoom), mouse.modifiers & Qt.ControlModifier ? 0 : 6 / handles.canvas.zoom);
+            }
+            onPositionChanged: mouse => {
+                if (pressed)
+                    move(mouse);
+            }
+            onReleased: mouse => {
+                move(mouse);
+                handles.editor.clearGuides();
+            }
+            onCanceled: handles.editor.clearGuides()
+        }
     }
     Rectangle {
         id: moveGrip
@@ -142,7 +182,7 @@ Item {
     Rectangle {
         id: rotateGrip
         objectName: "rotateShapeHandle"
-        visible: handles.editor.shapeActive
+        visible: handles.editor.shapeActive || (handles.editor.hasSelection && !handles.editor.textActive && (handles.editor.floatingActive || handles.editor.tool === Editor.Select))
         x: Math.max(0, Math.min(handles.width - width, handles.canvas.origin.x + (handles.bounds.x + handles.bounds.width / 2) * handles.canvas.zoom - width / 2))
         y: Math.max(0, Math.min(handles.height - height, handles.canvas.origin.y + (handles.bounds.y + handles.bounds.height) * handles.canvas.zoom + 10))
         width: 36
@@ -152,7 +192,14 @@ Item {
         border.color: activeFocus ? Theme.accent : Theme.secondaryText
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Rotate shape")
+        Accessible.name: handles.editor.shapeActive ? qsTr("Rotate shape") : qsTr("Rotate selection")
+        readonly property real rotationDegrees: handles.editor.shapeActive ? handles.editor.shapeRotation : handles.editor.selectionRotation
+        function setDegrees(degrees) {
+            if (handles.editor.shapeActive)
+                handles.editor.shapeRotation = degrees;
+            else
+                handles.editor.selectionRotation = degrees;
+        }
         property point pivot
         property real startPointerAngle: 0
         property real startRotation: 0
@@ -169,7 +216,7 @@ Item {
             if (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right)
                 return;
             const step = event.modifiers & Qt.ShiftModifier ? 15 : 1;
-            handles.editor.shapeRotation += event.key === Qt.Key_Left ? -step : step;
+            setDegrees(rotationDegrees + (event.key === Qt.Key_Left ? -step : step));
             event.accepted = true;
         }
         Label {
@@ -189,7 +236,7 @@ Item {
                 rotateGrip.forceActiveFocus();
                 const bounds = handles.activeBounds;
                 rotateGrip.pivot = Qt.point(handles.canvas.origin.x + (bounds.x + bounds.width / 2) * handles.canvas.zoom, handles.canvas.origin.y + (bounds.y + bounds.height / 2) * handles.canvas.zoom);
-                rotateGrip.startRotation = handles.editor.shapeRotation;
+                rotateGrip.startRotation = rotateGrip.rotationDegrees;
                 rotateGrip.startPointerAngle = rotateGrip.angle(mapToItem(handles.canvas, mouse.x, mouse.y));
             }
             function rotate(mouse) {
@@ -199,14 +246,14 @@ Item {
                 let degrees = rotateGrip.startRotation + rotateGrip.angle(point) - rotateGrip.startPointerAngle;
                 if (mouse.modifiers & Qt.ShiftModifier)
                     degrees = Math.round(degrees / 15) * 15;
-                handles.editor.shapeRotation = degrees;
+                rotateGrip.setDegrees(degrees);
             }
             onPositionChanged: mouse => {
                 if (pressed)
                     rotate(mouse);
             }
             onReleased: mouse => rotate(mouse)
-            onCanceled: handles.editor.shapeRotation = rotateGrip.startRotation
+            onCanceled: rotateGrip.setDegrees(rotateGrip.startRotation)
         }
         ToolTip.visible: activeFocus || rotateArea.containsMouse
         ToolTip.text: qsTr("Drag to rotate · Shift snaps to 15° · arrow keys adjust · Enter applies")

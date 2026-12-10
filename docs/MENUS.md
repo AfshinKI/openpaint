@@ -62,7 +62,7 @@ preserve artwork, and New/Open/Exit retain Save/Discard/Cancel handling.
 
 ## Edit
 
-The compact clipboard menu orders Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V),
+The compact clipboard menu orders Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Paste as New Layer,
 then a separator and Copy visible layers (Ctrl+Shift+C). Each row has its own
 clipboard-related icon. Undo/Redo remain quick actions in the top row; retaining
 accessible menu equivalents in OpenPaint is allowed.
@@ -173,7 +173,7 @@ within this session; Cancel discards the draft but not these explicit actions.
 Active shapes, ready text boxes and selections expose four small square corner
 handles with fixed 16px hit targets at every zoom level. Drag previews bounds;
 release resizes the active preview. Text reflows at its existing font size.
-Selection pixels and masks resample in the bounded worker. Repeated resizing
+Selection handles transform the pixels and mask from the original source. Repeated resizing
 commits as one undoable edit. Escape during dragging discards that drag; preview
 Cancel restores the original artwork. Focused handles support arrow keys (Shift
 for 10px). Committed raster marks must first be selected.
@@ -566,7 +566,9 @@ v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
 
-Pasting an image larger than the canvas expands the canvas to fit without scaling.
+Paste accepts native clipboard images and PNG. Both Paste and Paste as New Layer
+start at the upper-left visible canvas pixel when invoked. A paste that extends
+past the right or bottom edge expands the canvas to fit at native resolution.
 Expansion and paste form one undo step; Escape restores the original dimensions.
 New background space uses the background/fill color; other layers stay transparent.
 
@@ -583,10 +585,17 @@ by its ZIP signature and retains project save behavior. Routine export/metadata
 notices do not open modals; failures and unsaved-work prompts remain.
 [Plan 0084](plans/0084-quiet-format-aware-saving.md).
 
-Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+Active shapes, selections and floating pastes have a rotation grip below their bounds: drag to rotate, Shift to
 snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
 cancels. A transient C++ affine transform composes rotation/move/resize before
 rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).
+
+Selection Options also accepts angles in tenths of a degree. Drag inside selected
+pixels or a live shape to move it. On a point-based shape, a click adds a point
+and an interior drag moves the established path. Text boxes move from their
+frame. The text toolbar's Border control starts at None and offers the five
+shape line patterns with a separate width and color. The drawn border stays
+inside the text box and follows its resize.
 
 ## v3 development controls (pending release)
 
@@ -597,12 +606,14 @@ remains available. Shape Options uses the same pattern inventory.
 Brushes → Brush settings opens hardness (0–100%), spacing (1–200% of diameter),
 flow (0–100%) and stabilization controls, quick presets and named preset Save,
 Load and Remove actions. Up to 32 named presets retain brush settings locally.
-Settings affect subsequent strokes;
+Brush Settings displays a live stroke using the current controls. Settings affect subsequent strokes;
 existing artwork is unchanged. Stroke opacity remains the whole-stroke ceiling.
 
 Edit → Gradient offers Linear and Radial. Drag from the first color to the second
 (or center to radius), using the foreground/background pair. The direction line
-is transient; release renders on a worker, clipped to the current selection.
+is transient. Release renders on a worker inside the four-connected matching
+region at the start of the drag, clipped to the current selection. Turn off
+the connected-area option to shade the whole layer or selection.
 Escape cancels the drag or pending render. A completed gradient is one undo step.
 Edit → Remove plain background opens a tolerance control (0–255, default 24)
 and explicitly explains its plain, border-connected background limitation.

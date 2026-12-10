@@ -20,6 +20,26 @@ PaintDialog {
         ColumnLayout {
             width: scroll.availableWidth
             spacing: 8
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(60, dialog.editor.brushSize * 1.7 + 8)
+                color: "#d6d6d6"
+                radius: 4
+                BrushPreview {
+                    objectName: "brushSettingsSample"
+                    anchors.fill: parent
+                    style: dialog.editor.brushStyle
+                    tipSize: dialog.editor.brushSize
+                    color: dialog.editor.primary
+                    strokeOpacity: dialog.editor.opacity
+                    hardness: dialog.editor.brushHardness
+                    spacing: dialog.editor.brushSpacing
+                    flow: dialog.editor.brushFlow
+                    stabilization: dialog.editor.brushStabilization
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: qsTr("Current brush stroke sample")
+                }
+            }
             Label {
                 text: qsTr("Settings apply to the next brush stroke. Opacity limits the whole stroke; flow controls paint deposited by each stamp.")
                 Layout.fillWidth: true
