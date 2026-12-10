@@ -3,6 +3,7 @@
 #include <QAbstractNativeEventFilter>
 #include <QObject>
 #include <QPointer>
+#include <QQuickWindow>
 #include <QVariantList>
 #include <QWindow>
 #include <QtQml/qqmlregistration.h>
@@ -23,9 +24,15 @@ class LiveOverlaySurface : public QObject, public QAbstractNativeEventFilter {
     }
     void setStrokes(const QVariantList& strokes);
     Q_INVOKABLE void attach(QWindow* window);
+    Q_INVOKABLE void presentAfterToolbar(QQuickWindow* window, QQuickWindow* toolbar);
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override;
 
   private:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void resumePresentation();
+    QPointer<QQuickWindow> deferredWindow_;
+    QMetaObject::Connection toolbarFrame_;
+    bool waitingForExpose_ = false;
     void updateMask();
     QPointer<QWindow> window_;
     QVariantList strokes_;

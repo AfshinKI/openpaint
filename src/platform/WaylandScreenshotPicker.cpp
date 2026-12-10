@@ -86,6 +86,15 @@ void helperReply(const QJsonObject& o) {
 }
 } // namespace
 
+WaylandScreenshotPicker::WaylandScreenshotPicker(QObject* parent)
+    : WaylandScreenshotPicker(
+          QGuiApplication::platformName().startsWith(QStringLiteral("wayland")) &&
+                  !qEnvironmentVariableIsEmpty("DISPLAY")
+              ? QCoreApplication::applicationFilePath()
+              : QString{},
+          parent) {}
+WaylandScreenshotPicker::WaylandScreenshotPicker(QString helperProgram, QObject* parent)
+    : QObject(parent), helperProgram_(std::move(helperProgram)) {}
 WaylandScreenshotPicker::~WaylandScreenshotPicker() {
     if (process_) {
         disconnect(process_, nullptr, this, nullptr);
@@ -95,8 +104,7 @@ WaylandScreenshotPicker::~WaylandScreenshotPicker() {
 }
 
 bool WaylandScreenshotPicker::available() const {
-    return QGuiApplication::platformName().startsWith(QStringLiteral("wayland")) &&
-           !qEnvironmentVariableIsEmpty("DISPLAY");
+    return !helperProgram_.isEmpty();
 }
 QList<int> WaylandScreenshotPicker::matchOutputs(const QList<Frame>& native,
                                                  const QList<Frame>& picker) {
@@ -120,13 +128,7 @@ QList<int> WaylandScreenshotPicker::matchOutputs(const QList<Frame>& native,
     }
     return indices;
 }
-bool WaylandScreenshotPicker::start(int activeMonitor, int mode, int destination, bool copy,
-                                    int delayIndex, bool desktopBlurAvailable) {
-    if (!available() || process_)
-        return false;
-    nativeLayout_ = openpaint::desktopCaptureLayout();
-    if (activeMonitor < 0 || activeMonitor >= nativeLayout_.size())
-        return false;
+QProcess* WaylandScreenshotPicker::launchHelper() {
     auto* child = new QProcess(this);
     process_ = child;
     finalReply_ = {};
@@ -150,10 +152,36 @@ bool WaylandScreenshotPicker::start(int activeMonitor, int mode, int destination
             child->deleteLater();
             if (child == process_) {
                 process_ = nullptr;
-                emit unavailable();
+                if (!std::exchange(preparing_, false))
+                    emit unavailable();
             }
         }
     });
+    child->start(helperProgram_, {QStringLiteral("--openpaint-screenshot-picker"),
+                                  QStringLiteral("-platform"), QStringLiteral("xcb")});
+    return child;
+}
+void WaylandScreenshotPicker::prepare() {
+    if (!available() || process_)
+        return;
+    // The helper stays hidden waiting for the existing configuration line. Only a click
+    // supplies the monitor layout and enables the picker.
+    preparing_ = true;
+    auto* child = launchHelper();
+    QTimer::singleShot(2000, child, [this, child] {
+        if (child == process_ && preparing_)
+            cancel();
+    });
+}
+bool WaylandScreenshotPicker::start(int activeMonitor, int mode, int destination, bool copy,
+                                    int delayIndex, bool desktopBlurAvailable) {
+    if (!available() || (process_ && !preparing_))
+        return false;
+    nativeLayout_ = openpaint::desktopCaptureLayout();
+    if (activeMonitor < 0 || activeMonitor >= nativeLayout_.size())
+        return false;
+    preparing_ = false;
+    auto* child = process_ ? process_ : launchHelper();
     const QJsonObject request{{"layout", layoutJson(nativeLayout_)},
                               {"activeMonitor", activeMonitor},
                               {"mode", mode},
@@ -161,9 +189,6 @@ bool WaylandScreenshotPicker::start(int activeMonitor, int mode, int destination
                               {"copy", copy},
                               {"delayIndex", delayIndex},
                               {"desktopBlurAvailable", desktopBlurAvailable}};
-    child->start(QCoreApplication::applicationFilePath(),
-                 {QStringLiteral("--openpaint-screenshot-picker"), QStringLiteral("-platform"),
-                  QStringLiteral("xcb")});
     child->write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
     return true;
 }
@@ -174,11 +199,17 @@ void WaylandScreenshotPicker::cancel() {
     process_ = nullptr;
     connect(child, &QProcess::finished, child, &QObject::deleteLater);
     child->kill();
-    emit cancelled();
+    if (!std::exchange(preparing_, false))
+        emit cancelled();
 }
 void WaylandScreenshotPicker::processReply(QProcess* child, int code, QProcess::ExitStatus status) {
     if (child != process_)
         return;
+    if (std::exchange(preparing_, false)) {
+        process_ = nullptr;
+        child->deleteLater();
+        return;
+    }
     readPickerMessages(child);
     process_ = nullptr;
     child->deleteLater();

@@ -9,11 +9,15 @@ QtObject {
     required property int mode
     required property var monitors
     property bool active: false
+    property bool windowsPrepared: false
+    property Window captureToolbar: null
     property rect area
     property int monitorIndex: 0
     signal captureRequested
     signal copyCaptureRequested
     signal cancelRequested
+    signal presentOutputs(bool onToolbarScreen)
+    signal toolbarScreenReady
 
     readonly property rect desktop: {
         if (!monitors.length)
@@ -41,15 +45,36 @@ QtObject {
         return windows.objectAt(screenIndex(display)) as Window;
     }
     function open(display: var, showOverlays = true) {
-        if (!monitors.length)
+        if (!monitors.length) {
+            toolbarScreenReady();
             return;
+        }
         monitorIndex = Math.min(screenIndex(display), monitors.length - 1);
         const r = monitors[monitorIndex].geometry;
         area = Qt.rect(r.x + Math.floor(r.width / 4), r.y + Math.floor(r.height / 4), Math.max(1, Math.floor(r.width / 2)), Math.max(1, Math.floor(r.height / 2)));
         active = showOverlays;
+        if (active) {
+            releaseWindows.stop();
+            windowsPrepared = true;
+            presentOutputs(true);
+        }
+        toolbarScreenReady();
+        // Map every remaining input surface before the opening click returns.
+        if (active)
+            presentOutputs(false);
     }
     function close() {
         active = false;
+        for (let i = 0; i < windows.count; ++i)
+            (windows.objectAt(i) as Window).hide();
+        if (windowsPrepared)
+            releaseWindows.restart();
+    }
+    // Keep graphics for a quick second capture, then release the full-screen
+    // buffers when the editor has been in use for a while.
+    readonly property Timer releaseWindows: Timer {
+        interval: 10000
+        onTriggered: selection.windowsPrepared = false
     }
     function clamp(value: real, low: real, high: real): real {
         return Math.max(low, Math.min(high, value));
@@ -105,10 +130,11 @@ QtObject {
         function onScreensChanged() {
             if (selection.active)
                 selection.cancelRequested();
+            selection.windowsPrepared = false;
         }
     }
     readonly property Instantiator windows: Instantiator {
-        active: selection.active
+        active: selection.windowsPrepared
         model: Math.min(Application.screens.length, selection.monitors.length)
         delegate: Window {
             id: overlay
@@ -163,7 +189,18 @@ QtObject {
                     return strokes;
                 }
             }
-            Component.onCompleted: {
+            Connections {
+                target: selection
+                function onPresentOutputs(onToolbarScreen: bool) {
+                    if (onToolbarScreen === (selection.monitorIndex === overlay.index))
+                        overlay.present(!onToolbarScreen);
+                }
+            }
+            property bool hasPresented: false
+            function present(secondary: bool) {
+                if (secondary && !hasPresented && selection.captureToolbar)
+                    nativeSurface.presentAfterToolbar(overlay, selection.captureToolbar);
+                hasPresented = true;
                 width = screen.width;
                 height = screen.height;
                 if (Qt.platform.pluginName.startsWith("wayland")) {
@@ -184,6 +221,7 @@ QtObject {
             }
             Connections {
                 target: overlay.screen
+                enabled: selection.active
                 function onWidthChanged() {
                     selection.cancelRequested();
                 }

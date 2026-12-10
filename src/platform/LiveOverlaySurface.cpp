@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "LiveOverlaySurface.h"
+#include <QExposeEvent>
 #include <QGuiApplication>
 #include <QRegion>
+#include <QTimer>
 
 #ifdef Q_OS_LINUX
 #include <QMouseEvent>
@@ -41,6 +43,42 @@ LiveOverlaySurface::~LiveOverlaySurface() {
         xcb_flush(connection_);
     }
 #endif
+}
+void LiveOverlaySurface::presentAfterToolbar(QQuickWindow* window, QQuickWindow* toolbar) {
+    if (!window || !toolbar || QGuiApplication::platformName() != QStringLiteral("xcb"))
+        return;
+    // X11 maps the real input surface immediately. Defer the first expensive
+    // Qt Quick swapchain on secondary displays until the controls are on screen.
+    deferredWindow_ = window;
+    window->installEventFilter(this);
+    toolbarFrame_ = connect(toolbar, &QQuickWindow::frameSwapped, this,
+                            &LiveOverlaySurface::resumePresentation, Qt::QueuedConnection);
+    QTimer::singleShot(80, this, &LiveOverlaySurface::resumePresentation);
+}
+void LiveOverlaySurface::resumePresentation() {
+    if (!deferredWindow_)
+        return;
+    auto* window = deferredWindow_.data();
+    window->removeEventFilter(this);
+    deferredWindow_ = nullptr;
+    disconnect(toolbarFrame_);
+    if (waitingForExpose_ && window->isExposed() && window->isVisible()) {
+        QExposeEvent expose(QRegion(QRect(QPoint(), window->size())));
+        QCoreApplication::sendEvent(window, &expose);
+    }
+    waitingForExpose_ = false;
+}
+bool LiveOverlaySurface::eventFilter(QObject* watched, QEvent* event) {
+    if (watched != deferredWindow_ || !deferredWindow_)
+        return false;
+    if (event->type() == QEvent::Expose && deferredWindow_->isExposed()) {
+        waitingForExpose_ = true;
+        return true;
+    }
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin ||
+        event->type() == QEvent::Hide)
+        resumePresentation();
+    return false;
 }
 void LiveOverlaySurface::setStrokes(const QVariantList& strokes) {
     strokes_ = strokes;
@@ -92,10 +130,13 @@ void LiveOverlaySurface::attach(QWindow* window) {
     xcb_map_window(connection_, input_);
     xcb_flush(connection_);
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
-        if (!visible && input_) {
+        if (visible) {
+            placeInputWindow();
+            xcb_map_window(connection_, input_);
+        } else {
             xcb_unmap_window(connection_, input_);
-            xcb_flush(connection_);
         }
+        xcb_flush(connection_);
     });
 #else
     Q_UNUSED(window)

@@ -2,7 +2,9 @@
 #include "platform/ScreenshotController.h"
 #include "platform/WaylandScreenshotPicker.h"
 #include <QClipboard>
+#include <QFile>
 #include <QGuiApplication>
+#include <QTemporaryDir>
 #include <QtTest>
 
 class ScreenshotTest : public QObject {
@@ -24,6 +26,60 @@ class ScreenshotTest : public QObject {
         if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
             QSKIP("Run this suite with the offscreen Qt clipboard.");
     }
+#ifdef Q_OS_LINUX
+    void waylandPickerPreparation() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile helper(dir.filePath("picker"));
+        QVERIFY(helper.open(QIODevice::WriteOnly));
+        helper.write("#!/bin/sh\nIFS= read -r request || exit 1\n"
+                     ": > \"$0.received\"\nIFS= read -r finish || exit 1\n"
+                     "printf '%s\\n' '{\"status\":\"cancel\"}'\n");
+        helper.close();
+        QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        WaylandScreenshotPicker picker(helper.fileName(), nullptr);
+        QSignalSpy cancelled(&picker, &WaylandScreenshotPicker::cancelled);
+        QSignalSpy unavailable(&picker, &WaylandScreenshotPicker::unavailable);
+        QSignalSpy previews(&picker, &WaylandScreenshotPicker::previewsRequested);
+        QSignalSpy selected(&picker, &WaylandScreenshotPicker::selected);
+
+        picker.prepare();
+        const QPointer<QProcess> unused = picker.findChild<QProcess*>();
+        QVERIFY(unused);
+        QTRY_VERIFY(unused->state() == QProcess::Running);
+        picker.prepare();
+        QCOMPARE(picker.findChildren<QProcess*>().size(), 1);
+        const QString received = helper.fileName() + ".received";
+        QVERIFY(!QFile::exists(received));
+        QTRY_VERIFY_WITH_TIMEOUT(unused.isNull(), 4000);
+        QVERIFY(!QFile::exists(received));
+        QVERIFY(cancelled.isEmpty());
+        QVERIFY(unavailable.isEmpty());
+
+        picker.prepare();
+        const QPointer<QProcess> prepared = picker.findChild<QProcess*>();
+        QVERIFY(prepared);
+        QVERIFY(picker.start(0, 0, 0, false, 0, false));
+        QTRY_VERIFY(QFile::exists(received));
+        QTest::qWait(2200); // Expiry from hover must leave an active picker alone.
+        QVERIFY(prepared && prepared->state() == QProcess::Running);
+        QCOMPARE(picker.findChildren<QProcess*>().size(), 1);
+        QVERIFY(cancelled.isEmpty());
+        prepared->write("finish\n");
+        QTRY_COMPARE(cancelled.count(), 1);
+        QVERIFY(unavailable.isEmpty());
+        QVERIFY(selected.isEmpty());
+        QVERIFY(previews.isEmpty());
+
+        WaylandScreenshotPicker missing(dir.filePath("missing"), nullptr);
+        QSignalSpy fallback(&missing, &WaylandScreenshotPicker::unavailable);
+        missing.prepare();
+        QTRY_VERIFY(!missing.findChild<QProcess*>());
+        QVERIFY(fallback.isEmpty());
+        QVERIFY(missing.start(0, 0, 0, false, 0, false));
+        QTRY_COMPARE(fallback.count(), 1);
+    }
+#endif
     void pasteAndUndo_data() {
         QTest::addColumn<bool>("newLayer");
         QTest::addColumn<bool>("copy");

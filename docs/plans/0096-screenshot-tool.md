@@ -19,6 +19,9 @@ Status: implementation on the 3.1 editing branch. Feature F28, with F08 and F12.
   capture returns to the editor. Capture creates no screenshot files.
 - Exercise selection by mouse and keyboard, multi-monitor offsets, display
   scale, clipboard delivery and document history using generated pixels.
+- On a three-monitor desktop, present the toolbar promptly and accept a new
+  area on any display as soon as it appears. A quick second capture should
+  reuse the selection windows. Closing the picker must release desktop input.
 
 ## Platform behavior
 
@@ -34,7 +37,10 @@ On X11 without a compositor, a shaped outline leaves the desktop visible and
 an input-only window handles dragging and monitor selection.
 
 Wayland fullscreen surfaces obscure other windows. OpenPaint therefore uses
-a separate XWayland picker when it can match the display layout. If that picker
+a separate XWayland picker when it can match the display layout. Hovering over
+the button, focusing it with the keyboard, or pressing it can start the helper
+in the background. It waits for activation before opening windows or receiving
+capture settings, and exits after two seconds if unused. If that picker
 is unavailable, the native Wayland toolbar accepts an exact rectangle in logical
 desktop coordinates, a monitor from the display list, or the whole desktop.
 On layer-shell compositors with `slurp` installed and compositor coordinate
@@ -88,6 +94,13 @@ display produced a 240 × 150 thumbnail of blue stripes. The fresh screenshot
 showed the fixture's later red phase at full resolution. The portal closed
 the session after capture.
 
+On the isolated GNOME 46 desktop, repeated clicks took about 113 ms to show a
+fresh XWayland helper's first frame. With the pointer resting on the Screenshot
+button before the click, six release-build runs presented the toolbar in
+12–27 ms after button release. The unused-helper test checks silent expiry
+without a capture request and verifies an active picker outlives its
+preparation timeout.
+
 In a separate GNOME Wayland test, the XWayland picker rendered both expected
 fixture colors in its thumbnail. Clicking the tile pasted the newer pixels;
 Undo restored the drawing. Denying the preview produced a monitor icon and
@@ -130,3 +143,11 @@ slurp 1.5 area drag. A second drag on the output at (−1024, −64) selected
 183 × 118 at (−969, 26). Ctrl+C pasted and copied a generated frame at
 the selected dimensions. A separate test checks cross-monitor rectangles,
 desktop gaps, invalid coordinates and arithmetic bounds.
+
+In paired Release runs on a private GNOME X11 desktop with three 2560 × 1440
+screens and Blur My Shell enabled, the first toolbar frame took 99–104 ms,
+compared with 145–163 ms before the change. Repeat opens took about 34–36 ms,
+down from 91–103 ms. These are fixture measurements. The window cache released
+all three selection windows after ten seconds of inactivity. The bare and
+composited X11 tests reopened the cached selection and checked the pasted
+desktop pixels after a native pointer drag.

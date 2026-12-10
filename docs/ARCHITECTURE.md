@@ -114,8 +114,15 @@ ScreenshotController retains the invocation's paste origin, active layer and
 document revision. Per-monitor overlay windows map pointer coordinates through
 the same desktop layout as the capture backend. X11 selection windows use the
 utility role so the desktop can keep the outline clear while blurring the toolbar.
+The picker maps the input surfaces at launch. On native X11 each secondary
+display can wait for the toolbar's first frame before drawing. A pointer press
+on that display resumes drawing immediately. The picker hides the selection
+windows on close and releases the reusable windows after ten seconds.
 On native Wayland an XWayland picker can show those controls in a separate
 OpenPaint process. Its private pipes exchange settings, coordinates and monitor thumbnails.
+Hovering over or focusing the Screenshot button can start this process before
+the click. It stays hidden until the editor sends the selection settings.
+An unused process exits after two seconds.
 Only the native editor acquires full-resolution frames on Wayland.
 The editor matches the two display layouts before accepting the rectangle
 and owns the portal request, clipboard and document. On capture, the controller

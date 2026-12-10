@@ -199,6 +199,8 @@ area's Ctrl+C shortcut. Desktop clipboard managers can retain that content.
 Wayland and Flatpak use the desktop portal and local PipeWire streams. The
 portal controls which displays are shared. An approved preview session can
 supply the chosen display's final frame and closes on completion or cancellation.
-The XWayland picker exchanges settings, coordinates and downsized monitor
-previews with the native editor through private pipes. macOS uses its system
+Hovering over or focusing Screenshot can prepare a hidden XWayland picker.
+Preparing it reads no desktop pixels and asks for no capture permission.
+The picker exchanges settings, coordinates and downsized monitor previews
+with the native editor through private pipes. macOS uses its system
 Screen Recording permission. OpenPaint creates no screenshot or thumbnail files.

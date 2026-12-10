@@ -1837,10 +1837,17 @@ class ShellTest : public QObject {
         window->raise();
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
-        QVERIFY(
-            QMetaObject::invokeMethod(window->findChild<QObject*>("screenshotButton"), "clicked"));
+        auto* launcher = window->findChild<QObject*>("screenshotButton");
+        QVERIFY(launcher);
+        QVERIFY(QMetaObject::invokeMethod(launcher, "clicked"));
         QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive());
-        QTRY_VERIFY(visibleScreenshotOverlay());
+        QPointer<QQuickWindow> firstOverlay = visibleScreenshotOverlay();
+        QVERIFY(firstOverlay);
+        QVERIFY(QMetaObject::invokeMethod(toolbar, "cancelCapture"));
+        QTRY_VERIFY(window->isVisible() && firstOverlay && !firstOverlay->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(launcher, "clicked"));
+        QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive());
+        QCOMPARE(visibleScreenshotOverlay(), firstOverlay.data());
         // The marked area tracks live content. Read only this explicitly isolated Xvfb display.
         auto* selection = window->findChild<QObject*>("screenshotSelection");
         QVERIFY(selection);

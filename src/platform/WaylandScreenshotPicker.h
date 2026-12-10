@@ -16,7 +16,8 @@ class WaylandScreenshotPicker : public QObject {
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(QVariantList monitorPreviews READ monitorPreviews NOTIFY monitorPreviewsChanged)
   public:
-    using QObject::QObject;
+    explicit WaylandScreenshotPicker(QObject* parent = nullptr);
+    WaylandScreenshotPicker(QString helperProgram, QObject* parent);
     ~WaylandScreenshotPicker() override;
     bool available() const;
     QVariantList monitorPreviews() const {
@@ -25,6 +26,7 @@ class WaylandScreenshotPicker : public QObject {
     Q_INVOKABLE void requestMonitorPreviews();
     Q_INVOKABLE void clearMonitorPreviews();
     Q_INVOKABLE void sendMonitorPreviews(ScreenshotController* controller);
+    Q_INVOKABLE void prepare();
     Q_INVOKABLE bool start(int activeMonitor, int mode, int destination, bool copy, int delayIndex,
                            bool desktopBlurAvailable);
     Q_INVOKABLE void cancel();
@@ -45,10 +47,13 @@ class WaylandScreenshotPicker : public QObject {
     void failed(const QString& message);
 
   private:
+    QProcess* launchHelper();
     void processReply(QProcess* process, int code, QProcess::ExitStatus status);
     void readPickerMessages(QProcess* child);
     void readPreviewMessage();
     QProcess* process_ = nullptr;
+    QString helperProgram_;
+    bool preparing_ = false;
     QJsonObject finalReply_;
     QByteArray previewInput_;
     QVariantList previews_;

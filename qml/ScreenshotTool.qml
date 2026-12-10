@@ -91,6 +91,10 @@ ApplicationWindow {
         sessionActive = true;
         showLocalToolbar();
     }
+    function prepareToolbar() {
+        if (!sessionActive && !helperMode && editorWindow.active)
+            externalPicker.prepare();
+    }
     function openToolbar(origin: point) {
         if (sessionActive)
             return;
@@ -99,14 +103,15 @@ ApplicationWindow {
         sessionActive = true;
         screen = editorWindow.screen;
         captureService.refreshScreens();
-        editorWindow.hide();
         if (externalPicker.available) {
+            editorWindow.hide();
             usingExternalPicker = true;
             if (externalPicker.start(selection.screenIndex(screen), preferences.mode, preferences.destination, preferences.copyToClipboard, preferences.delayIndex, Appearance.desktopBlurAvailable))
                 return;
             usingExternalPicker = false;
         }
         showLocalToolbar();
+        editorWindow.hide();
     }
     function showLocalToolbar() {
         monitorListOpen = false;
@@ -115,7 +120,7 @@ ApplicationWindow {
             nativeSurfaceAttached = true;
         }
         selection.open(screen, !coordinatePicker);
-        presentToolbar();
+        requestActivate();
         shutter.forceActiveFocus();
     }
     function presentToolbar() {
@@ -127,7 +132,6 @@ ApplicationWindow {
         show();
         if (!Qt.platform.pluginName.startsWith("wayland"))
             raise();
-        requestActivate();
     }
     function openMonitorList() {
         if (monitorListOpen) {
@@ -150,12 +154,12 @@ ApplicationWindow {
         if (!sessionActive || !waitingForPreviews || receivedCount !== targetMonitors.length)
             return;
         waitingForPreviews = false;
+        monitorListOpen = true;
         selection.open(screen, !coordinatePicker);
         selection.area = captureArea;
         selection.monitorIndex = captureMonitor;
         monitorList.currentIndex = captureMonitor;
-        monitorListOpen = true;
-        presentToolbar();
+        requestActivate();
         monitorList.forceActiveFocus();
     }
     function closeMonitorList() {
@@ -357,6 +361,8 @@ ApplicationWindow {
     }
     DesktopSelection {
         id: selection
+        captureToolbar: toolbar.helperMode ? null : toolbar
+        onToolbarScreenReady: toolbar.presentToolbar()
         objectName: "screenshotSelection"
         mode: preferences.mode
         monitors: toolbar.targetMonitors

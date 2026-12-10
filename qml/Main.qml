@@ -1367,7 +1367,23 @@ ApplicationWindow {
                         objectName: "screenshotButton"
                         text: qsTr("Take screenshot")
                         enabled: !screenshotTool.sessionActive && !editor.busy && !editor.interactionActive && !window.documentOptionsOpen
+                        onHoveredChanged: {
+                            if (hovered)
+                                screenshotHover.restart();
+                            else
+                                screenshotHover.stop();
+                        }
+                        onVisualFocusChanged: {
+                            if (visualFocus)
+                                screenshotTool.prepareToolbar();
+                        }
+                        onPressed: screenshotTool.prepareToolbar()
                         onClicked: screenshotTool.openToolbar(canvas.pasteOrigin())
+                        Timer {
+                            id: screenshotHover
+                            interval: 70
+                            onTriggered: screenshotTool.prepareToolbar()
+                        }
                     }
                 }
                 Label {
