@@ -4,8 +4,8 @@ The [3.1.0 canvas editing branch](plans/0095-canvas-editing.md) covers
 Windows snips, smoother brushes, large layered pictures, fill boundaries,
 selection movement and rotation, and text-box borders in one minor-update PR.
 
-The current stable release is [v2.2.0](plans/0087-release-2.2.0.md), with bounded
-raster layers, OpenRaster projects and Linux/Apple silicon macOS packages.
+The published 3.0.0 release includes raster layers, OpenRaster projects and
+Linux, Apple silicon macOS and Windows packages. [Release and downloads](https://github.com/AfshinKI/openpaint/releases/tag/v3.0.0).
 M1 and M2 are complete for their validated gates. M3 is partially delivered:
 recovery, tiling and cross-application interoperability remain open. See the
 [build guide](BUILD.md) to run from source.

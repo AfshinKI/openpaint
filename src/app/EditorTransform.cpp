@@ -88,7 +88,11 @@ void Editor::transformFloating(const QTransform& adjustment, qreal degrees) {
         result.setColorSpace(selectionTransformSource_.colorSpace());
         result.fill(Qt::transparent);
         QPainter painter(&result);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform, !transparentSelection);
+        const auto quarterTurn = QTransform().rotate(qRound(degrees / 90) * 90);
+        // Quarter turns at unit scale map pixel centers exactly. Interpolating
+        // them can round down small premultiplied color and alpha values.
+        painter.setRenderHint(QPainter::SmoothPixmapTransform,
+                              !transparentSelection && !qFuzzyCompare(linear, quarterTurn));
         painter.setTransform(local);
         painter.drawImage(QPointF(), selectionTransformSource_);
     }

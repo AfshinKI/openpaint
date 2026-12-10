@@ -52,7 +52,11 @@ void Editor::setTool(Tool tool) {
     if (filling_)
         cancelIo();
     finish();
-    document.setSelection({});
+    const bool keepFillMask =
+        (tool == Tool::Fill || tool == Tool::Gradient) &&
+        (tool_ == Tool::Select || tool_ == Tool::Fill || tool_ == Tool::Gradient);
+    if (!keepFillMask)
+        document.setSelection({});
     tool_ = tool;
     emit pixelsChanged({});
     emit changed();
@@ -754,7 +758,7 @@ void Editor::cancel() {
         selecting_ = false;
         selectionPoints_.clear();
         previousSelection_ = {};
-    } else if (!document.active() && !loading()) {
+    } else if (!gradientActive_ && !document.active() && !loading()) {
         document.setSelection({});
     }
     if (loading())
@@ -1095,12 +1099,10 @@ void Editor::moveLayerGroup(int direction) {
 bool Editor::enableLayers() {
     if (!canEditLayers())
         return false;
-    if (!layersInitialized_ && document.layers().size() == 1) {
-        const bool added = document.addLayer();
-        layerChanged(added);
-        if (!added)
-            return true; // Keep the panel accessible for inspecting the existing layers.
-    }
+    // Opening the panel is independent of whether its first transparent
+    // layer can be allocated. An explicit New Layer action can retry later.
+    if (!layersInitialized_ && document.layers().size() == 1)
+        layerChanged(document.addLayer());
     layersInitialized_ = true;
     return true;
 }

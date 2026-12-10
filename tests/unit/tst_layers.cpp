@@ -485,6 +485,15 @@ class LayersTest : public QObject {
         QVERIFY(!d.addLayer());
         QVERIFY(!d.dirty());
         QCOMPARE(d.layers().size(), size_t(1));
+        LayerEditor limited;
+        limited.document = Document({12, 8}, 1);
+        QSignalSpy errors(&limited, &Editor::errorChanged);
+        QVERIFY(limited.enableLayers());
+        QCOMPARE(errors.size(), 1);
+        QCOMPARE(limited.layers().size(), 1);
+        QVERIFY(limited.enableLayers());
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(!limited.dirty());
         Document normal({12, 8});
         QVERIFY(!normal.setLayerOpacity(std::numeric_limits<double>::quiet_NaN()));
         QVERIFY(!normal.renameLayer(QString(129, 'a')));

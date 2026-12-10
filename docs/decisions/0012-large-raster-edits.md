@@ -66,18 +66,19 @@ retaining the Qt image interfaces and compatibility with existing projects.
 ## Consequences and validation
 
 The generated workflow writes and opens a full-resolution PNG, replaces
-matching pixels at opposite corners, performs a dense replacement, undoes
+matching pixels at opposite corners, performs a dense replacement through the asynchronous editor Fill action, undoes
 and redoes pixel edits, paints on a transparent layer, changes visibility
 and reopens the saved two-layer OpenRaster project. The tests compare pixel
 color and alpha after reopen.
 
 | Generated fixture | End-to-end elapsed | Peak process RSS |
 | --- | --- | --- |
-| 10,000 × 10,000 | 8.71 s | 819,892 KiB |
-| 24,000 × 4,000 | 7.68 s | 788,676 KiB |
+| 6000 × 4000 | 1.97 s | 226,692 KiB |
+| 10,000 × 10,000 | 8.13 s | 820,952 KiB |
+| 24,000 × 4,000 | 7.81 s | 790,052 KiB |
 
 These are single offscreen runs of the optimized Linux test build with Qt
-6.12.1 on Ubuntu 24.04, Intel Core i9-12900KS, 64 GB installed memory. Both
+6.12.1 on Ubuntu 24.04, Intel Core i9-12900KS, 64 GB installed memory. The
 generated workflows stayed under the 1 GiB working-set target. Image entropy,
 layer contents, simultaneous worker results, screen rendering and available
 physical memory affect the peak. The measurements cover document and codec
@@ -90,6 +91,7 @@ Reproduce the release-sized tests with the release build's
 `openpaint_layers_tests` executable, `QT_QPA_PLATFORM=offscreen` and
 `OPENPAINT_LARGE_FIXTURES=1`. Run `largePhotoWorkflow:100-megapixels` and
 `largePhotoWorkflow:panorama` separately under `/usr/bin/time -v`.
-The ordinary layer suite also checks the 24 MP canvas and round-trips a
+The 100 MP and panorama JPEG import cases also passed offscreen. The
+ordinary layer suite checks the 24 MP canvas and round-trips a
 generated noisy archive larger than the 32 MiB in-memory staging threshold.
 See the [3.1 acceptance plan](../plans/0095-canvas-editing.md).

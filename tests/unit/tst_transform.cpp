@@ -105,6 +105,33 @@ class TransformTest : public QObject {
         QVERIFY(!editor.dirty());
         QVERIFY(!editor.canUndo());
     }
+    void committedSelectionRotationPreservesAlpha() {
+        for (const int degrees : {90, 180}) {
+            TransformEditor editor;
+            QImage original(8, 8, QImage::Format_ARGB32_Premultiplied);
+            original.fill(Qt::transparent);
+            for (int y = 0; y < 4; ++y)
+                for (int x = 0; x < 4; ++x)
+                    original.setPixelColor(x + 2, y + 2, QColor(180, 20 * y, 20 * x, 12 * (x + y)));
+            editor.reset(original);
+            original = editor.image();
+            auto expected = original.copy();
+            for (int y = 0; y < 4; ++y)
+                for (int x = 0; x < 4; ++x) {
+                    const QPoint dest = degrees == 90 ? QPoint(3 - y, x) : QPoint(3 - x, 3 - y);
+                    expected.setPixel(dest + QPoint(2, 2), original.pixel(x + 2, y + 2));
+                }
+            editor.secondary = Qt::white;
+            editor.selectRect(2, 2, 4, 4);
+            editor.setSelectionRotation(degrees);
+            editor.finish();
+            QCOMPARE(editor.image(), expected);
+            editor.undo();
+            QCOMPARE(editor.image(), original);
+            editor.redo();
+            QCOMPARE(editor.image(), expected);
+        }
+    }
     void invertColorsAlphaAndMask() {
         auto source = fixture();
         source.setPixelColor(0, 0, Qt::transparent);

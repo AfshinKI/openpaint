@@ -275,10 +275,10 @@ checkerboard backing for transparency. It hides outside the image/canvas and
 when another tool is selected. Hover does not sample into either working color
 or change artwork/history; clicking retains the existing sampling behavior.
 
-Switching tools clears selection bounds. Pending moved or pasted content is
-committed first as one undoable edit; clearing bounds adds no history entry.
-Busy transforms block tool changes. An explicit selection created while a tool
-is already active may still clip its edits until the next tool switch.
+Choosing Fill or Gradient from Selection keeps the selected area, including
+lasso holes, as a limit on the fill. Other drawing tools dismiss the selection
+on a tool change. An existing floating move or paste commits first as one edit.
+Busy transforms block tool changes.
 
 Edit colors uses a 26px multicolor circular icon with no idle square
 outline. A checkerboard option directly below selects transparent background

@@ -1,4 +1,4 @@
-# OpenPaint 3.1.0 proposal — editing large pictures and screenshots
+# OpenPaint 3.1.0 — editing large pictures and screenshots
 
 Status: implementation and validation on [PR #95](https://github.com/AfshinKI/openpaint/pull/95).
 
@@ -10,7 +10,7 @@ A user can open a large picture, paste a Windows snip where they are working,
 drag and rotate it, add a bordered caption, paint a smooth curve and fill a
 closed shape. The layered project should reopen with the same pixels. Deliver
 the requested changes together on `feat/3.1-canvas-editing` in one pull request
-against protected `main`. Each step below can be reviewed as a separate commit.
+against protected `main`.
 
 ## Reported behavior and acceptance cases
 
@@ -72,7 +72,7 @@ The maintainer requested all three additions together with the ten reported impr
    with a single transform for move, rotation and resize. Test real pointer
    events at fractional scaling, keyboard handles, layer locks and overlapping
    source/destination pixels. Paste as New Layer and the angle field use these
-   same commands if selected.
+   same commands.
 5. **Tune strokes and add caption borders.** Compare sparse and dense input
    along the same generated paths. Tune interpolation, tip coverage and the
    final sample while preserving deliberate texture. Verify a tap, corners,
@@ -100,3 +100,24 @@ an OpenRaster round trip. See the [measurements](../decisions/0012-large-raster-
 The brush controls and engine have generated stroke tests. Direct comparison
 with Windows Paint and an installed Snipping Tool walkthrough require a Windows
 desktop. The native Windows clipboard suite uses generated DIB and PNG payloads.
+
+### Linux integration checks
+
+- Qt 6.12.1 development build, 26 CTest suites, format-check and QML lint passed.
+  The 73 Python tooling tests, repository checks and website staging also passed.
+- Four shell workflows covered clipboard paste, rotation, text borders and brush
+  settings on a private X11 display at 125% and 200% scale.
+- The Release capture harness generated 27 images from the application-source
+  commit. The staged page was reviewed at desktop and mobile widths.
+  [Capture provenance](../assets/README.md).
+
+The draft PR holds the implementation and evidence. Native platform checks and
+the installed Windows Snipping Tool walkthrough belong to release acceptance.
+
+## Ideas for a later update
+
+- **Select Connected Color** would select the patch of similar color under the
+  pointer. For example, clicking inside one of two white balloons would select
+  just that balloon. The tolerance control could reuse the fill tool's settings.
+- **Zoom to Selection** would fit the selected pixels in the viewport, making a
+  small snip or detail easy to edit on a large canvas.

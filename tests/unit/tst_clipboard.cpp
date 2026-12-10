@@ -323,6 +323,34 @@ class ClipboardTest : public QObject {
         editor.redo();
         QCOMPARE(editor.image(), moved);
     }
+    void keyedMovePreservesPartialAlphaAndVacatedBackground() {
+        for (const bool layered : {false, true}) {
+            ClipboardEditor editor;
+            QImage base(8, 1, QImage::Format_ARGB32_Premultiplied);
+            base.fill(Qt::white);
+            base.setPixelColor(1, 0, QColor(200, 20, 40, 127));
+            base.setPixelColor(3, 0, QColor(40, 60, 190, 80));
+            base.setPixelColor(5, 0, Qt::green);
+            editor.reset(base);
+            if (layered)
+                editor.addLayer(true);
+            const auto original = editor.image();
+            editor.setTool(Editor::Tool::Select);
+            editor.transparentSelection = true;
+            editor.secondary = Qt::white;
+            editor.selectRect(1, 0, 4, 1);
+            editor.nudgeSelection(1, 0);
+            editor.finish();
+            const QColor vacant = layered ? QColor(Qt::transparent) : QColor(Qt::white);
+            QCOMPARE(editor.image().pixelColor(1, 0), vacant);
+            QCOMPARE(editor.image().pixel(2, 0), original.pixel(1, 0));
+            QCOMPARE(editor.image().pixelColor(3, 0), vacant);
+            QCOMPARE(editor.image().pixel(4, 0), original.pixel(3, 0));
+            QCOMPARE(editor.image().pixelColor(5, 0), QColor(Qt::green));
+            editor.undo();
+            QCOMPARE(editor.image(), original);
+        }
+    }
     void pasteExpandsCanvasAndHistory() {
         for (const QSize size : {QSize(30, 10), QSize(10, 30), QSize(30, 30), QSize(5, 5)}) {
             ClipboardEditor editor;

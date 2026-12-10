@@ -29,6 +29,10 @@ Export strips author/device/GPS/text metadata by default. Color-profile conversi
 and required orientation handling are separate from personal metadata removal.
 Do not copy arbitrary EXIF/XMP chunks during save. Fixtures must test this behavior.
 
+Large PNG and OpenRaster imports can stage encoded data in a private local
+temporary file during validation. Qt removes it when the operation finishes
+or is cancelled. Clipboard images and temporary import data stay on the device.
+
 Local AI model downloads require explicit initiation and show size, source,
 license, and storage location. Models are never downloaded silently. If a future
 cloud provider is added, preview what is sent, identify the provider, and require

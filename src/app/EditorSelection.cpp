@@ -322,15 +322,31 @@ void Editor::refreshFloating() {
         }
         QPainter painter(&patch);
         painter.translate(-rect.topLeft());
+        auto over = destination;
         if (floatingMove_) {
-            painter.setClipRegion(floatingOriginalSelection_);
+            const bool layered = needsProject();
             painter.setCompositionMode(QPainter::CompositionMode_Source);
-            painter.fillRect(floatingOriginalSelection_.boundingRect(),
-                             needsProject() ? QColor(Qt::transparent) : secondary);
+            const auto vacated = floatingOriginalSelection_.subtracted(destination);
+            if (!vacated.isEmpty()) {
+                painter.setClipRegion(vacated);
+                painter.fillRect(vacated.boundingRect(),
+                                 layered ? QColor(Qt::transparent) : secondary);
+            }
+            const auto overlap = floatingOriginalSelection_.intersected(destination);
+            if (!overlap.isEmpty()) {
+                painter.setClipRegion(overlap);
+                // These pixels were lifted from the destination. Replace them
+                // directly to retain alpha. On a flat image a keyed source pixel
+                // reveals the vacated background, which is the exact key color.
+                painter.drawImage(floatingPosition_, layered ? floatingComposite_ : floatingImage_);
+                over -= overlap;
+            }
         }
-        painter.setClipRegion(destination);
-        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-        painter.drawImage(floatingPosition_, floatingComposite_);
+        if (!over.isEmpty()) {
+            painter.setClipRegion(over);
+            painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+            painter.drawImage(floatingPosition_, floatingComposite_);
+        }
     }
     if (!document.updatePreview(patch, rect)) {
         cancel();
