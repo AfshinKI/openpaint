@@ -40,6 +40,13 @@ ApplicationWindow {
         monitorIndex = 0;
         const m = monitors[0].geometry;
         area = Qt.rect(m.x + Math.floor(m.width / 4), m.y + Math.floor(m.height / 4), Math.max(1, Math.floor(m.width / 2)), Math.max(1, Math.floor(m.height / 2)));
+        // Also size the client on displays without a window manager handling fullscreen.
+        width = screen.width;
+        height = screen.height;
+        if (!Qt.platform.pluginName.startsWith("wayland")) {
+            x = screen.virtualX;
+            y = screen.virtualY;
+        }
         showFullScreen();
         requestActivate();
         preview.forceActiveFocus();

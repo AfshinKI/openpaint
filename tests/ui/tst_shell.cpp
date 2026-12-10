@@ -1897,6 +1897,11 @@ class ShellTest : public QObject {
         QCOMPARE(destination->property("currentIndex").toInt(), 2);
         click(shutter);
         QTRY_VERIFY(chooser->isVisible() && chooser->isActive() && preview->width() > 0);
+        QTRY_COMPARE(chooser->size(), chooser->screen()->size());
+        auto* acceptButton = chooser->findChild<QQuickItem*>("screenshotAccept");
+        QVERIFY(acceptButton);
+        QVERIFY(QRectF(QPointF(), chooser->size())
+                    .contains(acceptButton->mapRectToScene(acceptButton->boundingRect())));
         const auto at = [&](int x, int y) {
             return preview
                 ->mapToScene(
@@ -3271,6 +3276,7 @@ class ShellTest : public QObject {
         QVERIFY(QMetaObject::invokeMethod(screenToolbar->findChild<QObject*>("screenshotShutter"),
                                           "clicked"));
         QTRY_VERIFY(screenChooser->isVisible() && screenChooser->isActive());
+        QTRY_COMPARE(screenChooser->size(), screenChooser->screen()->size());
         QTest::qWait(250);
         auto* captureSurface = screenChooser->findChild<QQuickItem*>("screenshotPreview");
         QVERIFY(captureSurface);
