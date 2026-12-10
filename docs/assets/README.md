@@ -230,8 +230,8 @@ overflow, broken loaded images or invalid internal anchors were found.
 
 ## v3.1.0 website and README captures
 
-The 30 `openpaint-3.1.0-*.png` images were captured on 2026-12-10 from
-application source `060c853c246e39c3c2439836292baa1fce5cb26e`. The Qt
+The 31 `openpaint-3.1.0-*.png` images were captured on 2026-12-10 from
+application source `9ed4be12ec84f07d56a6ad2ce8c1b1581d0ebaf8`. The Qt
 6.12.1 Release harness ran on a private authenticated 1600 × 1200 Xvfb
 display with xcompmgr and Mesa OpenGL. Its generated four-layer landscape, staged
 gradient background and temporary settings isolate the demonstration from
@@ -242,10 +242,12 @@ The 27 editor captures measure 1449 × 1008 and retain the 22 px rounded
 corner mask. Two 555 × 92 captures show the compact screenshot toolbar with
 all controls visible and clipboard copying off. The 1600 × 1200 desktop
 example places the actual live outline, handles and toolbar client pixels
-over the generated landscape. These three images use a 6 px antialiased
-corner mask. The 11.475 s capture run preserved the client pixels and all
-30 files passed PNG metadata,
-dimension and transparency checks. [Release manifest](../../website/release.json)
+over the generated landscape. The 555 × 180 monitor chooser shows the
+generated mountain landscape and an original sailboat in two unlabeled tiles.
+The harness sampled painted pixels from each tile to check the display order.
+These four images use a 6 px antialiased corner mask. All 31 files from the
+12.0 s capture run passed PNG metadata, dimension and transparency checks.
+[Release manifest](../../website/release.json)
 
 To reproduce, build `openpaint_shell_tests` in Release configuration from the
 recorded source. On an isolated X11 display with xcompmgr running, run the following with the capture

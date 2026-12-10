@@ -68,6 +68,8 @@ The screenshot section shows the standalone live capture toolbar in both themes
 (555 × 92), with Canvas selected and Copy to clipboard off. The 1600 × 1200
 area preview stages the real toolbar and the draggable outline over a generated
 landscape. The toolbar and selection appear together when the tool opens.
+The 555 × 180 monitor chooser shows two small screen previews. The mountain
+landscape and sailboat are generated fixtures for two different displays.
 
 The 1440 × 1000 desktop and 390 × 844 mobile previews were visually checked in
 Chromium. Both layouts fit the viewport, all screenshots loaded, in-page links

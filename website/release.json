@@ -1,7 +1,7 @@
 {
   "version": "3.1.0",
-  "application_source": "060c853c246e39c3c2439836292baa1fce5cb26e",
-  "capture_method": "Qt 6.12.1 Release websiteReleasePreview on authenticated 1600 × 1200 Xvfb with xcompmgr, Mesa OpenGL and generated artwork. Both themes use 40% surface opacity. The screenshot examples place the actual overlay and toolbar client pixels over the generated landscape.",
+  "application_source": "9ed4be12ec84f07d56a6ad2ce8c1b1581d0ebaf8",
+  "capture_method": "Qt 6.12.1 Release websiteReleasePreview on authenticated 1600 × 1200 Xvfb with xcompmgr, Mesa OpenGL and generated artwork. Both themes use 40% surface opacity. The area example places the live selection and toolbar over the generated landscape. The monitor chooser displays a generated landscape and sailboat from two display fixtures.",
   "screenshots": [
     "openpaint-3.1.0-background-removal-light.png",
     "openpaint-3.1.0-brush-settings-dark.png",
@@ -24,6 +24,7 @@
     "openpaint-3.1.0-resize-light.png",
     "openpaint-3.1.0-save-as-light.png",
     "openpaint-3.1.0-screenshot-area-dark.png",
+    "openpaint-3.1.0-screenshot-monitors-light.png",
     "openpaint-3.1.0-screenshot-toolbar-dark.png",
     "openpaint-3.1.0-screenshot-toolbar-light.png",
     "openpaint-3.1.0-selection-rotation-light.png",
@@ -48,6 +49,10 @@
     "screenshot-area": [
       1600,
       1200
+    ],
+    "screenshot-monitors": [
+      555,
+      180
     ]
   }
 }
