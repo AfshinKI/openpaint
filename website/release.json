@@ -1,7 +1,7 @@
 {
   "version": "3.1.0",
-  "application_source": "00cb579f13bd370808e97e50fbe2f6adf0dfa608",
-  "capture_method": "Qt 6.12.1 Release websiteReleasePreview on authenticated 1600 × 1200 Xvfb with Mesa OpenGL and generated artwork. The editor uses glass at 40% surface opacity in both themes.",
+  "application_source": "060c853c246e39c3c2439836292baa1fce5cb26e",
+  "capture_method": "Qt 6.12.1 Release websiteReleasePreview on authenticated 1600 × 1200 Xvfb with xcompmgr, Mesa OpenGL and generated artwork. Both themes use 40% surface opacity. The screenshot examples place the actual overlay and toolbar client pixels over the generated landscape.",
   "screenshots": [
     "openpaint-3.1.0-background-removal-light.png",
     "openpaint-3.1.0-brush-settings-dark.png",
@@ -42,8 +42,8 @@
   "presentation": "Application client-window captures. The editor uses a 22 px antialiased outer corner mask; auxiliary capture windows use a 6 px outer corner mask.",
   "auxiliary_capture_sizes": {
     "screenshot-toolbar": [
-      603,
-      104
+      555,
+      92
     ],
     "screenshot-area": [
       1600,
