@@ -29,20 +29,53 @@ ScreenshotController::ScreenshotController(QObject* parent) : QObject(parent) {
     connect(&delay_, &QTimer::timeout, this, &ScreenshotController::grab);
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this,
             &ScreenshotController::resumeClipboard, Qt::QueuedConnection);
+    for (auto* screen : QGuiApplication::screens())
+        watchScreen(screen);
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, [this](QScreen* screen) {
+        watchScreen(screen);
+        refreshScreens();
+    });
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, &ScreenshotController::refreshScreens);
+    refreshScreens();
+}
+void ScreenshotController::watchScreen(QScreen* screen) {
+    connect(screen, &QScreen::geometryChanged, this, &ScreenshotController::refreshScreens);
+    connect(screen, &QScreen::logicalDotsPerInchChanged, this,
+            &ScreenshotController::refreshScreens);
+}
+void ScreenshotController::refreshScreens() {
+    if (grabber_)
+        return;
+    const auto layout = openpaint::desktopCaptureLayout();
+    if (std::ranges::equal(layout_, layout, [](const auto& a, const auto& b) {
+            return a.name == b.name && a.geometry == b.geometry;
+        }))
+        return;
+    layout_ = layout;
+    if (active_)
+        fail(tr("The monitor layout changed. Select the screenshot area again."));
+    emit layoutChanged();
+}
+void ScreenshotController::setDesktopGrabber(DesktopGrabber grabber,
+                                             QList<openpaint::CaptureFrame> layout) {
+    grabber_ = std::move(grabber);
+    layout_ = layout.isEmpty() ? openpaint::desktopCaptureLayout() : std::move(layout);
+    emit layoutChanged();
 }
 QVariantList ScreenshotController::monitors() const {
     QVariantList list;
-    for (const auto& frame : frames_)
+    for (const auto& frame : layout_)
         list.append(QVariantMap{{QStringLiteral("name"), frame.name},
                                 {QStringLiteral("geometry"), frame.geometry}});
     return list;
 }
 void ScreenshotController::capture(Editor* editor, QPoint origin, int mode, int destination,
-                                   int delaySeconds) {
+                                   bool copyToClipboard, QRect region, int monitorIndex) {
     if (active_)
         return;
     if (!editor || mode < Area || mode > All || destination < Canvas ||
-        destination > ClipboardOnly || delaySeconds < 0 || delaySeconds > 60) {
+        destination > ClipboardOnly ||
+        (mode == Monitor && (monitorIndex < 0 || monitorIndex >= layout_.size()))) {
         emit failed(tr("The screenshot request is invalid."));
         return;
     }
@@ -50,15 +83,26 @@ void ScreenshotController::capture(Editor* editor, QPoint origin, int mode, int 
         emit failed(tr("Finish the current edit before pasting a screenshot."));
         return;
     }
+    region_ = mode == Monitor ? layout_[monitorIndex].geometry
+              : mode == All   ? desktopBounds()
+                              : region.intersected(desktopBounds());
+    requestedScreens_.clear();
+    for (qsizetype i = 0; i < layout_.size(); ++i)
+        if ((mode != Monitor || i == monitorIndex) && layout_[i].geometry.intersects(region_))
+            requestedScreens_.append(int(i));
+    if (requestedScreens_.isEmpty()) {
+        emit failed(tr("Select an area on a connected monitor."));
+        return;
+    }
     editor_ = editor;
     origin_ = origin;
     revision_ = editor->documentRevision();
     layer_ = editor->activeLayer();
-    mode_ = static_cast<Mode>(mode);
     destination_ = static_cast<Destination>(destination);
+    copy_ = copyToClipboard || destination_ == ClipboardOnly;
     active_ = true;
-    // Let the window manager remove the toolbar from the desktop before reading a frame.
-    delay_.start(delaySeconds * 1000 + 200);
+    // Let the compositor unmap the selection outlines and toolbar before reading pixels.
+    delay_.start(200);
 }
 void ScreenshotController::grab() {
 #ifdef Q_OS_LINUX
@@ -69,12 +113,15 @@ void ScreenshotController::grab() {
         connect(portal_, &openpaint::LinuxScreenCapture::failed, this, &ScreenshotController::fail);
         connect(portal_, &openpaint::LinuxScreenCapture::cancelled, this,
                 &ScreenshotController::cancel);
-        portal_->start(mode_ != Monitor);
+        portal_->start(requestedScreens_.size() > 1);
         return;
     }
 #endif
     QString error;
-    auto frames = grabber_ ? grabber_(&error) : openpaint::grabDesktopFrames(&error);
+    auto* only = requestedScreens_.size() == 1
+                     ? QGuiApplication::screens().value(requestedScreens_.first())
+                     : nullptr;
+    auto frames = grabber_ ? grabber_(&error) : openpaint::grabDesktopFrames(&error, only);
     if (frames.isEmpty()) {
         fail(error.isEmpty() ? tr("The desktop returned no screenshot.") : error);
         return;
@@ -84,59 +131,34 @@ void ScreenshotController::grab() {
 void ScreenshotController::receive(QList<openpaint::CaptureFrame> frames) {
     if (!active_)
         return;
-    if (frames.isEmpty()) {
-        fail(tr("The desktop returned no screenshot."));
-        return;
-    }
-#ifdef Q_OS_LINUX
-    if (portal_ && mode_ == All) {
-        const auto screens = QGuiApplication::screens();
-        // XWayland and the native portal can report different coordinate scales.
-        // Each portal stream identifies a single monitor. Mirrors can share a rectangle.
-        if (frames.size() < screens.size()) {
-            for (const auto* screen : screens) {
-                if (std::any_of(frames.cbegin(), frames.cend(), [screen](const auto& frame) {
-                        return frame.geometry == screen->geometry();
-                    }))
-                    continue;
-                fail(tr("To capture all monitors, select every monitor in the desktop sharing "
-                        "dialog."));
-                return;
-            }
+    // Match the selected outputs before cropping. Portal consent may grant only a subset.
+    QList<openpaint::CaptureFrame> selected;
+    for (int index : requestedScreens_) {
+        const auto& expected = layout_[index];
+        auto match = std::ranges::find_if(frames, [&](const auto& frame) {
+            return frame.name == expected.name && frame.geometry == expected.geometry;
+        });
+        if (match == frames.end() && !expected.name.isEmpty() &&
+            std::ranges::count(layout_, expected.name, &openpaint::CaptureFrame::name) == 1 &&
+            std::ranges::count(frames, expected.name, &openpaint::CaptureFrame::name) == 1)
+            match = std::ranges::find(frames, expected.name, &openpaint::CaptureFrame::name);
+        if (match == frames.end()) {
+            fail(tr("The selected monitor was unavailable. Share the monitors inside the "
+                    "screenshot outline."));
+            return;
         }
+        selected.append({expected.name, expected.geometry, match->pixels});
+        frames.erase(match);
     }
-#endif
-    frames_ = std::move(frames);
-    emit framesChanged();
-    if (mode_ == All || (mode_ == Monitor && frames_.size() == 1)) {
-        acceptRegion(desktopBounds());
-        return;
-    }
-    emit selectionReady();
-}
-void ScreenshotController::acceptMonitor(int index) {
-    if (!active_ || mode_ != Monitor || index < 0 || index >= frames_.size())
-        return;
     QString error;
-    const auto& frame = frames_.at(index);
-    auto pixels = openpaint::composeScreenCapture({frame}, frame.geometry, &error);
-    if (pixels.isNull())
-        fail(error);
-    else
-        deliver(pixels);
-}
-void ScreenshotController::acceptRegion(QRect region) {
-    if (!active_ || frames_.isEmpty())
-        return;
-    QString error;
-    auto pixels = openpaint::composeScreenCapture(frames_, region, &error);
+    auto pixels = openpaint::composeScreenCapture(selected, region_, &error);
     if (pixels.isNull())
         fail(error);
     else
         deliver(pixels);
 }
 void ScreenshotController::deliver(const QImage& pixels) {
-    if (waylandDesktop()) {
+    if (copy_ && waylandDesktop()) {
         auto* focus = QGuiApplication::focusWindow();
         if (!focus || !focus->isVisible()) {
             // Wayland compositors can reject selection offers from an unfocused client.
@@ -146,19 +168,22 @@ void ScreenshotController::deliver(const QImage& pixels) {
             return;
         }
     }
-    QGuiApplication::clipboard()->setImage(pixels);
+    if (copy_)
+        QGuiApplication::clipboard()->setImage(pixels);
     const bool addLayer = destination_ == NewLayer;
     if (destination_ != ClipboardOnly) {
         if (!editor_ || editor_->busy() || !editor_->canSelect() ||
             editor_->documentRevision() != revision_ || editor_->activeLayer() != layer_) {
-            fail(tr("Screenshot copied. The drawing changed before it could be pasted."));
+            fail(copy_ ? tr("Screenshot copied. The drawing changed before it could be pasted.")
+                       : tr("The drawing changed before the screenshot could be pasted."));
             return;
         }
         if (!editor_->pasteScreenshot(pixels, origin_, addLayer)) {
             const QString error = editor_->error();
-            fail(error.isEmpty()
-                     ? tr("Screenshot copied. It could not be pasted into this drawing.")
-                     : tr("Screenshot copied. %1").arg(error));
+            QString detail = error.isEmpty()
+                                 ? tr("The screenshot could not be pasted into this drawing.")
+                                 : error;
+            fail(copy_ ? tr("Screenshot copied. %1").arg(detail) : detail);
             return;
         }
     }
@@ -183,10 +208,7 @@ void ScreenshotController::reset() {
 #endif
     editor_.clear();
     pendingClipboard_ = {};
-    if (!frames_.isEmpty()) {
-        frames_.clear();
-        emit framesChanged();
-    }
+    requestedScreens_.clear();
 }
 void ScreenshotController::fail(const QString& message) {
     reset();

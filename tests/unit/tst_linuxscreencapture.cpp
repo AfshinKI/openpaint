@@ -54,6 +54,24 @@ class Portal : public QDBusVirtualObject {
 class LinuxScreenCaptureTest : public QObject {
     Q_OBJECT
   private slots:
+    void monitorIdentity() {
+        const CaptureFrame left{"left", QRect(-900, 0, 900, 700), {}};
+        const CaptureFrame right{"right", QRect(0, 0, 1200, 800), {}};
+        const CaptureFrame sameSize{"upper", QRect(0, -800, 1200, 800), {}};
+        const QList<CaptureFrame> outputs{left, right, sameSize};
+        auto match = resolvePortalMonitor(outputs, QPoint(-900, 0), QSize(1800, 1400));
+        QCOMPARE(match.name, left.name);
+        QCOMPARE(match.geometry, left.geometry);
+        QCOMPARE(resolvePortalMonitor(outputs, std::nullopt, QSize(900, 700)).name, left.name);
+        QVERIFY(resolvePortalMonitor(outputs, std::nullopt, QSize(1200, 800)).geometry.isNull());
+        QVERIFY(resolvePortalMonitor(outputs, std::nullopt, std::nullopt).geometry.isNull());
+        QVERIFY(resolvePortalMonitor(outputs, QPoint(99, 99), QSize(900, 700)).geometry.isNull());
+        const CaptureFrame mirror{"mirror", right.geometry, {}};
+        QVERIFY(resolvePortalMonitor({right, mirror}, QPoint(), right.geometry.size())
+                    .geometry.isNull());
+        QCOMPARE(resolvePortalMonitor({right}, std::nullopt, std::nullopt).geometry,
+                 right.geometry);
+    }
     void pixelsRespectStrideAndFormat() {
         std::array<uchar, 24> bytes{0, 0, 0, 0, 30, 20, 10, 0, 6,  5,  4,  0,
                                     0, 0, 0, 0, 9,  8,  7,  0, 90, 80, 70, 0};

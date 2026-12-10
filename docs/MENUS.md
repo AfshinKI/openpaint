@@ -593,8 +593,9 @@ rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotatio
 Selection Options also accepts angles in tenths of a degree. Drag inside selected
 pixels or a live shape to move it. On a point-based shape, a click adds a point
 and an interior drag moves the established path. Text boxes move from their
-frame. The text toolbar's Border control starts at None and offers the five
-shape line patterns with a separate width and color. The drawn border stays
+frame. The text toolbar's Border button shows the current pattern and starts
+at None. Its menu previews each of the five shape line patterns using the
+same icons as the ribbon, with a separate width and a color swatch. The border stays
 inside the text box and follows its resize.
 
 ## v3 development controls (pending release)
@@ -661,15 +662,22 @@ are candidate behaviors; native acceptance is tracked in the
 
 ## Image → Screenshot
 
-The camera button opens a small standalone toolbar and hides the editor.
-Choose **Area**, **Monitor**, or **All monitors**. Settings offer a capture
-delay and a destination. The default copies the shot and pastes it into the
-active layer at the visible canvas origin. **New layer** pastes above the
-active layer and opens Layers. **Clipboard only** keeps the document intact.
-The toolbar remembers these choices until OpenPaint closes.
+The camera button opens a small toolbar styled like the main ribbon. Theme
+and surface opacity follow Appearance settings. Mode, monitor, delay, output,
+clipboard, capture and cancel are accessible directly in the toolbar.
 
-Capture hides the toolbar before acquiring the image. Area uses a frozen
-desktop overview. Drag to draw a rectangle, then move it from inside or drag a
-corner to resize. Arrow keys move it and Shift+arrow keys resize it. Confirm
-the selection to take the shot. Monitor lets you select one display. On Wayland, the desktop asks which screens may be shared. Cancel or
-Escape returns to the drawing. Each successful paste is a single undo step.
+- **Area** starts with a rectangle on the display containing the editor. Drag
+  to frame the region, drag inside it to move it, or drag a corner to resize.
+  The drawing can extend across monitor boundaries. Arrow keys move the box
+  and Shift+arrow keys resize it.
+- **Monitor** outlines the current display. Click another display or choose it
+  in the toolbar to move the outline there.
+- **All monitors** outlines the outside edges of the desktop, from the first
+  monitor to the last. The live desktop remains visible through the overlays.
+
+**Canvas** pastes at the visible canvas origin. **New layer** adds the shot
+above the active layer and opens Layers. Clipboard copying starts off for
+canvas and new-layer captures. Enable **Copy to clipboard** to keep a copy or
+choose **Clipboard only** to leave the drawing untouched. A capture creates
+no screenshot file. Escape cancels. Capture hides the outlines and toolbar
+before reading pixels. On Wayland the desktop asks which monitors to share.

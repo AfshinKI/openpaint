@@ -26,7 +26,7 @@ From the repository root, install system prerequisites:
 ```sh
 sudo apt-get update
 sudo apt-get install -y g++-13 cmake ninja-build python3-venv \
-  libarchive-dev pkg-config libpipewire-0.3-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0
+  libarchive-dev pkg-config libpipewire-0.3-dev libxcb1-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0
 ```
 
 Install development tools and Qt in the ignored build directory:
@@ -119,6 +119,10 @@ for scale in 1 1.25 1.5 2; do
     env QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software ./build/dev/openpaint_shell_tests
 done
 ```
+
+The isolated screenshot tests also use `libxtst6` to send mouse events to the
+private display. CI exercises the live outline on bare Xvfb and with the
+`xcompmgr` compositor, including a 200% scale run.
 
 The GCC Debug CI lane uses this same matrix. It checks Qt's X11 input/rendering
 path in isolation, not desktop integration or physical input latency. The `canvas`

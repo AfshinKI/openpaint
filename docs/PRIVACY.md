@@ -189,10 +189,11 @@ locations retain manual/package-manager installation. See
 
 ## User-initiated screenshot capture
 
-The Image toolbar captures only after the user presses Capture. OpenPaint
-keeps the frames and area preview in memory, places the finished shot on the
-system clipboard and optionally pastes it into the drawing. It does not create
-a screenshot file or persist a capture history. Desktop clipboard managers can
+Opening the Image toolbar places selection outlines over the desktop without
+reading desktop pixels. Capture hides those outlines and reads the requested
+image into memory. The default output is the drawing. The system clipboard
+changes only when the user enables copying or chooses clipboard-only. OpenPaint
+keeps captures in memory. Desktop clipboard managers can
 retain clipboard content according to the user's system settings. Canceling
 or denying capture preserves the existing clipboard.
 

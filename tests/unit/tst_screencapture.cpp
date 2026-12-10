@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "platform/ScreenCapture.h"
 #include <QPainter>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickWindow>
 #include <QRasterWindow>
 #include <QScreen>
 #include <QtTest>
@@ -143,6 +146,69 @@ class ScreenCaptureTest : public QObject {
             const QPoint sample = rect.topLeft() + QPoint(rect.width() / 4, rect.height() / 2);
             QCOMPARE(all.pixelColor(sample), windows[i]->leftColor);
         }
+        QQmlEngine engine;
+        QQmlComponent component(&engine, "OpenPaint", "DesktopSelection");
+        const auto layout = desktopCaptureLayout();
+        QVariantList monitors;
+        for (qsizetype i = 0; i < layout.size(); ++i) {
+            QVERIFY(layout[i].pixels.isNull());
+            QCOMPARE(layout[i].geometry, allFrames[i].geometry);
+            const auto singleton = grabDesktopFrames(&error, screens[i]);
+            QCOMPARE(singleton.size(), 1);
+            QCOMPARE(singleton[0].geometry, layout[i].geometry);
+            monitors.append(
+                QVariantMap{{"name", layout[i].name}, {"geometry", layout[i].geometry}});
+        }
+        std::unique_ptr<QObject> selection(
+            component.createWithInitialProperties({{"monitors", monitors}, {"mode", 0}}));
+        QVERIFY2(selection, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(selection.get(), "open", Q_ARG(QVariant, QVariant{})));
+        QList<QQuickWindow*> overlays;
+        for (qsizetype i = 0; i < screens.size(); ++i) {
+            QQuickWindow* overlay = nullptr;
+            for (auto* w : QGuiApplication::topLevelWindows())
+                if (w->objectName() == QStringLiteral("screenshotOverlay%1").arg(i))
+                    overlay = qobject_cast<QQuickWindow*>(w);
+            QVERIFY(overlay);
+            QVERIFY(QTest::qWaitForWindowExposed(overlay));
+            QCOMPARE(overlay->screen(), screens[i]);
+            QCOMPARE(overlay->size(), screens[i]->size());
+            overlays << overlay;
+        }
+        auto* primary = overlays.first();
+        const QPoint start(8, 8);
+        const QPoint end(primary->width() + (screens.size() > 1 ? 12 : -12), primary->height() / 3);
+        QTest::mousePress(primary, Qt::LeftButton, {}, start);
+        QTest::mouseMove(primary, end);
+        QTest::mouseRelease(primary, Qt::LeftButton, {}, end);
+        const QRect area = selection->property("area").toRect();
+        if (screens.size() == 2) {
+            QVERIFY(area.intersects(layout[0].geometry));
+            QVERIFY(area.intersects(layout[1].geometry));
+            selection->setProperty("mode", 1);
+            QTest::mouseClick(overlays[1], Qt::LeftButton, {}, {20, 20});
+            QCOMPARE(selection->property("monitorIndex").toInt(), 1);
+            selection->setProperty("mode", 2);
+            // This fixture arranges a shorter second root to the right of the first.
+            // The All outline follows the exposed step, not their shared interior edge.
+            if (layout[0].geometry.top() == layout[1].geometry.top() &&
+                layout[0].geometry.right() + 1 == layout[1].geometry.left() &&
+                layout[0].geometry.height() > layout[1].geometry.height()) {
+                QVariantList rightOfFirst, leftOfSecond;
+                QVERIFY(QMetaObject::invokeMethod(selection.get(), "exposedEdge",
+                                                  Q_RETURN_ARG(QVariantList, rightOfFirst),
+                                                  Q_ARG(int, 0), Q_ARG(int, 1)));
+                QVERIFY(QMetaObject::invokeMethod(selection.get(), "exposedEdge",
+                                                  Q_RETURN_ARG(QVariantList, leftOfSecond),
+                                                  Q_ARG(int, 1), Q_ARG(int, 0)));
+                QVERIFY(leftOfSecond.isEmpty());
+                QCOMPARE(rightOfFirst.size(), 1);
+                QCOMPARE(rightOfFirst.first().toList(),
+                         QVariantList(
+                             {layout[1].geometry.bottom() + 1, layout[0].geometry.bottom() + 1}));
+            }
+        }
+        QVERIFY(QMetaObject::invokeMethod(selection.get(), "close"));
     }
     void isolatedWindowsGrab() {
         if (qEnvironmentVariableIntValue("OPENPAINT_TEST_CI_WINDOWS_SCREEN") != 1 ||
@@ -174,6 +240,22 @@ class ScreenCaptureTest : public QObject {
                        QColor(17, 60, 155);
         };
         QTRY_VERIFY2_WITH_TIMEOUT(fixtureVisibleInCapture(), qPrintable(error), 5000);
+        QQmlEngine engine;
+        QQmlComponent component(&engine, "OpenPaint", "DesktopSelection");
+        const QVariantList monitors{QVariantMap{
+            {"name", screen->name()}, {"geometry", desktopCaptureLayout().first().geometry}}};
+        std::unique_ptr<QObject> selection(
+            component.createWithInitialProperties({{"monitors", monitors}, {"mode", 0}}));
+        QVERIFY2(selection, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(selection.get(), "open", Q_ARG(QVariant, QVariant{})));
+        QWindow* overlay = nullptr;
+        for (auto* w : QGuiApplication::topLevelWindows())
+            if (w->objectName() == QStringLiteral("screenshotOverlay0"))
+                overlay = w;
+        QVERIFY(overlay);
+        QVERIFY(QTest::qWaitForWindowExposed(overlay));
+        QTRY_COMPARE(QGuiApplication::topLevelAt(screen->geometry().center()), overlay);
+        QVERIFY(QMetaObject::invokeMethod(selection.get(), "close"));
     }
 };
 QTEST_MAIN(ScreenCaptureTest)

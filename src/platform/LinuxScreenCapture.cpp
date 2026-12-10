@@ -44,7 +44,9 @@ QList<PortalMonitor> monitorList(const QVariant& value) {
     const auto streams = value.value<QDBusArgument>();
     if (streams.currentSignature() != QStringLiteral("a(ua{sv})"))
         return {};
-    const auto screens = QGuiApplication::screens();
+    QList<CaptureFrame> outputs;
+    for (const auto* screen : QGuiApplication::screens())
+        outputs.append({screen->name(), screen->geometry(), {}});
     streams.beginArray();
     while (!streams.atEnd()) {
         quint32 node = 0;
@@ -52,41 +54,48 @@ QList<PortalMonitor> monitorList(const QVariant& value) {
         streams.beginStructure();
         streams >> node >> props;
         streams.endStructure();
-        if (!node || monitors.size() >= screens.size() ||
+        if (!node || monitors.size() >= outputs.size() ||
             props.value(QStringLiteral("source_type"), 1u).toUInt() != 1u)
             return {};
         const auto origin = pair(props.value(QStringLiteral("position")));
         const auto size = pair(props.value(QStringLiteral("size")));
-        QScreen* matched = nullptr;
-        for (auto* screen : screens) {
-            if (screens.size() == 1 || (origin && *origin == screen->geometry().topLeft())) {
-                matched = screen;
-                break;
-            }
+        const auto logicalSize = size ? std::optional<QSize>({size->x(), size->y()}) : std::nullopt;
+        const auto frame = resolvePortalMonitor(outputs, origin, logicalSize);
+        if (!frame.geometry.isValid())
+            return {};
+        for (const auto& monitor : monitors) {
+            if (monitor.node == node || monitor.frame.geometry == frame.geometry)
+                return {};
         }
-        QRect geometry;
-        if (origin && size)
-            geometry = QRect(*origin, QSize(size->x(), size->y()));
-        else if (matched)
-            geometry = matched->geometry();
-        else if (size)
-            geometry.setSize(QSize(size->x(), size->y()));
-        if (!geometry.isValid() && (size || !monitors.isEmpty()))
-            return {};
-        if (!monitors.isEmpty() && (!origin || monitors.first().frame.name.isEmpty()))
-            return {};
-        // An unnamed sole monitor can still be captured at its native resolution.
-        const QString name = matched  ? matched->name()
-                             : origin ? QStringLiteral("Screen %1").arg(monitors.size() + 1)
-                                      : QString{};
-        monitors.append({node,
-                         props.value(QStringLiteral("pipewire-serial")).toULongLong(),
-                         {name, geometry, {}}});
+        monitors.append(
+            {node, props.value(QStringLiteral("pipewire-serial")).toULongLong(), frame});
     }
     streams.endArray();
     return monitors;
 }
 } // namespace
+
+CaptureFrame resolvePortalMonitor(const QList<CaptureFrame>& outputs,
+                                  std::optional<QPoint> position,
+                                  std::optional<QSize> logicalSize) {
+    if (outputs.isEmpty() || (logicalSize && logicalSize->isEmpty()))
+        return {};
+    if (outputs.size() == 1)
+        return outputs.first();
+    // Portal IDs are opaque. Match an explicit compositor origin before using an optional
+    // size to disambiguate mirrored origins. Without an origin, accept only a unique size.
+    QList<CaptureFrame> matches;
+    for (const auto& output : outputs) {
+        if (position ? output.geometry.topLeft() == *position
+                     : logicalSize && output.geometry.size() == *logicalSize)
+            matches.append(output);
+    }
+    if (matches.size() > 1 && logicalSize)
+        matches.removeIf(
+            [logicalSize](const auto& frame) { return frame.geometry.size() != *logicalSize; });
+    // Keep Qt's coordinate space even if the reported compositor size differs under scaling.
+    return matches.size() == 1 ? matches.first() : CaptureFrame{};
+}
 
 void configurePortableCaptureRuntime() {
     const auto kind = QStringLiteral(OPENPAINT_INSTALL_KIND);
@@ -215,7 +224,8 @@ void LinuxScreenCapture::response(uint code, const QVariantMap& results,
 void LinuxScreenCapture::openRemote(const QVariantMap& results) {
     const auto monitors = monitorList(results.value(QStringLiteral("streams")));
     if (monitors.isEmpty()) {
-        fail(tr("The desktop did not provide a usable monitor layout. Try capturing one monitor."));
+        fail(tr("The desktop did not identify the shared monitor reliably. Check the display "
+                "layout and try again."));
         return;
     }
     stage_ = Stage::Remote;

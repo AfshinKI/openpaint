@@ -111,10 +111,10 @@ The worker decodes or normalizes the result before it enters the preview.
 Cut clears pixels after successful uncancelled encoding.
 
 ScreenshotController retains the invocation's paste origin, active layer and
-document revision. Platform acquisition returns in-memory per-display frames.
-CapturePreview draws the same layout used by the region compositor. The
-controller publishes the finished image to the clipboard and reuses the
-document paste transaction. A new-layer paste and any canvas expansion share
+document revision. Per-monitor overlay windows map pointer coordinates through
+the same desktop layout as the capture backend. On capture, the controller
+validates the granted monitors and crops in memory. It uses the document paste
+transaction for canvas outputs and publishes a clipboard image when requested. A new-layer paste and any canvas expansion share
 one history entry. [Screen capture decision](decisions/0013-screen-capture.md).
 
 ### Tool contract

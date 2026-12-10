@@ -3,11 +3,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import QtQuick.Controls.impl
 import OpenPaint
 
 GlassSurface {
     id: dialog
     required property Editor editor
+    readonly property list<string> borderStyles: [qsTr("None"), qsTr("Solid"), qsTr("Dashed"), qsTr("Dotted"), qsTr("Dash-dot"), qsTr("Dash-dot-dot")]
+    readonly property list<string> borderSymbols: ["none", "outline-solid", "outline-dash", "outline-dot", "outline-dash-dot", "outline-dash-dot-dot"]
+    readonly property int borderIndex: editor.textBorderStyle + 1
     signal returnToText
     signal chooseBorderColor
     width: Math.min(parent.width - 32, 896)
@@ -115,6 +119,10 @@ GlassSurface {
         PaintButton {
             objectName: "textBorderButton"
             text: qsTr("Border")
+            icon.source: "icons/" + (dialog.borderIndex === 0 ? "shape-outline-off" : dialog.borderSymbols[dialog.borderIndex]) + ".svg"
+            icon.color: Theme.text
+            icon.width: 28
+            icon.height: 20
             onClicked: borderDialog.open()
             Accessible.name: qsTr("Text box border")
         }
@@ -137,37 +145,46 @@ GlassSurface {
             PaintButton {
                 id: styleButton
                 objectName: "textBorderStyleButton"
-                readonly property list<string> styles: [qsTr("None"), qsTr("Solid"), qsTr("Dashed"), qsTr("Dotted"), qsTr("Dash-dot"), qsTr("Dash-dot-dot")]
-                readonly property list<string> symbols: ["", "outline-solid", "outline-dash", "outline-dot", "outline-dash-dot", "outline-dash-dot-dot"]
-                readonly property int selected: dialog.editor.textBorderStyle + 1
-                text: styles[selected]
-                icon.source: selected ? "icons/" + symbols[selected] + ".svg" : ""
-                icon.width: 48
+                text: dialog.borderStyles[dialog.borderIndex]
+                icon.source: "icons/" + dialog.borderSymbols[dialog.borderIndex] + ".svg"
+                icon.color: Theme.text
+                icon.width: dialog.borderIndex === 0 ? 20 : 48
+                icon.height: 24
                 Layout.fillWidth: true
                 onClicked: stylesMenu.open()
                 Accessible.name: qsTr("Border style: %1").arg(text)
                 PaintMenu {
                     id: stylesMenu
+                    objectName: "textBorderStyleMenu"
                     y: styleButton.height
                     Repeater {
-                        model: styleButton.styles
+                        model: dialog.borderStyles
                         PaintMenuItem {
                             required property int index
                             required property string modelData
                             objectName: "textBorderStyle" + index
                             text: modelData
-                            symbol: styleButton.symbols[index]
-                            icon.width: 48
+                            symbol: dialog.borderSymbols[index]
+                            icon.width: index === 0 ? 20 : 48
+                            icon.height: 24
+                            autoExclusive: true
                             checkable: true
-                            checked: styleButton.selected === index
+                            checked: dialog.borderIndex === index
                             onTriggered: dialog.editor.textBorderStyle = index - 1
                         }
                     }
                 }
             }
-            Label {
-                text: qsTr("Width (px)")
-                color: Theme.text
+            RowLayout {
+                IconImage {
+                    source: "icons/stroke-size.svg"
+                    color: Theme.text
+                    sourceSize: Qt.size(20, 20)
+                }
+                Label {
+                    text: qsTr("Width (px)")
+                    color: Theme.text
+                }
             }
             PaintSpinBox {
                 objectName: "textBorderWidth"
@@ -184,7 +201,33 @@ GlassSurface {
                 color: Theme.text
             }
             PaintButton {
+                id: colorButton
+                objectName: "textBorderColorButton"
                 text: dialog.editor.textBorderColor.toString()
+                contentItem: RowLayout {
+                    spacing: 8
+                    Item {
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+                        Image {
+                            anchors.fill: parent
+                            source: "icons/transparent.svg"
+                            visible: dialog.editor.textBorderColor.a < 1
+                        }
+                        Rectangle {
+                            objectName: "textBorderColorSwatch"
+                            anchors.fill: parent
+                            radius: width / 2
+                            color: dialog.editor.textBorderColor
+                            border.color: Theme.divider
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: colorButton.text
+                        color: colorButton.enabled ? Theme.text : Theme.secondaryText
+                    }
+                }
                 enabled: dialog.editor.textBorderStyle >= 0
                 Layout.fillWidth: true
                 onClicked: dialog.chooseBorderColor()

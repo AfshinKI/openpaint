@@ -95,9 +95,15 @@ void BlurSupport::setProbe(Probe probe) {
 }
 void BlurSupport::attachWindow(QQuickWindow* window, Appearance* appearance) {
 #ifdef Q_OS_MACOS
-    if (!window || !appearance || nativeMac_ || probeInjected_ ||
-        QGuiApplication::platformName() != "cocoa")
+    if (!window || !appearance || window->property("nativeGlassRegistered").toBool() ||
+        probeInjected_ || QGuiApplication::platformName() != "cocoa")
         return;
+    window->setProperty("nativeGlassRegistered", true);
+    if (nativeMac_) {
+        // Auxiliary windows follow the editor's shared appearance and own their effect view.
+        installMacGlass(window, appearance, [](bool) {});
+        return;
+    }
     nativeMac_ = true;
     const QPointer<BlurSupport> self(this);
     installMacGlass(window, appearance, [self](bool available) {

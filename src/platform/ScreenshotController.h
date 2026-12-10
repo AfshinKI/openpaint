@@ -10,12 +10,13 @@
 namespace openpaint {
 class LinuxScreenCapture;
 }
+class QScreen;
 
 class ScreenshotController : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(QRect desktopBounds READ desktopBounds NOTIFY framesChanged)
-    Q_PROPERTY(QVariantList monitors READ monitors NOTIFY framesChanged)
+    Q_PROPERTY(QRect desktopBounds READ desktopBounds NOTIFY layoutChanged)
+    Q_PROPERTY(QVariantList monitors READ monitors NOTIFY layoutChanged)
   public:
     enum Mode { Area, Monitor, All };
     Q_ENUM(Mode)
@@ -23,30 +24,24 @@ class ScreenshotController : public QObject {
     Q_ENUM(Destination)
     explicit ScreenshotController(QObject* parent = nullptr);
     QRect desktopBounds() const {
-        return openpaint::captureBounds(frames_);
+        return openpaint::captureBounds(layout_);
     }
     QVariantList monitors() const;
-    const QList<openpaint::CaptureFrame>& frames() const {
-        return frames_;
-    }
     using DesktopGrabber = std::function<QList<openpaint::CaptureFrame>(QString*)>;
-    void setDesktopGrabber(DesktopGrabber grabber) {
-        grabber_ = std::move(grabber);
-    }
+    void setDesktopGrabber(DesktopGrabber grabber, QList<openpaint::CaptureFrame> layout = {});
+    Q_INVOKABLE void refreshScreens();
     Q_INVOKABLE void capture(Editor* editor, QPoint origin, int mode, int destination,
-                             int delaySeconds);
-    Q_INVOKABLE void acceptRegion(QRect region);
-    Q_INVOKABLE void acceptMonitor(int index);
+                             bool copyToClipboard, QRect region, int monitorIndex);
     Q_INVOKABLE void cancel();
   signals:
-    void framesChanged();
-    void selectionReady();
+    void layoutChanged();
     void clipboardFocusNeeded();
     void finished(bool layerAdded);
     void cancelled();
     void failed(const QString& message);
 
   private:
+    void watchScreen(QScreen* screen);
     void grab();
     void receive(QList<openpaint::CaptureFrame> frames);
     void deliver(const QImage& pixels);
@@ -55,14 +50,16 @@ class ScreenshotController : public QObject {
     void reset();
     QTimer delay_;
     DesktopGrabber grabber_;
+    QList<openpaint::CaptureFrame> layout_;
+    QList<int> requestedScreens_;
+    QRect region_;
     QPointer<Editor> editor_;
     QPoint origin_;
     quint64 revision_ = 0;
     int layer_ = -1;
-    Mode mode_ = Area;
     Destination destination_ = Canvas;
+    bool copy_ = false;
     bool active_ = false;
-    QList<openpaint::CaptureFrame> frames_;
     QImage pendingClipboard_;
 #ifdef Q_OS_LINUX
     openpaint::LinuxScreenCapture* portal_ = nullptr;

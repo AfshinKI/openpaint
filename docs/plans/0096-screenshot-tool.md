@@ -5,12 +5,14 @@ Status: implementation on the 3.1 editing branch. Feature F28, with F08 and F12.
 ## Outcome and acceptance
 
 - Open Screenshot in the Image group. The drawing window gives way to a small
-  toolbar. Choose an area, one monitor, or all monitors, with an optional delay.
-- Select a rectangle across the captured desktop or select a monitor. Escape
+  toolbar with always-visible controls, the editor theme, and glass where supported.
+  Choose an area, one monitor, or all monitors, with an optional delay.
+- An outline appears directly on the desktop. Adjust the rectangle across monitors,
+  switch the outlined display or outline the entire desktop. Escape
   restores the editor and preserves its document and the existing clipboard.
-- A successful capture copies the image to the system clipboard. By default it
-  also pastes at the visible canvas origin. Choosing a new layer opens the
-  Layers panel. Undo reverses the paste, including layer creation and growth.
+- By default a capture pastes into the canvas at the visible origin and preserves
+  the clipboard. A separate control enables clipboard copying. Choosing a new
+  layer opens the Layers panel. Undo reverses the paste, layer creation and growth.
 - Clipboard-only leaves the drawing untouched. A refused permission or failed
   capture returns to the editor. Capture creates no screenshot files.
 - Exercise selection by mouse and keyboard, multi-monitor offsets, display
@@ -20,8 +22,10 @@ Status: implementation on the 3.1 editing branch. Feature F28, with F08 and F12.
 
 Windows, macOS and X11 capture monitor pixels through Qt. On Wayland and in
 Flatpak the desktop portal authorizes the monitors to share for one frame;
-the app releases the stream after acquiring the frame. The region chooser
-works on a frozen image so no toolbar or selection decoration is pasted.
+the app releases the stream after acquiring the frame. OpenPaint hides its
+overlay windows and toolbar before capture so their controls stay out of the shot.
+On X11 without a compositor, a shaped outline leaves the desktop visible and
+an input-only window handles dragging and monitor selection.
 
 GNOME's area selector and screen mode informed the controls. OpenPaint uses the
 destination selected in its own toolbar.
@@ -54,10 +58,16 @@ confirmed that a hidden Wayland client could lose a clipboard write. Restoring
 the capture window and waiting for keyboard focus allowed the other application
 to paste the new image. The controller retains the image during that handoff.
 
-The native Image-button workflow also matched every pixel of a generated
-desktop after hiding OpenPaint at 125% and 200% X11 scale. In both runs the
-editor restored normal, maximized and fullscreen windows. The nested Wayland
-workflow exercised the toolbar, clipboard, canvas and layer destinations.
-Platform CI contains a native Windows primary-screen fixture that draws its
-own test image. Physical macOS screen-permission and mixed-display walkthroughs
-require a desktop session.
+On private X11 screens, repainting a generated window changed the pixels
+inside the open selection immediately. Native XTEST events dragged an area,
+switched modes and pressed Capture. The pasted image matched the generated
+desktop pixel for pixel on bare Xvfb and at 200% scale with xcompmgr. The
+two-screen test also dragged across the display boundary and switched the
+outlined monitor. The shell restored normal, maximized and fullscreen editor
+windows. A 480 × 360 logical screen accommodated all capture controls.
+
+The output tests cover the previous clipboard contents with copying off,
+explicit clipboard copies with both canvas destinations, and clipboard-only.
+The native Windows primary-screen fixture uses its own generated image.
+Physical macOS screen-permission and mixed-display walkthroughs require a
+desktop session.

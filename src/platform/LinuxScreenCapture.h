@@ -7,8 +7,11 @@
 #include <QTimer>
 #include <atomic>
 #include <memory>
+#include <optional>
 
 namespace openpaint {
+CaptureFrame resolvePortalMonitor(const QList<CaptureFrame>& outputs,
+                                  std::optional<QPoint> position, std::optional<QSize> logicalSize);
 class LinuxScreenCapture : public QObject {
     Q_OBJECT
   public:

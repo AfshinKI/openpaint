@@ -79,7 +79,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y g++-13 clang-18 ninja-build python3-venv \
-            pkg-config libarchive-dev libpipewire-0.3-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 xvfb xauth
+            pkg-config libarchive-dev libpipewire-0.3-dev libxcb1-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 xvfb xauth libxtst6 xcompmgr
       - name: Install pinned development tools and Qt
         run: |
           python3 -m venv build/tooling
@@ -106,6 +106,16 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
             env QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software OPENPAINT_ISOLATED_X11_CAPTURE=1 \
             ./build/dev/openpaint_shell_tests screenshotNativeX11
+          xvfb-run -a -s '-screen 0 2400x1600x24 -nolisten tcp' sh -ec '
+            xcompmgr -n &
+            compositor=$!
+            trap "kill $compositor 2>/dev/null || true" EXIT
+            sleep 1
+            kill -0 "$compositor"
+            QT_SCALE_FACTOR=2 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software OPENPAINT_ISOLATED_X11_CAPTURE=1 \
+              ./build/dev/openpaint_shell_tests screenshotNativeX11'
+          QT_SCALE_FACTOR=2 xvfb-run -a -s '-screen 0 960x720x24 -nolisten tcp' \
+            env QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software ./build/dev/openpaint_shell_tests screenshotToolbarWorkflow
           for scale in 1 1.25 1.5 2; do
             QT_SCALE_FACTOR="$scale" xvfb-run -a -s '-screen 0 3200x2000x24 -nolisten tcp' \
               env QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software ./build/dev/openpaint_shell_tests
@@ -140,7 +150,7 @@ jobs:
           apt-get update
           # Bring inherited libraries to versions with matching source indexes.
           DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
-          DEBIAN_FRONTEND=noninteractive apt-get install -y g++-13 cmake ninja-build python3-venv pkg-config libarchive-dev libpipewire-0.3-dev libpipewire-0.3-modules zlib1g-dev libcups2-dev \
+          DEBIAN_FRONTEND=noninteractive apt-get install -y g++-13 cmake ninja-build python3-venv pkg-config libarchive-dev libpipewire-0.3-dev libxcb1-dev libpipewire-0.3-modules zlib1g-dev libcups2-dev \
             ca-certificates file git dpkg-dev binutils patchelf \
             libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 \
             libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 desktop-file-utils appstream \

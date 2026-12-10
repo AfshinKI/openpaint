@@ -45,48 +45,22 @@ QRect sourcePixels(QRect part, const CaptureFrame& frame) {
 }
 } // namespace
 
-QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen) {
-    if (error)
-        error->clear();
+QList<CaptureFrame> desktopCaptureLayout() {
     const auto platform = QGuiApplication::platformName();
-    if (platform != QStringLiteral("xcb") && platform != QStringLiteral("windows") &&
-        platform != QStringLiteral("cocoa")) {
-        setError(error, "This desktop requires the system screen capture service.");
-        return {};
-    }
-    auto screens = QGuiApplication::screens();
-    if (screens.isEmpty() || (onlyScreen && !screens.contains(onlyScreen))) {
-        setError(error, "The selected monitor is no longer available.");
-        return {};
-    }
-#ifdef Q_OS_MACOS
-    // Without consent Qt may return just our own windows and wallpaper.
-    if (!CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess()) {
-        setError(error, "Allow OpenPaint to record the screen in System Settings > Privacy & "
-                        "Security, then try the screenshot again.");
-        return {};
-    }
-#endif
-    if (onlyScreen)
-        screens = {onlyScreen};
+    const auto screens = QGuiApplication::screens();
     QList<CaptureFrame> frames;
     for (auto* screen : screens) {
-        auto pixels = screen->grabWindow(0).toImage();
-        if (pixels.isNull()) {
-            setError(error, "The desktop could not capture the selected monitor.");
-            return {};
-        }
         auto geometry = screen->geometry();
         // X11 and Windows position monitors in physical pixels. Qt scales the size
         // of each screen to DIPs but leaves its native origin intact, creating
         // artificial desktop gaps if this geometry is used directly in a montage.
         if (platform == QStringLiteral("xcb") || platform == QStringLiteral("windows"))
-            geometry.setSize(pixels.size());
-        frames.append({screen->name(), geometry, std::move(pixels)});
+            geometry.setSize(geometry.size() * screen->devicePixelRatio());
+        frames.append({screen->name(), geometry, {}});
     }
     // Separate X11 roots have independent coordinate systems. Place each additional
     // desktop beside the first while keeping the monitor layout within each root.
-    if (platform == QStringLiteral("xcb") &&
+    if (platform == QStringLiteral("xcb") && !screens.isEmpty() &&
         screens.first()->virtualSiblings().size() < screens.size()) {
         QSet<QScreen*> arranged;
         QRect occupied;
@@ -108,6 +82,43 @@ QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen) {
             }
             occupied |= desktop.translated(offset, 0);
         }
+    }
+    return frames;
+}
+
+QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen) {
+    if (error)
+        error->clear();
+    const auto platform = QGuiApplication::platformName();
+    if (platform != QStringLiteral("xcb") && platform != QStringLiteral("windows") &&
+        platform != QStringLiteral("cocoa")) {
+        setError(error, "This desktop requires the system screen capture service.");
+        return {};
+    }
+    const auto screens = QGuiApplication::screens();
+    if (screens.isEmpty() || (onlyScreen && !screens.contains(onlyScreen))) {
+        setError(error, "The selected monitor is no longer available.");
+        return {};
+    }
+#ifdef Q_OS_MACOS
+    // Without consent Qt may return just our own windows and wallpaper.
+    if (!CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess()) {
+        setError(error, "Allow OpenPaint to record the screen in System Settings > Privacy & "
+                        "Security, then try the screenshot again.");
+        return {};
+    }
+#endif
+    auto frames = desktopCaptureLayout();
+    for (qsizetype i = 0; i < screens.size(); ++i) {
+        if (onlyScreen && onlyScreen != screens[i])
+            continue;
+        frames[i].pixels = screens[i]->grabWindow(0).toImage();
+        if (frames[i].pixels.isNull()) {
+            setError(error, "The desktop could not capture the selected monitor.");
+            return {};
+        }
+        if (onlyScreen)
+            return {frames.at(i)};
     }
     return frames;
 }

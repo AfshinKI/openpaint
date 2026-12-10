@@ -18,6 +18,8 @@ struct CaptureFrame {
     QImage pixels;  // Pixels mapped to those bounds, including the native display density.
 };
 
+// Enumerate monitor positions without requesting screen pixels or capture permission.
+QList<CaptureFrame> desktopCaptureLayout();
 // GUI thread only. Call after the user requests a capture and OpenPaint's windows are hidden.
 QList<CaptureFrame> grabDesktopFrames(QString* error, QScreen* onlyScreen = nullptr);
 QRect captureBounds(const QList<CaptureFrame>& frames);

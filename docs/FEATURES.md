@@ -289,7 +289,9 @@ The maintainer has authorized protected merge and publication after successful c
 
 ## Screenshot capture
 
-The 3.1 branch adds a screenshot button to the Image group with area, monitor
-and whole-desktop capture, delayed capture, clipboard delivery and undoable
-paste on the current layer or a new layer. See the [capture plan and platform
+The 3.1 branch adds a screenshot button to the Image group. A live outline
+marks the area, monitor or whole desktop. The compact toolbar follows the
+editor theme and exposes delay and output settings. Canvas is the default,
+with new layer, clipboard only and optional clipboard copying available.
+See the [capture plan and platform
 evidence](plans/0096-screenshot-tool.md).

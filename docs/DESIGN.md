@@ -472,8 +472,10 @@ uses its scaled footprint outline; other tool cursors retain the cross marker. P
 
 ## Screenshot controls
 
-A camera icon in the Image group opens a compact capture toolbar. The artwork
-window returns to its previous window state when capture completes or is
-canceled. The area selector displays a frozen desktop and the selected rectangle
-so its own controls stay outside the resulting image. Destination and delay
-are grouped under Settings. [Control specification](MENUS.md#image--screenshot).
+The screenshot toolbar uses the main editor's theme, surface opacity and icon
+controls. The drawing window gives way to the toolbar and one transparent
+selection overlay per display. Area shows a movable, resizable desktop
+rectangle. Monitor outlines the selected display. All monitors outlines the
+outer perimeter. The toolbar stays reachable over the selection. Options sit
+beside the capture controls, including optional clipboard copying.
+[Control specification](MENUS.md#image--screenshot).

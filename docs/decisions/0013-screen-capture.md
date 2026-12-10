@@ -16,11 +16,15 @@ pixels. On Wayland and in Flatpak, request monitor sources from the ScreenCast
 portal and consume one local PipeWire frame per authorized stream. Native
 permission dialogs retain control of which monitors the user shares.
 
-Retain frames with their desktop positions and pixel extents in memory. Use the
-same geometry for the selection preview and final crop. Copy the completed
-image to the system clipboard. For canvas destinations, publish a single
+Describe the monitors without reading pixels when opening the toolbar. Show
+a transparent, screen-sized selection surface on each physical display. Use
+the same geometry to validate the authorized monitors and crop the captured
+image. On X11 without compositing, shape the visible window to the outline and
+receive gestures through an input-only window. Write the clipboard only when
+the selected output requests it. For canvas destinations, publish a single
 undoable paste at the saved viewport origin. A stale drawing or a failed paste
-leaves the completed screenshot available on the clipboard.
+preserves the drawing. When copying was requested, the completed screenshot
+is still available on the clipboard.
 
 ## Consequences
 
