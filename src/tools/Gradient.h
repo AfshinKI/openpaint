@@ -16,5 +16,6 @@ struct GradientPatch {
 GradientPatch renderGradient(const QImage& base, QPointF start, QPointF end, QColor first,
                              QColor last, bool radial = false, int opacity = 100,
                              const QRegion& selection = {},
-                             const std::shared_ptr<std::atomic_bool>& cancelled = {});
+                             const std::shared_ptr<std::atomic_bool>& cancelled = {},
+                             bool connectedOnly = true);
 } // namespace openpaint

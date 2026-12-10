@@ -77,7 +77,7 @@ PaintDialog {
                 Accessible.name: qsTr("Resize width")
                 editable: true
                 from: 1
-                to: dialog.percentages ? 1000 : aspect.checked ? Math.min(16384, Math.floor(16384 * dialog.sourceWidth / dialog.sourceHeight)) : 16384
+                to: dialog.percentages ? 1000 : aspect.checked ? Math.min(dialog.editor.maxImageDimension, Math.floor(dialog.editor.maxImageDimension * dialog.sourceWidth / dialog.sourceHeight)) : dialog.editor.maxImageDimension
                 onValueModified: {
                     if (aspect.checked)
                         heightInput.value = dialog.percentages ? value : Math.max(1, Math.round(value * dialog.sourceHeight / dialog.sourceWidth));
@@ -93,7 +93,7 @@ PaintDialog {
                 Accessible.name: qsTr("Resize height")
                 editable: true
                 from: 1
-                to: dialog.percentages ? 1000 : aspect.checked ? Math.min(16384, Math.floor(16384 * dialog.sourceHeight / dialog.sourceWidth)) : 16384
+                to: dialog.percentages ? 1000 : aspect.checked ? Math.min(dialog.editor.maxImageDimension, Math.floor(dialog.editor.maxImageDimension * dialog.sourceHeight / dialog.sourceWidth)) : dialog.editor.maxImageDimension
                 onValueModified: {
                     if (aspect.checked)
                         widthInput.value = dialog.percentages ? value : Math.max(1, Math.round(value * dialog.sourceWidth / dialog.sourceHeight));

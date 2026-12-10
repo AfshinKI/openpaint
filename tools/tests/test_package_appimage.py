@@ -38,6 +38,21 @@ class PackageTests(unittest.TestCase):
         clean = PACKAGE.public_tar_info(info)
         self.assertEqual((clean.uname, clean.gname, clean.uid, clean.gid, clean.mtime), ('', '', 0, 0, 0))
 
+    def test_stages_matching_pipewire_client_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            system_lib = root / 'system'
+            appdir = root / 'app'
+            for name in PACKAGE.CAPTURE_MODULES:
+                component = system_lib / name
+                component.parent.mkdir(parents=True, exist_ok=True)
+                component.write_bytes(name.encode())
+            PACKAGE.stage_capture_runtime(appdir, system_lib)
+            runtime = appdir / PACKAGE.CAPTURE_ROOT
+            for name in PACKAGE.CAPTURE_MODULES:
+                self.assertEqual((runtime / name).read_bytes(), name.encode())
+            self.assertTrue((runtime / 'client.conf').is_file())
+
     def test_bad_cache_is_not_executed(self):
         with tempfile.TemporaryDirectory() as directory:
             cache = Path(directory)

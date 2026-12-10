@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(OpenPaint VERSION 3.0.0 LANGUAGES CXX)
+project(OpenPaint VERSION 3.1.0 LANGUAGES CXX)
 if(APPLE)
     enable_language(OBJCXX)
     set(CMAKE_OBJCXX_STANDARD 20)
@@ -118,6 +118,19 @@ if(BUILD_TESTING)
     qt_add_executable(openpaint_drawingtools_tests tests/unit/tst_drawingtools.cpp)
     target_link_libraries(openpaint_drawingtools_tests PRIVATE openpaint_document Qt6::Test)
     add_openpaint_qtest(drawing-tools openpaint_drawingtools_tests)
+    qt_add_executable(openpaint_screencapture_tests tests/unit/tst_screencapture.cpp)
+    target_link_libraries(openpaint_screencapture_tests PRIVATE openpaint_ui openpaint_uiplugin Qt6::Test)
+    add_openpaint_qtest(screen-capture openpaint_screencapture_tests)
+    qt_add_executable(openpaint_screenshot_tests tests/unit/tst_screenshot.cpp)
+    target_link_libraries(openpaint_screenshot_tests PRIVATE openpaint_ui Qt6::Test)
+    add_openpaint_qtest(screenshot-delivery openpaint_screenshot_tests)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(Qt6 REQUIRED COMPONENTS DBus)
+        target_link_libraries(openpaint_screencapture_tests PRIVATE PkgConfig::XCB)
+        qt_add_executable(openpaint_linuxscreencapture_tests tests/unit/tst_linuxscreencapture.cpp)
+        target_link_libraries(openpaint_linuxscreencapture_tests PRIVATE openpaint_ui Qt6::Test Qt6::DBus PkgConfig::PIPEWIRE)
+        add_openpaint_qtest(screenshot-portal openpaint_linuxscreencapture_tests)
+    endif()
     qt_add_executable(openpaint_print_tests tests/unit/tst_print.cpp)
     target_link_libraries(openpaint_print_tests PRIVATE openpaint_ui Qt6::Test)
     add_openpaint_qtest(printing openpaint_print_tests)
@@ -160,6 +173,15 @@ if(BUILD_TESTING)
     qt_add_executable(openpaint_clipboard_tests tests/unit/tst_clipboard.cpp)
     target_link_libraries(openpaint_clipboard_tests PRIVATE openpaint_ui Qt6::Test)
     add_openpaint_qtest(clipboard openpaint_clipboard_tests)
+    if(WIN32)
+        add_openpaint_qtest(windows-screen-capture openpaint_screencapture_tests isolatedWindowsGrab)
+        set_tests_properties(windows-screen-capture PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=windows")
+        qt_add_executable(openpaint_nativeclipboard_tests tests/windows/tst_nativeclipboard.cpp)
+        target_link_libraries(openpaint_nativeclipboard_tests PRIVATE openpaint_ui Qt6::Test user32)
+        add_openpaint_qtest(windows-native-clipboard openpaint_nativeclipboard_tests)
+        set_tests_properties(windows-native-clipboard PROPERTIES TIMEOUT 30
+            ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    endif()
     qt_add_executable(openpaint_text_tests tests/unit/tst_text.cpp)
     target_link_libraries(openpaint_text_tests PRIVATE openpaint_ui Qt6::Test)
     add_openpaint_qtest(text openpaint_text_tests)
@@ -264,8 +286,11 @@ if(BUILD_TESTING)
         actualFloatingPanelBlur
         fileMenuBackdropBlur)
     add_shell_tests(shell-controls
+        screenshotToolbarWorkflow
+        screenshotWindowLifecycle
         brushSettingsWorkflow
         shapeRotationHandle
+        selectionAngleKeyboard
         dashedOutlineMenu
         brushMainActivation
         ribbonShapeKeyboard

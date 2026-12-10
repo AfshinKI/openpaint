@@ -11,8 +11,7 @@ class DocumentTest : public QObject {
         QVERIFY(doc.addLayer());
         const auto before = doc.layers();
         const auto revision = doc.revision();
-        QVERIFY(doc.beginPreview());
-        QVERIFY(doc.expandPreview({20, 15}, QColor(20, 80, 150, 120)));
+        QVERIFY(doc.beginPastePreview({20, 15}, QColor(20, 80, 150, 120)));
         QImage expected(1, 1, doc.image().format());
         expected.fill(QColor(20, 80, 150, 120));
         QCOMPARE(doc.layers()[0].pixels.pixel(19, 14), expected.pixel(0, 0));
@@ -25,11 +24,58 @@ class DocumentTest : public QObject {
         QVERIFY(doc.redo());
         QCOMPARE(doc.image().size(), QSize(20, 15));
         openpaint::Document limited({10, 10}, 2000);
-        QVERIFY(limited.beginPreview());
-        QVERIFY(!limited.expandPreview({30, 30}, Qt::white));
-        QCOMPARE(limited.image().size(), QSize(10, 10));
+        QVERIFY(limited.beginPastePreview({30, 30}, Qt::white));
+        QImage excessive(30, 30, limited.image().format());
+        excessive.fill(Qt::red);
+        QVERIFY(!limited.updatePreview(excessive, excessive.rect()));
         limited.cancelStroke();
+        QCOMPARE(limited.image().size(), QSize(10, 10));
         QVERIFY(!limited.canUndo());
+    }
+    void newLayerPasteHistoryKeepsOnlyPastedRegion() {
+        // Two complete layer buffers exceed the undo budget many times over.
+        Document doc({800, 600}, 16 * 1024);
+        const auto original = doc.image();
+        QVERIFY(doc.beginPastePreview(original.size(), Qt::white, true));
+        QImage snip(20, 20, original.format());
+        snip.fill(QColor(20, 40, 60, 128));
+        QVERIFY(doc.updatePreview(snip, {0, 0, 20, 20}));
+        QVERIFY(doc.updatePreview(snip, {750, 550, 20, 20}));
+        QVERIFY(doc.commitStroke());
+        QVERIFY(doc.historyBytes() < 4096);
+        QVERIFY(doc.undo());
+        QCOMPARE(doc.image(), original);
+        QVERIFY(doc.redo());
+        QCOMPARE(doc.activeLayer(), 1);
+        QCOMPARE(doc.image().pixel(0, 0), QRgb(0));
+        QCOMPARE(doc.image().pixel(750, 550), snip.pixel(0, 0));
+    }
+    void pasteGrowthHistoryRebuildsLayerMargins() {
+        for (const bool newLayer : {false, true}) {
+            Document doc({800, 600}, 16 * 1024);
+            const QColor background(60, 40, 90, 128);
+            QVERIFY(doc.addLayer());
+            QVERIFY(doc.beginStroke({797, 596}, Qt::green, 3));
+            QVERIFY(doc.commitStroke());
+            const auto base = doc.layers().front().pixels;
+            const auto previous = doc.image();
+            QVERIFY(doc.beginPastePreview({807, 606}, background, newLayer));
+            QImage snip(11, 12, previous.format());
+            snip.fill(Qt::blue);
+            QVERIFY(doc.updatePreview(snip, {796, 594, 11, 12}));
+            QVERIFY(doc.commitStroke());
+            const auto committed = doc.composite();
+            QVERIFY(doc.undo());
+            QCOMPARE(doc.activeLayer(), 1);
+            QCOMPARE(doc.image(), previous);
+            QCOMPARE(doc.layers().front().pixels, base);
+            QVERIFY(doc.redo());
+            QCOMPARE(doc.activeLayer(), newLayer ? 2 : 1);
+            QCOMPARE(doc.composite(), committed);
+            QCOMPARE(doc.layers().front().pixels.pixelColor(805, 200).alpha(), 128);
+            QCOMPARE(doc.image().pixelColor(805, 200), QColor(Qt::transparent));
+            QCOMPARE(doc.image().pixelColor(805, 605), QColor(Qt::blue));
+        }
     }
 
     void dashedOutlineFillAndOpacity() {

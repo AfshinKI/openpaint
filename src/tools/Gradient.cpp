@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Gradient.h"
+#include "Fill.h"
 #include "document/Document.h"
 #include <algorithm>
 #include <cmath>
 namespace openpaint {
 GradientPatch renderGradient(const QImage& base, QPointF start, QPointF end, QColor first,
                              QColor last, bool radial, int opacity, const QRegion& selection,
-                             const std::shared_ptr<std::atomic_bool>& cancelled) {
+                             const std::shared_ptr<std::atomic_bool>& cancelled,
+                             bool connectedOnly) {
     const auto valid = [](QPointF point) {
         return std::isfinite(point.x()) && std::isfinite(point.y()) &&
                std::abs(point.x()) <= 1000000 && std::abs(point.y()) <= 1000000;
@@ -19,8 +21,18 @@ GradientPatch renderGradient(const QImage& base, QPointF start, QPointF end, QCo
     const qreal lengthSquared = delta.x() * delta.x() + delta.y() * delta.y();
     if (lengthSquared < 1e-12 || opacity == 0 || (cancelled && cancelled->load()))
         return {};
-    const QRect rect =
-        selection.isEmpty() ? base.rect() : selection.boundingRect().intersected(base.rect());
+    ConnectedPixels region;
+    if (connectedOnly) {
+        try {
+            region = connectedPixels(base, {int(std::floor(start.x())), int(std::floor(start.y()))},
+                                     selection, 0, cancelled.get());
+        } catch (const std::bad_alloc&) {
+            return {{}, {}, true};
+        }
+    }
+    const QRect rect = connectedOnly         ? region.bounds
+                       : selection.isEmpty() ? base.rect()
+                                             : selection.boundingRect().intersected(base.rect());
     if (rect.isEmpty())
         return {};
     QImage image = base.copy(rect);
@@ -33,7 +45,8 @@ GradientPatch renderGradient(const QImage& base, QPointF start, QPointF end, QCo
             return {};
         auto* row = reinterpret_cast<QRgb*>(image.scanLine(y - rect.top()));
         for (int x = rect.left(); x <= rect.right(); ++x) {
-            if (!selection.isEmpty() && !selection.contains(QPoint(x, y)))
+            if (connectedOnly ? !region.contains(x, y)
+                              : !selection.isEmpty() && !selection.contains(QPoint(x, y)))
                 continue;
             const QPointF offset = QPointF(x + 0.5, y + 0.5) - start;
             const qreal t = std::clamp(radial ? std::hypot(offset.x(), offset.y()) / radius

@@ -10,6 +10,7 @@
 <key>CFBundleShortVersionString</key><string>${PROJECT_VERSION}</string>
 <key>CFBundleVersion</key><string>${PROJECT_VERSION}</string>
 <key>LSMinimumSystemVersion</key><string>14.4</string>
+<key>NSScreenCaptureUsageDescription</key><string>Capture the screen or area you choose for the canvas and clipboard.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSHumanReadableCopyright</key><string>OpenPaint contributors. GPL-3.0-or-later.</string>
 </dict></plist>

@@ -1,14 +1,12 @@
 # Feature checklist and reference audit
 
-Current release: [v2.2.0](https://github.com/AfshinKI/openpaint/releases/tag/v2.2.0),
-published 2026-11-28 UTC from merged PR #92. [Plan 0087](plans/0087-release-2.2.0.md)
-records release validation, public assets and remaining platform limits. Raster
-layers and OpenRaster shipped in v2; this does not complete the recovery, tiling
-or cross-application acceptance gates of M3. See [release progression](ROADMAP.md#release-progression)
-for changes introduced between the alpha and v2.2.
-
-v2.2.0 adds the requested editing refinements below;
-[release plan 0087](plans/0087-release-2.2.0.md) records publication gates.
+Find published versions and platform downloads on [GitHub Releases](https://github.com/AfshinKI/openpaint/releases/latest).
+The [3.0.0 release](https://github.com/AfshinKI/openpaint/releases/tag/v3.0.0)
+added Windows packages, printing, layer blending and automatic updates for eligible
+installations. The [3.1 editing plan](plans/0095-canvas-editing.md) and
+[screenshot plan](plans/0096-screenshot-tool.md) record the changes in this source
+tree. Recovery, tiling and cross-application OpenRaster acceptance remain open.
+See the [release progression](ROADMAP.md#release-progression) for earlier versions.
 
 Reference audit date: 2026-10-12. The reference audit is historical; current
 OpenPaint implementation status is recorded below. M1/M2 closure evidence remains
@@ -34,26 +32,27 @@ OpenPaint requirement, not a claim about Microsoft behavior.
 | F05 | Primary/secondary colors, picker, HEX/RGB/HSV | R1 | M1–M2 | Implemented: primary/secondary rectangular spectrum, brightness, HEX/RGB/HSV, 24 session custom colors. Alpha polish adds a fixed foreground/background pair with selectable editing target, automatic 10/24 session palette insertion, transparent-background choice with checkerboard swatches, and removes Swap; see [plan 0028](plans/0028-alpha-ui-polish.md). Behavioral and visual evidence in the [reference layout plan](plans/0005-reference-color-layout.md); pointer-attached hover swatch and canvas eyedropper implemented with alpha-preserving sampling; see [plan 0010](plans/0010-canvas-eyedropper.md). |
 | F06 | Lines, rectangles, ellipses, shape palette | R1; partial visible shape inventory specified, full palette still unverified | M2 | Implemented: 20-shape 7×3 ribbon gallery with separate Outline and Fill menus, retained previews, outline/fill, numeric geometry, curve bends, polygon and spline entry and Shift constraints; [basic previews](plans/0013-basic-shapes.md) and [palette](plans/0014-shape-palette.md). Exact full-reference inventory remains unverified. |
 | F07 | Text, font/style/size/alignment and background | R1; detailed control behavior needs observation | M2 | Implemented: inline plain text, system font/style/alignment, optional background, floating formatting toolbar and outside-click/Ctrl+Enter raster commit; [plan 0015](plans/0015-inline-text.md). |
-| F08 | Rectangle/free-form/color selection; copy/cut/paste | R1 | M2 | Implemented: rectangle/free-form selection, inversion, color-key transparency, numeric bounds, selection clearing on tool changes and undoable background-color deletion; [plan 0016](plans/0016-rectangular-selection.md). Move and PNG clipboard: [plan 0017](plans/0017-selection-clipboard.md); free-form and transparent selection: [plan 0018](plans/0018-freeform-selection.md). |
+| F08 | Rectangle/free-form/color selection; copy/cut/paste | R1 | M2 | Implemented: rectangle/free-form selection, inversion, color-key transparency, numeric bounds, tool-change dismissal (Fill and Gradient retain the mask in 3.1) and undoable background-color deletion; [plan 0016](plans/0016-rectangular-selection.md). Move and PNG clipboard: [plan 0017](plans/0017-selection-clipboard.md); free-form and transparent selection: [plan 0018](plans/0018-freeform-selection.md). |
 | F09 | Crop, resize/skew, flip, right-angle rotate, invert colors | R1 supports crop/resize/flip/rotate; skew needs observation | M2 | Implemented: crop, flips and right-angle rotations for image/selection, with dimension-aware undo; [plan 0019](plans/0019-crop-rotate-flip.md). Canvas crop/expand and active selection, shape and text corner handles: [alpha polish](plans/0028-alpha-ui-polish.md). Active-layer color inversion shipped in v2; see [plan 0059](plans/0059-invert-colors.md). Pixel/percent resize, resampling and bounded skew: [plan 0020](plans/0020-resize-skew.md). |
-| F10 | Freeform rotation of active content | R4: Paint 11.2601.391.0 preview | M4 | Planned |
-| F11 | Zoom, pan, status, rulers, grid | R1; exact parity not claimed | M1–M4 | Implemented: zoom/pan, region zoom, presets, synchronized 1–3200% slider, Fit, status and persistent pixel rulers; [rulers](plans/0069-canvas-rulers.md), [region zoom](plans/0079-region-zoom-tool.md). The v3 candidate adds a view-only grid and navigator thumbnail; see [v3 development](#v3-implementation). |
+| F10 | Freeform rotation of active content | R4: Paint 11.2601.391.0 preview | M4 | 3.1 adds free-angle rotation for selected and pasted pixels, a grip with 15° snapping, and numeric angle entry. [Plan and validation](plans/0095-canvas-editing.md). |
+| F11 | Zoom, pan, status, rulers, grid | R1; exact parity not claimed | M1–M4 | Implemented: zoom/pan, region zoom, presets, synchronized 1–3200% slider, Fit, status and persistent pixel rulers; [rulers](plans/0069-canvas-rulers.md), [region zoom](plans/0079-region-zoom-tool.md). 3.0 added a view-only grid and navigator thumbnail. [v3 implementation](#v3-implementation). |
 | F12 | Add/delete/rename/reorder/duplicate/merge layers | R1 covers layers/reorder/merge; other operations are product choices pending audit | M3 | Shipped in v2: bounded raster layers, undoable stack operations and OpenRaster persistence; [plan 0058](plans/0058-layers.md), [release evidence and platform limits](plans/0062-macos-v2-release.md). |
 | F13 | Transparent canvas, layer visibility/opacity | R1 plus OpenPaint contract; detailed parity needs observation | M3 | Shipped in v2: bounded raster layers, undoable stack operations and OpenRaster persistence; [plan 0058](plans/0058-layers.md), [release evidence and platform limits](plans/0062-macos-v2-release.md). |
 | F14 | Editable layered project save/reopen | R2; OpenPaint uses .ora initially | M3 | Shipped in v2: bounded raster layers, undoable stack operations and OpenRaster persistence; [plan 0058](plans/0058-layers.md), [release evidence and platform limits](plans/0062-macos-v2-release.md). |
 | F15 | PNG, JPEG, BMP, WebP interchange; static GIF import | R1 documents some formats; exact supported subset is our choice | M1–M4 | In progress: static PNG open/save, EXIF orientation normalization and failure checks implemented; see [PNG validation](plans/0007-png-validation.md); JPEG/BMP/WebP import: [plan 0021](plans/0021-image-import.md). Explicit export copies: [plan 0022](plans/0022-image-export.md). Static GIF import remains M4. |
 | F16 | Undo/redo, crash recovery, atomic saves | Product choice; reference workflow requires hands-on audit | M1–M3 | In progress: stroke history and atomic PNG saves tested; crash recovery pending. |
 | F17 | Stylus pressure, touch and fractional scaling | R1 confirms stylus; precise pressure behavior needs observation | M4 | Planned |
-| F18 | One-click background removal | R1 | M6 | v3 candidate: local plain, border-connected background removal with tolerance, cancellation and undo. Semantic person/object segmentation remains planned; see [v3 scope](plans/0088-version-3.md). |
+| F18 | One-click background removal | R1 | M6 | 3.0 added local plain, border-connected background removal with tolerance, cancellation and undo. Semantic person/object segmentation remains planned; see [v3 scope](plans/0088-version-3.md). |
 | F19 | Object selection | R5, hardware-dependent in reference | M6 | Planned |
 | F20 | Generative erase/fill | R6; separate model/license feasibility gate | M6 | Planned |
 | F21 | Text-to-image and sketch-guided generation | R1, R6; independently implemented providers | M6 | Planned |
 | F22 | Sticker generation | R5 | M6 | Planned |
 | F23 | Coloring-page generation | R3 preview, hardware/account restrictions in reference | M6 | Planned |
 | F24 | Collapsible command toolbar | Persistent/auto-hide modes specified visually; timing and focus behavior need validation | M4 | Planned |
-| F25 | Linux/macOS/Windows installers, portable downloads and Updates screen | Platform product choice | M2–M5 | Updates screen, bounded manual and default-on startup/daily release checks ([plan 0037](plans/0037-release-notifications.md)) and install metadata implemented in [plan 0024](plans/0024-install-updates.md); AppImage recipe in [plan 0025](plans/0025-appimage-package.md); Flatpak recipe in [plan 0026](plans/0026-flatpak-package.md); alpha downloads and validation in [plan 0027](plans/0027-alpha-release.md); Ubuntu DEB installer in [plan 0030](plans/0030-debian-installer.md); v1.0.0 publication and Ubuntu 24.04 GNOME/X11 evidence in [plan 0031](plans/0031-stable-release.md); Apple silicon DMG and native glass shipped in [v2](plans/0062-macos-v2-release.md); the v3 candidate adds Windows packaging and unsigned automatic staging for eligible stable Linux portable, Windows and macOS installations, with native updater tests recorded and final package acceptance pending; [update plan](plans/0092-v3-automatic-updates.md). Signed automatic installation remains M5. |
+| F25 | Linux/macOS/Windows installers, portable downloads and Updates screen | Platform product choice | M2–M5 | Updates screen, bounded manual and default-on startup/daily release checks ([plan 0037](plans/0037-release-notifications.md)) and install metadata implemented in [plan 0024](plans/0024-install-updates.md); AppImage recipe in [plan 0025](plans/0025-appimage-package.md); Flatpak recipe in [plan 0026](plans/0026-flatpak-package.md); alpha downloads and validation in [plan 0027](plans/0027-alpha-release.md); Ubuntu DEB installer in [plan 0030](plans/0030-debian-installer.md); v1.0.0 publication and Ubuntu 24.04 GNOME/X11 evidence in [plan 0031](plans/0031-stable-release.md); Apple silicon DMG and native glass shipped in [v2](plans/0062-macos-v2-release.md); [v3.0.0](https://github.com/AfshinKI/openpaint/releases/tag/v3.0.0) added Windows packaging and automatic staging for eligible Linux portable, Windows and macOS installations. [Update plan](plans/0092-v3-automatic-updates.md). Signed automatic installation remains M5. |
 | F26 | Privacy controls, metadata removal, accessible keyboard UI | Product choice | M1–M5 | In progress: offline PNG metadata removal, keyboard lifecycle, accessible names/roles and GNOME portal workflow tested; see [desktop workflow](plans/0008-keyboard-desktop-workflow.md); Orca usability certification remains M4. |
-| F27 | Native printing and preview | Product choice; reference details need observation | M4 | v3 candidate: frozen visible composite fitted to one page, with Linux, macOS and Windows cancellation/PDF tests. Installed-package and physical-printer acceptance remain pending; [print plan](plans/0090-v3-formats-print.md). |
+| F27 | Native printing and preview | Product choice; reference details need observation | M4 | 3.0 added printing of the visible composite fitted to one page, with Linux, macOS and Windows cancellation/PDF tests. Installed-package and physical-printer acceptance remain pending; [print plan](plans/0090-v3-formats-print.md). |
+| F28 | Desktop screenshot into the canvas or clipboard | Product choice informed by GNOME screenshot controls | M4 | Implemented in the 3.1 source tree; [acceptance and platform evidence](plans/0096-screenshot-tool.md). |
 
 No percentage-complete claim until each row has a finite acceptance checklist.
 Move through Planned → In progress → Implemented → Verified, linking the feature
@@ -61,6 +60,10 @@ plan, implementation PR, tests, and manual evidence when status changes.
 “Verified” is for a named release/platform and does not imply perpetual parity.
 
 ## Explicit gaps
+
+The [3.1 editing plan](plans/0095-canvas-editing.md) tracks Windows snips and
+visible-area paste, brush smoothing and a live sample, large image/layer editing,
+bounded gradients, direct dragging, caption borders and Paste as New Layer.
 
 1. An exact Microsoft Paint build/channel, full shape inventory, hidden submenus,
    shortcut conflicts, print behavior and edge cases still need a hands-on audit.
@@ -92,7 +95,7 @@ Implemented subset evidence: [canvas](plans/0002-drawing-canvas.md) and
 Portal save filename safety is tracked in [plan 0032](plans/0032-portal-save-filenames.md).
 Missing format extensions are rejected without reporting a successful save.
 
-Bounded GitHub release notifications are tracked in [plan 0037](plans/0037-release-notifications.md). Automatic installation remains planned.
+Bounded GitHub release notifications are tracked in [plan 0037](plans/0037-release-notifications.md). Eligible stable installations gained automatic staging in [v3](#v3-implementation).
 
 Adjustable glass appearance is tracked in [plan 0036](plans/0036-glass-appearance.md).
 
@@ -276,8 +279,16 @@ The implementation adds:
   acceptance are tracked in the [update plan](plans/0092-v3-automatic-updates.md)
   and [macOS plan](plans/0094-macos-automatic-updates.md).
 - Windows installer and portable ZIP packaging, with a native launcher and
-  version leases. Native application tests and installer lifecycle assertions pass;
-  the final GUI-executable package gate remains pending in the Windows plan.
+  version leases. The [3.0.0 stable workflow](https://github.com/AfshinKI/openpaint/actions/runs/46358055747)
+  passed the native Windows application and package lifecycle checks.
 
-These are development scope statements, not release/platform certification.
-The maintainer has authorized protected merge and publication after successful checks.
+## Screenshot capture
+
+OpenPaint 3.1 adds a screenshot button to the Image group. Drag an area and
+press Ctrl+C to copy it and paste into the drawing. Choose Monitor to see
+small, unlabeled screen thumbnails. Clicking one captures that display.
+All monitors captures the whole desktop in one click. The compact toolbar
+follows the editor theme and exposes delay and output settings. Canvas is
+the default, with new layer, clipboard only and optional clipboard copying available.
+See the [capture plan and platform
+evidence](plans/0096-screenshot-tool.md).

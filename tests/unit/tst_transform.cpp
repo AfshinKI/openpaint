@@ -30,6 +30,108 @@ class TransformTest : public QObject {
         return image;
     }
   private slots:
+    void rotateAndDragIrregularSelection() {
+        TransformEditor editor;
+        QImage base(48, 48, QImage::Format_ARGB32_Premultiplied);
+        base.setColorSpace(QColorSpace::SRgb);
+        base.fill(Qt::white);
+        const QRegion mask = QRegion(QRect(5, 7, 8, 6)) - QRect(7, 9, 2, 2);
+        for (const auto& rect : mask)
+            for (int y = rect.top(); y <= rect.bottom(); ++y)
+                for (int x = rect.left(); x <= rect.right(); ++x)
+                    base.setPixelColor(x, y, QColor(10 * x, 15 * y, 35));
+        editor.reset(base);
+        editor.setTool(Editor::Tool::Select);
+        editor.colorSelection = true;
+        editor.select(mask);
+        editor.begin({5, 7}, false);
+        editor.endGesture();
+        QVERIFY(!editor.floatingActive());
+        editor.begin({5, 7}, false);
+        editor.extend({15, 17});
+        editor.endGesture();
+        QCOMPARE(editor.selection(), mask.translated(10, 10));
+        const auto beforeRotation = editor.image();
+        editor.setSelectionRotation(12.5);
+        QCOMPARE(editor.selectionRotation(), 12.5);
+        const auto angled = editor.image();
+        editor.setSelectionRotation(90);
+        QCOMPARE(editor.resizeBounds(), QRectF(16, 16, 6, 8));
+        QVERIFY(!editor.selection().contains(QPoint(19, 18)));
+        QCOMPARE(editor.image().pixel(21, 16), base.pixel(5, 7));
+        editor.setSelectionRotation(12.5);
+        QCOMPARE(editor.image(), angled);
+        editor.setSelectionRotation(0);
+        QCOMPARE(editor.image(), beforeRotation);
+        editor.cancel();
+        QCOMPARE(editor.image(), base);
+        QCOMPARE(editor.selection(), mask);
+        QVERIFY(!editor.canUndo());
+        editor.setSelectionRotation(90);
+        editor.moveActiveBounds(25, 18);
+        editor.resizeActiveBounds(25, 18, 12, 16);
+        QCOMPARE(editor.resizeBounds(), QRectF(25, 18, 12, 16));
+        QCOMPARE(editor.selectionRotation(), 90.0);
+        const auto transformed = editor.image();
+        editor.finish();
+        editor.undo();
+        QCOMPARE(editor.image(), base);
+        QVERIFY(!editor.canUndo());
+        editor.redo();
+        QCOMPARE(editor.image(), transformed);
+    }
+    void rotateFloatingPasteWithoutResamplingTwice() {
+        TransformEditor editor;
+        const auto original = editor.image();
+        QVERIFY(editor.pasteImage(fixture()));
+        editor.moveFloating(40, 52);
+        const auto pasted = editor.image();
+        editor.setSelectionRotation(-27.5);
+        editor.setSelectionRotation(0);
+        QCOMPARE(editor.image(), pasted);
+        editor.cancel();
+        QCOMPARE(editor.image(), original);
+        QVERIFY(!editor.dirty());
+    }
+    void undoSelectionRotationInPreviewPreservesAlpha() {
+        TransformEditor editor;
+        const auto base = fixture();
+        editor.reset(base);
+        editor.selectRect(1, 1, 3, 2);
+        editor.setSelectionRotation(90);
+        editor.setSelectionRotation(0);
+        editor.finish();
+        QCOMPARE(editor.image(), base);
+        QVERIFY(!editor.dirty());
+        QVERIFY(!editor.canUndo());
+    }
+    void committedSelectionRotationPreservesAlpha() {
+        for (const int degrees : {90, 180}) {
+            TransformEditor editor;
+            QImage original(8, 8, QImage::Format_ARGB32_Premultiplied);
+            original.fill(Qt::transparent);
+            for (int y = 0; y < 4; ++y)
+                for (int x = 0; x < 4; ++x)
+                    original.setPixelColor(x + 2, y + 2, QColor(180, 20 * y, 20 * x, 12 * (x + y)));
+            editor.reset(original);
+            original = editor.image();
+            auto expected = original.copy();
+            for (int y = 0; y < 4; ++y)
+                for (int x = 0; x < 4; ++x) {
+                    const QPoint dest = degrees == 90 ? QPoint(3 - y, x) : QPoint(3 - x, 3 - y);
+                    expected.setPixel(dest + QPoint(2, 2), original.pixel(x + 2, y + 2));
+                }
+            editor.secondary = Qt::white;
+            editor.selectRect(2, 2, 4, 4);
+            editor.setSelectionRotation(degrees);
+            editor.finish();
+            QCOMPARE(editor.image(), expected);
+            editor.undo();
+            QCOMPARE(editor.image(), original);
+            editor.redo();
+            QCOMPARE(editor.image(), expected);
+        }
+    }
     void invertColorsAlphaAndMask() {
         auto source = fixture();
         source.setPixelColor(0, 0, Qt::transparent);
@@ -236,7 +338,8 @@ class TransformTest : public QObject {
         QVERIFY(skewed.image.rect().contains(skewed.mask.boundingRect()));
         for (const auto options :
              {TransformOptions{{0, 4}, 0, 0, true}, TransformOptions{{16384, 16384}, 0, 0, true},
-              TransformOptions{{16384, 1}, 89, 0, true}, TransformOptions{{6, 4}, 45, 45, true},
+              TransformOptions{{Document::maxDimension, 1}, 89, 0, true},
+              TransformOptions{{6, 4}, 45, 45, true},
               TransformOptions{{6, 4}, std::numeric_limits<double>::quiet_NaN(), 0, true}}) {
             const auto invalid =
                 transformImage(source, mask, TransformKind::ResizeSkew, token, options);

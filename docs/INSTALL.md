@@ -1,6 +1,6 @@
 # OpenPaint installation
 
-Download assets from [GitHub Releases](https://github.com/AfshinKI/openpaint/releases).
+Choose your platform on the [latest stable release](https://github.com/AfshinKI/openpaint/releases/latest).
 
 Version 3 adds Windows packages and automatic installation for eligible locations.
 See [v3 validation](plans/0088-version-3.md) and the release attached to your download.

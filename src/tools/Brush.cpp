@@ -5,6 +5,17 @@
 #include <algorithm>
 #include <cmath>
 namespace openpaint {
+namespace {
+QRgb brushPixel(QRgb base, QColor color, int coverage, int opacity) {
+    const int alpha = qRound(coverage * color.alphaF() * opacity / 100.0);
+    const int inverse = 255 - alpha;
+    auto blend = [alpha, inverse](int foreground, int background) {
+        return (foreground * alpha + background * inverse + 127) / 255;
+    };
+    return qRgba(blend(color.red(), qRed(base)), blend(color.green(), qGreen(base)),
+                 blend(color.blue(), qBlue(base)), alpha + (qAlpha(base) * inverse + 127) / 255);
+}
+} // namespace
 bool Brush::begin(QSize size, QPointF point, QColor color, qreal width, int style, int opacity,
                   const QRegion& selection, const BrushSettings& settings) {
     if (!std::isfinite(point.x()) || !std::isfinite(point.y()) || std::abs(point.x()) > 1000000 ||
@@ -14,10 +25,14 @@ bool Brush::begin(QSize size, QPointF point, QColor color, qreal width, int styl
         settings.spacing < 1 || settings.spacing > 200 || settings.flow < 0 ||
         settings.flow > 100 || settings.stabilization < 0 || settings.stabilization > 100)
         return false;
-    coverage_ = QImage(size, QImage::Format_Alpha8);
-    if (coverage_.isNull())
+    clear();
+    canvasSize_ = size;
+    tileColumns_ = (size.width() + tileSide - 1) / tileSide;
+    try {
+        coverage_.resize(tileColumns_ * ((size.height() + tileSide - 1) / tileSide));
+    } catch (const std::bad_alloc&) {
         return false;
-    coverage_.fill(0);
+    }
     selection_ = selection;
     previous_ = inputPrevious_ = filtered_ = point;
     color_ = color;
@@ -29,6 +44,18 @@ bool Brush::begin(QSize size, QPointF point, QColor color, qreal width, int styl
     first_ = true;
     return true;
 }
+uchar* Brush::coverageRow(int x, int y) {
+    auto& tile = coverage_[(y / tileSide) * tileColumns_ + x / tileSide];
+    if (tile.isNull()) {
+        tile = QImage(tileSide, tileSide, QImage::Format_Alpha8);
+        if (tile.isNull()) {
+            failed_ = true;
+            return nullptr;
+        }
+        tile.fill(0);
+    }
+    return tile.scanLine(y % tileSide);
+}
 QRect Brush::dab(QImage& image, const QImage& original, QPointF point) {
     point = {std::round(point.x() * 1000000) / 1000000, std::round(point.y() * 1000000) / 1000000};
     const qreal radius = width_ / 2;
@@ -37,10 +64,16 @@ QRect Brush::dab(QImage& image, const QImage& original, QPointF point) {
             .toAlignedRect()
             .intersected(image.rect());
     for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
-        auto* mask = coverage_.scanLine(y);
+        uchar* row = nullptr;
         auto* output = reinterpret_cast<QRgb*>(image.scanLine(y));
         const auto* base = reinterpret_cast<const QRgb*>(original.constScanLine(y));
         for (int x = bounds.left(); x <= bounds.right(); ++x) {
+            if (!row || x % tileSide == 0) {
+                row = coverageRow(x, y);
+                if (!row)
+                    return {};
+            }
+            auto& mask = row[x % tileSide];
             if (!selection_.isEmpty() && !selection_.contains(QPoint(x, y)))
                 continue;
             const qreal dx = (x + 0.5 - point.x()) / radius, dy = (y + 0.5 - point.y()) / radius;
@@ -83,25 +116,83 @@ QRect Brush::dab(QImage& image, const QImage& original, QPointF point) {
             const int coverage =
                 settings_.flow == 100
                     ? qRound(strength * 255)
-                    : mask[x] + qRound((255 - mask[x]) * strength * settings_.flow / 100.0);
-            if (coverage <= mask[x])
+                    : mask + qRound((255 - mask) * strength * settings_.flow / 100.0);
+            if (coverage <= mask)
                 continue;
-            mask[x] = uchar(coverage);
-            const int alpha = qRound(coverage * color_.alphaF() * opacity_ / 100.0);
-            const int inverse = 255 - alpha;
-            auto blend = [alpha, inverse](int foreground, int background) {
-                return (foreground * alpha + background * inverse + 127) / 255;
-            };
-            output[x] =
-                qRgba(blend(color_.red(), qRed(base[x])), blend(color_.green(), qGreen(base[x])),
-                      blend(color_.blue(), qBlue(base[x])),
-                      alpha + (qAlpha(base[x]) * inverse + 127) / 255);
+            mask = uchar(coverage);
+            output[x] = brushPixel(base[x], color_, coverage, opacity_);
         }
     }
     return bounds;
 }
+QRect Brush::sweepTip(QImage& image, const QImage& original, QPointF point) {
+    const QPointF segment = point - previous_;
+    // The tilted calligraphy ellipse becomes a circle in nib coordinates.
+    const auto tipCoordinates = [this](QPointF delta) {
+        if (style_ == 0)
+            return delta;
+        constexpr qreal diagonal = 0.7071067811865476;
+        return QPointF((delta.x() + delta.y()) * diagonal,
+                       (delta.x() - delta.y()) * diagonal * (style_ == 1 ? 3 : 6));
+    };
+    const auto tipSegment = tipCoordinates(segment);
+    const qreal lengthSquared = QPointF::dotProduct(tipSegment, tipSegment);
+    const qreal radius = width_ / 2, fringe = radius + 0.5;
+    const auto bounds = QRectF(previous_, point)
+                            .normalized()
+                            .adjusted(-fringe, -fringe, fringe, fringe)
+                            .toAlignedRect()
+                            .intersected(image.rect());
+    for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
+        // Restrict each row to the portion of the swept tip it intersects. A
+        // long diagonal must not scan its entire bounding rectangle.
+        qreal enter = 0, leave = 1;
+        if (segment.y() != 0) {
+            const qreal a = (y + 0.5 - fringe - previous_.y()) / segment.y();
+            const qreal b = (y + 0.5 + fringe - previous_.y()) / segment.y();
+            enter = std::clamp(std::min(a, b), 0.0, 1.0);
+            leave = std::clamp(std::max(a, b), 0.0, 1.0);
+        }
+        const qreal a = previous_.x() + enter * segment.x();
+        const qreal b = previous_.x() + leave * segment.x();
+        const int first = std::max(bounds.left(), int(std::floor(std::min(a, b) - fringe)));
+        const int last = std::min(bounds.right(), int(std::ceil(std::max(a, b) + fringe)));
+        uchar* row = nullptr;
+        auto* output = reinterpret_cast<QRgb*>(image.scanLine(y));
+        const auto* base = reinterpret_cast<const QRgb*>(original.constScanLine(y));
+        for (int x = first; x <= last; ++x) {
+            if (!row || x % tileSide == 0) {
+                row = coverageRow(x, y);
+                if (!row)
+                    return {};
+            }
+            auto& mask = row[x % tileSide];
+            if (!selection_.isEmpty() && !selection_.contains(QPoint(x, y)))
+                continue;
+            const QPointF offset = tipCoordinates(QPointF(x + 0.5, y + 0.5) - previous_);
+            const qreal t =
+                lengthSquared == 0
+                    ? 0
+                    : std::clamp(QPointF::dotProduct(offset, tipSegment) / lengthSquared, 0.0, 1.0);
+            const QPointF normal = offset - tipSegment * t;
+            const qreal distance = std::hypot(normal.x(), normal.y());
+            qreal strength = std::clamp(fringe - distance, 0.0, 1.0);
+            if (settings_.hardness < 100)
+                strength *= std::clamp(
+                    (radius - distance) / (radius * (1 - settings_.hardness / 100.0)), 0.0, 1.0);
+            const int coverage = qRound(strength * 255);
+            if (coverage > mask) {
+                mask = uchar(coverage);
+                output[x] = brushPixel(base[x], color_, coverage, opacity_);
+            }
+        }
+    }
+    previous_ = point;
+    return bounds;
+}
 QRect Brush::extend(QImage& image, const QImage& original, QPointF point) {
-    if (coverage_.isNull() || !std::isfinite(point.x()) || !std::isfinite(point.y()))
+    if (coverage_.empty() || failed_ || image.size() != canvasSize_ ||
+        original.size() != canvasSize_ || !std::isfinite(point.x()) || !std::isfinite(point.y()))
         return {};
     if (settings_.stabilization > 0) {
         // Distance-weighted smoothing keeps the response independent of event timing.
@@ -119,6 +210,10 @@ QRect Brush::extend(QImage& image, const QImage& original, QPointF point) {
         inputPrevious_ = point;
         point = filtered_;
     }
+    // At standard spacing, smooth tips cover the full path and both endpoints.
+    // Deliberately spaced tips, textured styles and flow accumulation use stamps.
+    if (style_ <= 2 && settings_.flow == 100 && settings_.spacing == BrushSettings{}.spacing)
+        return sweepTip(image, original, point);
     QRect dirty;
     if (first_) {
         dirty = dab(image, original, previous_);
@@ -147,8 +242,8 @@ QRect Brush::extend(QImage& image, const QImage& original, QPointF point) {
             clip(delta.y(), image.height() + margin - previous_.y())) {
             const qreal first = spacing - carry_;
             const auto start = std::max(0.0, std::ceil((enter * length - first) / spacing));
-            for (qreal distance = first + start * spacing; distance <= leave * length + 1e-8;
-                 distance += spacing)
+            for (qreal distance = first + start * spacing;
+                 !failed_ && distance <= leave * length + 1e-8; distance += spacing)
                 dirty = dirty.united(dab(image, original, previous_ + delta * (distance / length)));
         }
         carry_ = std::fmod(carry_ + length, spacing);
@@ -161,15 +256,24 @@ QRect Brush::extend(QImage& image, const QImage& original, QPointF point) {
     previous_ = point;
     return dirty;
 }
-QImage Brush::preview(int style, QColor color) {
-    QImage image(100, 28, QImage::Format_ARGB32_Premultiplied);
+QImage Brush::preview(int style, QColor color, QSize size, int width, int opacity,
+                      const BrushSettings& settings) {
+    if (size.isEmpty() || size.width() > 1024 || size.height() > 512)
+        return {};
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
     const QImage original = image;
     Brush brush;
-    if (!brush.begin(image.size(), {8, 18}, color, 14, style, 100))
+    const qreal margin = std::min(width / 2.0 + 1, size.width() / 4.0);
+    const qreal span = size.width() - 2 * margin;
+    const qreal amplitude = size.height() * 0.18;
+    auto path = [&](qreal t) {
+        return QPointF(margin + span * t, size.height() * 0.5 + amplitude * std::sin(t * 6.28));
+    };
+    if (!brush.begin(image.size(), path(0), color, width, style, opacity, {}, settings))
         return image;
-    for (int x = 8; x < 93; ++x)
-        brush.extend(image, original, {qreal(x), 14 + 5 * std::sin(x * 0.08)});
+    for (int i = 0; i <= 48; ++i)
+        brush.extend(image, original, path(i / 48.0));
     return image;
 }
 } // namespace openpaint

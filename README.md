@@ -9,34 +9,35 @@ Free and open source. Editing works offline—no account or telemetry.
 [Installation guide](docs/INSTALL.md) ·
 [Report an issue](https://github.com/AfshinKI/openpaint/issues)
 
-## OpenPaint 3.0.0
+## OpenPaint 3.1.0
 
-Version 3 adds richer painting and layer tools, printing, more image formats,
-Windows packages and automatic updates. [Release implementation and validation](https://github.com/AfshinKI/openpaint/pull/94).
-
-Screenshots are cropped to the app window with rounded outer corners.
+Version 3.1 adds smoother round and calligraphy strokes, free rotation for
+selections, bordered captions and paste placement at the visible corner of a
+zoomed canvas. Linear and radial fills follow the connected area where the drag
+starts. Linux release-build tests opened, edited and reopened a 100-megapixel
+layered image. [3.1 plan and validation](docs/plans/0095-canvas-editing.md)
 
 ### Light mode
 
-![OpenPaint 3.0.0 in light mode](docs/assets/openpaint-3.0.0-light.png)
+![OpenPaint 3.1.0 in light mode](docs/assets/openpaint-3.1.0-light.png)
 
 ### Dark mode
 
-![OpenPaint 3.0.0 in dark mode](docs/assets/openpaint-3.0.0-dark.png)
+![OpenPaint 3.1.0 in dark mode](docs/assets/openpaint-3.1.0-dark.png)
 
-*Captured from the OpenPaint v3.0.0 UI with glass enabled at 40% surface
-opacity, generated demo artwork and a staged original gradient backdrop. See [capture provenance](docs/assets/README.md).
-The isolated capture harness uses generated artwork and a staged backdrop; it does not demonstrate desktop compositor blur. Unsupported glass configurations use opaque surfaces.*
+*Captured from the OpenPaint v3.1.0 UI with glass enabled at 40% surface
+opacity, generated demo artwork and a staged original gradient backdrop. See [capture provenance](docs/assets/README.md).*
 
 ## Make it yours
 
-- Draw with brushes, pencil, fill, shapes, splines and mixed-font text.
-- Adjust brush hardness, spacing, flow and stabilization; save named presets.
+- Choose **Image → Take screenshot** to frame an area on any display. Press **Ctrl+C** to copy the area and paste it into your drawing. **Monitor** lets you choose a display by its thumbnail, and **All monitors** starts the whole-desktop capture in one click. Ordinary captures go to the canvas with clipboard copying off by default.
+- Draw with brushes, pencil, shapes and splines. Add a mixed-font caption with an optional colored border.
+- Preview brush hardness, spacing, flow and stabilization as you adjust them, then save a named preset.
 - Erase with round or square tips, accurate size outlines and a centered slider preview.
-- Paint linear or radial gradients between your foreground and background colors.
+- Fill a connected area with a linear or radial gradient, or switch to the whole layer or selection.
 - Rotate active shapes with a handle and choose solid, dashed, dotted, dash-dot or dash-dot-dot outlines.
-- Paste larger images to expand the canvas automatically, with one-step undo.
-- Select by rectangle, free-form outline or matching color; copy, move, crop, resize and rotate.
+- Paste an image at the visible corner or choose Paste as New Layer. The canvas expands to fit.
+- Drag selected pixels to move them, then use the rotation handle or enter a precise angle.
 - Blend layers with six modes, organize named groups and protect pixels, position or alpha.
   Add, reorder, hide, duplicate and merge layers; save editable OpenRaster projects.
 - Import/export PNG, JPEG, BMP, WebP, TIFF and ICO; rasterize static SVG on import.
@@ -55,7 +56,9 @@ Linux x86_64: choose the **Ubuntu 24.04 .deb** for app-menu integration,
 **Flatpak** for other distributions, or the **portable archive**.
 Apple silicon Macs: use the **DMG** on **macOS 14.4 or newer**. The build is
 ad-hoc signed, without Apple notarization; see the first-launch instructions.
-Windows x64: choose a **per-user installer** and **portable ZIP**.
+On Windows x64, run the **per-user installer** or extract the **portable ZIP**
+and start `openpaint.exe` in the extracted folder. For portable Linux, run
+`./openpaint` from the extracted folder. Keep the accompanying files together.
 See the [installation guide](docs/INSTALL.md) for requirements, checksums and updates.
 
 Recognized stable, user-owned installations stage eligible updates for a later launch,

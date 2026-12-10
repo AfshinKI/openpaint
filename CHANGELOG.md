@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.1.0 — in development
+
+- Capture an area, one monitor or the whole desktop from the Image toolbar.
+  Adjust the outline directly on the desktop. The themed capture bar keeps
+  delay, destination and optional clipboard copying visible. Glass affects
+  the toolbar while the selected desktop stays sharp. Canvas is the default.
+  Capture all monitors in one click, choose one display by its thumbnail,
+  or press Ctrl+C to copy the selected area and paste it into the drawing.
+
+- Paste Windows clipboard images where the canvas is visible, with an option to
+  paste on a new layer. Canvas growth and the paste share one undo step.
+- Drag selected pixels and active shapes directly, rotate a selection using its
+  handle or enter an exact angle. Move a caption by its frame.
+- Draw continuous round and calligraphic strokes and see a live sample when
+  changing brush settings. Choose a text box border from the ribbon's line-pattern
+  icons and set its width and color.
+- Open larger pictures and panoramas, work on transparent layers, and replace a
+  matching color across the image with bounded undo history.
+- Limit linear and radial gradients to the connected area where the drag starts.
+
 ## 3.0.0
 
 - Add five outline patterns with icon previews, brush hardness/spacing/flow/stabilization,

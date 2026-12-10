@@ -29,6 +29,10 @@ Export strips author/device/GPS/text metadata by default. Color-profile conversi
 and required orientation handling are separate from personal metadata removal.
 Do not copy arbitrary EXIF/XMP chunks during save. Fixtures must test this behavior.
 
+Large PNG and OpenRaster imports can stage encoded data in a private local
+temporary file during validation. Qt removes it when the operation finishes
+or is cancelled. Clipboard images and temporary import data stay on the device.
+
 Local AI model downloads require explicit initiation and show size, source,
 license, and storage location. Models are never downloaded silently. If a future
 cloud provider is added, preview what is sent, identify the provider, and require
@@ -182,3 +186,21 @@ Development builds, Linux package-managed installations and unsafe/shared/read-o
 locations retain manual/package-manager installation. See
 [update acceptance and limits](plans/0092-v3-automatic-updates.md) and
 [macOS authority and lifecycle](plans/0094-macos-automatic-updates.md).
+
+## User-initiated screenshot capture
+
+Opening Screenshot in Area mode reads the monitor geometry. Choosing Monitor
+hides the controls and samples the available displays to show small thumbnails.
+Those previews stay in memory and are discarded when the chooser closes.
+Choosing a thumbnail reads a fresh full-resolution frame for the drawing.
+Clipboard writes require an explicit copy option, clipboard-only output or the
+area's Ctrl+C shortcut. Desktop clipboard managers can retain that content.
+
+Wayland and Flatpak use the desktop portal and local PipeWire streams. The
+portal controls which displays are shared. An approved preview session can
+supply the chosen display's final frame and closes on completion or cancellation.
+Hovering over or focusing Screenshot can prepare a hidden XWayland picker.
+Preparing it reads no desktop pixels and asks for no capture permission.
+The picker exchanges settings, coordinates and downsized monitor previews
+with the native editor through private pipes. macOS uses its system
+Screen Recording permission. OpenPaint creates no screenshot or thumbnail files.

@@ -6,6 +6,7 @@
 #include "platform/AppInfo.h"
 #include "platform/Appearance.h"
 #include "platform/BlurSupport.h"
+#include "platform/ScreenshotController.h"
 #include "platform/WindowStartup.h"
 #include "render/CanvasItem.h"
 #include <QAccessible>
@@ -16,6 +17,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QInputMethodEvent>
+#include <QLocale>
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
@@ -27,6 +29,7 @@
 #include <QQuickStyle>
 #include <QQuickTextDocument>
 #include <QQuickWindow>
+#include <QRasterWindow>
 #include <QSGRendererInterface>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -38,6 +41,10 @@
 #include <QTextCursor>
 #include <QTimer>
 #include <QtConcurrentRun>
+#ifdef Q_OS_LINUX
+#include <QLibrary>
+#include <QtGui/qguiapplication_platform.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -142,6 +149,10 @@ class ShellTest : public QObject {
         const auto pixels = editor->image();
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(dialog->property("visible").toBool());
+        auto* sample = dialog->findChild<QQuickItem*>("brushSettingsSample");
+        QVERIFY(sample);
+        QCOMPARE(sample->property("tipSize"), editor->property("brushSize"));
+        QCOMPARE(sample->property("color"), editor->property("primary"));
         for (const auto& name :
              {"brushHardness", "brushSpacing", "brushStabilization", "brushFlow"}) {
             auto* input = window->findChild<QQuickItem*>(name);
@@ -151,6 +162,8 @@ class ShellTest : public QObject {
             keyClick(before == 100 ? Qt::Key_Down : Qt::Key_Up);
             QVERIFY(input->property("value").toInt() != before);
             QCOMPARE(editor->property(name).toInt(), input->property("value").toInt());
+            auto setting = QByteArray(name).mid(5).toLower();
+            QCOMPARE(sample->property(setting.constData()), editor->property(name));
         }
         auto* name = window->findChild<QObject*>("brushPresetName");
         auto* save = window->findChild<QObject*>("saveBrushPresetButton");
@@ -1751,6 +1764,352 @@ class ShellTest : public QObject {
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
     }
 
+    void screenshotWindowLifecycle_data() {
+        QTest::addColumn<int>("windowState");
+        QTest::newRow("windowed") << int(QWindow::Windowed);
+        QTest::newRow("maximized") << int(QWindow::Maximized);
+        QTest::newRow("fullscreen") << int(QWindow::FullScreen);
+    }
+    void screenshotWindowLifecycle() {
+        QFETCH(int, windowState);
+        const auto state = static_cast<QWindow::Visibility>(windowState);
+        auto* toolbar = window->findChild<QQuickWindow*>("screenshotToolbar");
+        auto* button = window->findChild<QQuickItem*>("screenshotButton");
+        auto* invert = window->findChild<QQuickItem*>("invertColorsButton");
+        QVERIFY(toolbar && button && invert);
+        window->resize(1024, 640);
+        QGuiApplication::sync();
+        QVERIFY(button->isVisible());
+        const QRectF buttonRect = button->mapRectToScene(button->boundingRect());
+        const QRectF invertRect = invert->mapRectToScene(invert->boundingRect());
+        QVERIFY(QRectF(QPointF(), window->size()).contains(buttonRect));
+        QCOMPARE(buttonRect.x(), invertRect.x());
+        QVERIFY(buttonRect.top() >= invertRect.bottom());
+        QSignalSpy lastClosed(qGuiApp, &QGuiApplication::lastWindowClosed);
+        // Map the requested initial state directly, including on a bare Xvfb display.
+        window->hide();
+        window->setVisibility(state);
+        QTRY_COMPARE(window->visibility(), state);
+        QVERIFY(tabTo("screenshotButton"));
+        QTRY_COMPARE(window->visibility(), state);
+        keyClick(Qt::Key_Space);
+        QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive() && !window->isVisible());
+        QCOMPARE(toolbar->property("previousVisibility").toInt(), int(state));
+        toolbar->close();
+        QTRY_COMPARE(window->visibility(), state);
+        QVERIFY(!toolbar->isVisible());
+        QCOMPARE(lastClosed.count(), 0);
+    }
+    void screenshotNativeX11() {
+        if (QGuiApplication::platformName() != "xcb" ||
+            !qEnvironmentVariableIsSet("OPENPAINT_ISOLATED_X11_CAPTURE"))
+            QSKIP("Run on a fresh private Xvfb display with OPENPAINT_ISOLATED_X11_CAPTURE=1.");
+        QCOMPARE(QGuiApplication::screens().size(), 1);
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* toolbar = window->findChild<QQuickWindow*>("screenshotToolbar");
+        QVERIFY(editor && toolbar);
+        class StripeWindow : public QRasterWindow {
+          public:
+            QImage stripes;
+            void paintEvent(QPaintEvent*) override {
+                QPainter painter(this);
+                painter.drawImage(QPoint(), stripes);
+            }
+        } generatedDesktop;
+        auto* screen = window->screen();
+        const auto dpr = screen->devicePixelRatio();
+        QImage reference(screen->size() * dpr, QImage::Format_RGB32);
+        reference.fill(QColor("#345d81"));
+        {
+            QPainter painter(&reference);
+            for (int x = 0; x < reference.width(); x += 8)
+                painter.fillRect(x, 0, 4, reference.height(), QColor("#ffcf35"));
+        }
+        generatedDesktop.stripes = reference;
+        generatedDesktop.stripes.setDevicePixelRatio(dpr);
+        generatedDesktop.setFlags(Qt::Window | Qt::FramelessWindowHint);
+        generatedDesktop.setGeometry(screen->geometry());
+        // A window manager may reserve space for its panel on ordinary windows.
+        // The fixture must paint every pixel that the shutter will read.
+        generatedDesktop.showFullScreen();
+        QVERIFY(QTest::qWaitForWindowExposed(&generatedDesktop));
+        QGuiApplication::sync();
+        window->raise();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* launcher = window->findChild<QObject*>("screenshotButton");
+        QVERIFY(launcher);
+        QVERIFY(QMetaObject::invokeMethod(launcher, "clicked"));
+        QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive());
+        QPointer<QQuickWindow> firstOverlay = visibleScreenshotOverlay();
+        QVERIFY(firstOverlay);
+        QVERIFY(QMetaObject::invokeMethod(toolbar, "cancelCapture"));
+        QTRY_VERIFY(window->isVisible() && firstOverlay && !firstOverlay->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(launcher, "clicked"));
+        QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive());
+        QCOMPARE(visibleScreenshotOverlay(), firstOverlay.data());
+        // The marked area tracks live content. Read only this explicitly isolated Xvfb display.
+        auto* selection = window->findChild<QObject*>("screenshotSelection");
+        QVERIFY(selection);
+        auto* outline =
+            visibleScreenshotOverlay()->findChild<QQuickItem*>("screenshotOverlayOutline");
+        QVERIFY(outline);
+        const QRect clearRect(outline->mapToGlobal(QPointF()).toPoint(), outline->size().toSize());
+        const QRegion clearArea(clearRect.adjusted(8, 8, -8, -8));
+        const auto exposedArea =
+            clearArea.subtracted(QRegion(toolbar->geometry().adjusted(-8, -8, 8, 8)));
+        QVERIFY(!exposedArea.isEmpty());
+        const auto center = exposedArea.begin()->center() * dpr;
+        const QRect sample(center, QSize(16, 1));
+        const QRect outside(clearRect.topLeft() * (dpr / 2), QSize(16, 1));
+        const auto livePixels = [&](QRect region) {
+            auto image =
+                screen->grabWindow(0).toImage().convertToFormat(QImage::Format_RGB32).copy(region);
+            image.setDevicePixelRatio(1);
+            return image;
+        };
+        const auto sharp = reference.copy(sample);
+        auto inverted = sharp;
+        inverted.invertPixels();
+        QTRY_COMPARE_WITH_TIMEOUT(livePixels(sample), sharp, 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(livePixels(outside), reference.copy(outside), 1000);
+        generatedDesktop.stripes.invertPixels();
+        generatedDesktop.update();
+        QTRY_COMPARE_WITH_TIMEOUT(livePixels(sample), inverted, 1000);
+        generatedDesktop.stripes.invertPixels();
+        generatedDesktop.update();
+        QTRY_COMPARE_WITH_TIMEOUT(livePixels(sample), sharp, 1000);
+        auto* all = toolbar->findChild<QQuickItem*>("screenshotAll");
+        QVERIFY(all);
+#ifdef Q_OS_LINUX
+        // Use the X server's pointer so hit testing exercises the real overlay/input
+        // surface and the real toolbar stacking order. QTest::mouseClick targets a
+        // window directly and would miss a button obscured by the overlay.
+        QLibrary xtest("Xtst", 6);
+        QLibrary xlib("X11", 6);
+        using Move = int (*)(Display*, int, int, int, unsigned long);
+        using Button = int (*)(Display*, unsigned int, int, unsigned long);
+        using Flush = int (*)(Display*);
+        const auto move = reinterpret_cast<Move>(xtest.resolve("XTestFakeMotionEvent"));
+        const auto button = reinterpret_cast<Button>(xtest.resolve("XTestFakeButtonEvent"));
+        const auto flush = reinterpret_cast<Flush>(xlib.resolve("XFlush"));
+        QVERIFY(move && button && flush);
+        auto* x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+        QVERIFY(x11);
+        auto* display = x11->display();
+        const auto pointerDrag = [&](QPoint from, QPoint to) {
+            const auto dpr = window->screen()->devicePixelRatio();
+            const auto start = from * dpr, end = to * dpr;
+            move(display, 0, start.x(), start.y(), 0);
+            button(display, 1, true, 0);
+            move(display, 0, end.x(), end.y(), 0);
+            button(display, 1, false, 0);
+            flush(display);
+        };
+        const auto previousArea = selection->property("area").toRect();
+        pointerDrag({20, 20}, {95, 70});
+        QTRY_VERIFY(selection->property("area").toRect() != previousArea);
+        const auto dragged = selection->property("area").toRect();
+        QVERIFY(dragged.contains(QPoint(50, 40) * window->screen()->devicePixelRatio()));
+        const auto centerOf = [](QQuickItem* item) {
+            return item->mapToGlobal({item->width() / 2, item->height() / 2}).toPoint();
+        };
+        pointerDrag(centerOf(all), centerOf(all));
+#endif
+        QTRY_VERIFY(window->isVisible() && editor->canUndo());
+        const auto pixels = editor->image()
+                                .copy(QRect(QPoint(), window->screen()->size() *
+                                                          window->screen()->devicePixelRatio()))
+                                .convertToFormat(QImage::Format_RGB32);
+        QCOMPARE(pixels.size(), reference.size());
+        for (int y = 0; y < pixels.height(); ++y) {
+            const auto* actual = reinterpret_cast<const QRgb*>(pixels.constScanLine(y));
+            const auto* expected = reinterpret_cast<const QRgb*>(reference.constScanLine(y));
+            const auto mismatch = std::mismatch(actual, actual + pixels.width(), expected);
+            if (mismatch.first != actual + pixels.width()) {
+                const auto x = int(mismatch.first - actual);
+                QFAIL(qPrintable(
+                    QStringLiteral("Capture pixel (%1, %2) was %3, expected %4.")
+                        .arg(x)
+                        .arg(y)
+                        .arg(pixels.pixelColor(x, y).name(), reference.pixelColor(x, y).name())));
+            }
+        }
+        editor->undo();
+        QVERIFY(!editor->dirty());
+    }
+    void screenshotToolbarWorkflow() {
+        // Keep the windowed fixture below Cocoa's zoomed work-area size.
+        window->resize(1024, 640);
+        QGuiApplication::sync();
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* toolbar = window->findChild<QQuickWindow*>("screenshotToolbar");
+        auto* selection = window->findChild<QObject*>("screenshotSelection");
+        auto* service = window->findChild<ScreenshotController*>("screenshotController");
+        auto* openButton = window->findChild<QQuickItem*>("screenshotButton");
+        QVERIFY(editor && toolbar && selection && service && openButton);
+        auto* shutter = toolbar->findChild<QQuickItem*>("screenshotShutter");
+        auto* output = toolbar->findChild<QQuickItem*>("screenshotDestination");
+        auto* copy = toolbar->findChild<QQuickItem*>("screenshotCopy");
+        auto* delay = toolbar->findChild<QQuickItem*>("screenshotDelay");
+        auto* monitor = toolbar->findChild<QQuickItem*>("screenshotMonitor");
+        auto* all = toolbar->findChild<QQuickItem*>("screenshotAll");
+        auto* glass = toolbar->findChild<QObject*>("screenshotToolbarSurface");
+        QVERIFY(shutter && output && copy && delay && monitor && all && glass);
+        const auto click = [](QQuickItem* item) {
+            QGuiApplication::sync();
+            QTest::mouseClick(item->window(), Qt::LeftButton, {},
+                              item->mapToScene({item->width() / 2, item->height() / 2}).toPoint());
+        };
+        auto* screen = window->screen();
+        const auto geometry = screen->geometry();
+        QImage fixture(geometry.size(), QImage::Format_ARGB32_Premultiplied);
+        fixture.fill(Qt::green);
+        QPainter painter(&fixture);
+        painter.fillRect(0, 0, 60, fixture.height(), Qt::red);
+        painter.end();
+        int requests = 0;
+        bool captureWindowsHidden = true;
+        service->setDesktopGrabber(
+            [&](QString*) {
+                ++requests;
+                captureWindowsHidden &=
+                    !window->isVisible() && !toolbar->isVisible() && !visibleScreenshotOverlay();
+                return QList<openpaint::CaptureFrame>{{screen->name(), geometry, fixture}};
+            },
+            {{screen->name(), geometry, {}}});
+        const auto original = editor->image();
+        const auto visibility = window->visibility();
+        QImage prior(1, 1, QImage::Format_RGB32);
+        prior.fill(Qt::blue);
+        QGuiApplication::clipboard()->setImage(prior);
+        click(openButton);
+        QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive() && !window->isVisible());
+        QTRY_VERIFY(visibleScreenshotOverlay());
+        QCOMPARE(toolbar->transientParent(), visibleScreenshotOverlay());
+        QVERIFY(!visibleScreenshotOverlay()->transientParent());
+        QVERIFY(delay->isVisible() && output->isVisible() && copy->isVisible());
+        QVERIFY(screen->geometry().contains(toolbar->geometry()));
+        for (auto* control : {delay, output, copy, monitor, all, shutter})
+            QVERIFY(QRectF(QPointF(), toolbar->size())
+                        .contains(control->mapRectToScene(control->boundingRect())));
+        QCOMPARE(output->property("currentIndex").toInt(), 0);
+        QVERIFY(!copy->property("checked").toBool());
+        auto* appearance = engine->singletonInstance<Appearance*>("OpenPaint", "Appearance");
+        QCOMPARE(glass->property("surfaceAlpha").toDouble(),
+                 appearance->effectiveGlassEnabled() ? appearance->surfaceOpacity() / 100.0 : 1.0);
+        const auto initial = selection->property("area").toRect();
+        QVERIFY(geometry.contains(initial) && initial.width() > 1 && initial.height() > 1);
+        QCOMPARE(requests, 0);
+        delay->forceActiveFocus();
+        QTest::keyClick(toolbar, Qt::Key_Down);
+        click(shutter);
+        QVERIFY(toolbar->property("remainingSeconds").toInt() > 0);
+        QTRY_VERIFY(!visibleScreenshotOverlay());
+        QTest::keyClick(toolbar, Qt::Key_Escape);
+        QTRY_COMPARE(window->visibility(), visibility);
+        QCOMPARE(requests, 0);
+        QCOMPARE(QGuiApplication::clipboard()->image().pixelColor(0, 0), QColor(Qt::blue));
+        QVERIFY(!editor->dirty());
+
+        click(openButton);
+        QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive() && visibleScreenshotOverlay());
+        delay->forceActiveFocus();
+        QTest::keyClick(toolbar, Qt::Key_Up);
+        auto* overlay = visibleScreenshotOverlay();
+        QTRY_COMPARE(overlay->size(), screen->size());
+        const auto drag = [&](QPoint from, QPoint to) {
+            QTest::mousePress(overlay, Qt::LeftButton, {}, from);
+            QTest::mouseMove(overlay, to);
+            QTest::mouseRelease(overlay, Qt::LeftButton, {}, to);
+        };
+        // Draw on the live display before capturing, then adjust from the center and corner.
+        drag({15, 20}, {69, 51});
+        drag({40, 35}, {45, 42});
+        drag({75, 59}, {82, 65});
+        const QRect selected = QRect(geometry.topLeft() + QPoint(20, 27), QSize(62, 38));
+        QCOMPARE(selection->property("area").toRect(), selected);
+        QCOMPARE(requests, 0);
+        click(shutter);
+        QTRY_COMPARE(window->visibility(), visibility);
+        QCOMPARE(requests, 1);
+        QCOMPARE(QGuiApplication::clipboard()->image().pixelColor(0, 0), QColor(Qt::blue));
+        QCOMPARE(editor->image().pixelColor(0, 0), QColor(Qt::red));
+        QCOMPARE(editor->image().pixelColor(61, 37), QColor(Qt::green));
+        editor->undo();
+        QCOMPARE(editor->image(), original);
+
+        click(openButton);
+        QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive() && visibleScreenshotOverlay());
+        output->forceActiveFocus();
+        QTest::keyClick(toolbar, Qt::Key_Down);
+        click(copy);
+        click(monitor);
+        auto* monitorList = toolbar->findChild<QObject*>("screenshotMonitorList");
+        QTRY_VERIFY(monitorList && monitorList->property("visible").toBool());
+        const auto previewTile = [&] {
+            return visualItems(toolbar->contentItem(), "screenshotMonitorPreview0").value(0);
+        };
+        QTRY_VERIFY(previewTile() && previewTile()->isVisible() &&
+                    previewTile()->property("ready").toBool());
+        QTRY_COMPARE(service->monitorPreviews().size(), 1);
+        const auto thumbnail = service->monitorPreviews().first().value<QImage>();
+        QVERIFY(!thumbnail.isNull() && thumbnail.width() <= 240 && thumbnail.height() <= 160);
+        QCOMPARE(thumbnail.pixelColor(0, 0), QColor(Qt::red));
+        QCOMPARE(thumbnail.pixelColor(thumbnail.width() - 1, 0), QColor(Qt::green));
+        QCOMPARE(requests, 2);
+        QCOMPARE(editor->image(), original);
+        QCOMPARE(QGuiApplication::clipboard()->image().pixelColor(0, 0), QColor(Qt::blue));
+        QTest::keyClick(toolbar, Qt::Key_Return);
+        QTRY_VERIFY(window->isVisible() && window->property("layersVisible").toBool());
+        QCOMPARE(editor->layers().size(), 2);
+        QCOMPARE(QGuiApplication::clipboard()->image().size(), fixture.size());
+        QVERIFY(!editor->floatingActive());
+        editor->undo();
+        QCOMPARE(editor->layers().size(), 1);
+        QCOMPARE(editor->image(), original);
+
+        click(openButton);
+        QTRY_VERIFY(toolbar->isVisible() && toolbar->isActive() && visibleScreenshotOverlay());
+        output->forceActiveFocus();
+        QTest::keyClick(toolbar, Qt::Key_Down);
+        QCOMPARE(output->property("currentIndex").toInt(), 2);
+        QVERIFY(!copy->isEnabled() && copy->property("checked").toBool());
+        QGuiApplication::clipboard()->setImage(prior);
+        click(all);
+        QTRY_COMPARE(window->visibility(), visibility);
+        QCOMPARE(QGuiApplication::clipboard()->image().size(), fixture.size());
+        QCOMPARE(editor->image(), original);
+        QVERIFY(!editor->dirty());
+        QCOMPARE(requests, 4);
+        // Ctrl+C sends this area to both the editor and the clipboard, even if
+        // the ordinary output is clipboard only. The output preference survives.
+        click(openButton);
+        QTRY_VERIFY(toolbar->isActive() && visibleScreenshotOverlay());
+        click(toolbar->findChild<QQuickItem*>("screenshotArea"));
+        const auto area = selection->property("area").toRect().translated(-geometry.topLeft());
+        QGuiApplication::clipboard()->setImage(prior);
+        QTest::keyClick(toolbar, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(window->isVisible() && editor->canUndo());
+        QCOMPARE(requests, 5);
+        QCOMPARE(QGuiApplication::clipboard()->image().size(), area.size());
+        QCOMPARE(editor->image().pixelColor(0, 0), fixture.pixelColor(area.topLeft()));
+        editor->undo();
+        QCOMPARE(editor->image(), original);
+        QVERIFY(captureWindowsHidden);
+
+        click(openButton);
+        QTRY_VERIFY(toolbar->isActive() && visibleScreenshotOverlay());
+        QCOMPARE(output->property("currentIndex").toInt(), 2);
+        delay->forceActiveFocus();
+        QTest::keyClick(toolbar, Qt::Key_Down);
+        click(shutter);
+        QVERIFY(toolbar->property("remainingSeconds").toInt() > 0);
+        // A display reconfiguration during the delay invalidates the selected target.
+        service->setDesktopGrabber({}, {});
+        QTRY_COMPARE(window->visibility(), visibility);
+        QCOMPARE(requests, 5);
+    }
     void clipboardMoveWorkflow() {
         auto* canvas = window->findChild<CanvasItem*>(QStringLiteral("canvas"));
         auto* editor = canvas->editor();
@@ -1807,6 +2166,26 @@ class ShellTest : public QObject {
         QVERIFY(editor->floatingActive());
         keyClick(Qt::Key_Escape);
         QCOMPARE(editor->image(), pasted);
+
+        canvas->zoomBy(4 / canvas->zoom());
+        canvas->centerOn({840, 400});
+        const auto origin = canvas->pasteOrigin();
+        QVERIFY(origin.x() > 0 && origin.y() > 0);
+        const auto view = canvas->origin();
+        keyClick(Qt::Key_V, Qt::ControlModifier);
+        QTRY_VERIFY(editor->floatingActive());
+        QCOMPARE(editor->floatingPosition(), origin);
+        QCOMPARE(canvas->origin(), view);
+        keyClick(Qt::Key_Escape);
+        auto* pasteLayer = window->findChild<QObject*>(QStringLiteral("pasteLayerAction"));
+        QVERIFY(pasteLayer);
+        QVERIFY(QMetaObject::invokeMethod(pasteLayer, "trigger", Q_ARG(QObject*, nullptr)));
+        QTRY_VERIFY(editor->floatingActive());
+        QCOMPARE(editor->floatingPosition(), origin);
+        QCOMPARE(editor->activeLayer(), 1);
+        QCOMPARE(canvas->origin(), view);
+        keyClick(Qt::Key_Escape);
+        QCOMPARE(editor->layers().size(), 1);
     }
 
     void rectangularSelectionWorkflow() {
@@ -2061,6 +2440,77 @@ class ShellTest : public QObject {
         QVERIFY(!editor->textActive());
     }
 
+    void textBorderWorkflow() {
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* button = window->findChild<QQuickItem*>("textBorderButton");
+        auto* dialog = window->findChild<QObject*>("textBorderDialog");
+        auto* style = window->findChild<QQuickItem*>("textBorderStyleButton");
+        auto* width = window->findChild<QQuickItem*>("textBorderWidth");
+        auto* input = window->findChild<QQuickItem*>("inlineTextInput");
+        auto* canvas = window->findChild<CanvasItem*>("canvas");
+        QVERIFY(editor && button && dialog && style && width && input && canvas);
+        editor->setTool(Editor::Tool::Text);
+        editor->begin({20, 20}, false);
+        editor->extend({134, 120});
+        editor->endGesture();
+        editor->setTextDraft("Caption with wrapped text");
+        auto* wrapper = input->property("textDocument").value<QQuickTextDocument*>();
+        QVERIFY(wrapper);
+        QFont bold = wrapper->textDocument()->defaultFont();
+        bold.setBold(true);
+        editor->formatTextRange(bold, 0, 7);
+        const auto before = editor->image();
+        button->forceActiveFocus();
+        keyClick(Qt::Key_Space);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(!width->isEnabled());
+        QCOMPARE(QQmlProperty::read(button, "icon.source").toUrl().fileName(),
+                 QString("shape-outline-off.svg"));
+        auto* swatch = window->findChild<QQuickItem*>("textBorderColorSwatch");
+        QVERIFY(swatch);
+        editor->textBorderColor = QColor(40, 75, 170, 160);
+        emit editor->settingsChanged();
+        QCOMPARE(swatch->property("color").value<QColor>(), editor->textBorderColor);
+        style->forceActiveFocus();
+        keyClick(Qt::Key_Space);
+        QTRY_VERIFY(!visualItems(window->contentItem(), "textBorderStyle1").isEmpty());
+        const QStringList patterns{"none",        "outline-solid",    "outline-dash",
+                                   "outline-dot", "outline-dash-dot", "outline-dash-dot-dot"};
+        for (int i = 0; i < patterns.size(); ++i) {
+            const auto rows =
+                visualItems(window->contentItem(), QStringLiteral("textBorderStyle%1").arg(i));
+            QVERIFY(!rows.isEmpty());
+            QCOMPARE(rows.first()->property("symbol").toString(), patterns[i]);
+            QCOMPARE(rows.first()->property("checked").toBool(), i == 0);
+        }
+        auto* solid = visualItems(window->contentItem(), "textBorderStyle1").first();
+        solid->forceActiveFocus();
+        keyClick(Qt::Key_Return);
+        QTRY_COMPARE(editor->textBorderStyle, 0);
+        QVERIFY(width->isEnabled());
+        QCOMPARE(QQmlProperty::read(button, "icon.source").toUrl().fileName(),
+                 QString("outline-solid.svg"));
+        width->forceActiveFocus();
+        keyClick(Qt::Key_Up);
+        QCOMPARE(editor->textBorderWidth, 2);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QVERIFY(editor->textReady());
+        QVERIFY(editor->image() != before);
+        const auto bordered = editor->image();
+        const auto initialZoom = canvas->zoom();
+        canvas->zoomBy(2);
+        QVERIFY(canvas->zoom() > initialZoom);
+        QCOMPARE(input->width(), editor->textRect().width() - 2 * editor->textBorderWidth);
+        QCOMPARE(input->x(), editor->textBorderWidth * canvas->zoom());
+        QCOMPARE(editor->displayImage(), bordered);
+        QTextCursor cursor(wrapper->textDocument());
+        cursor.setPosition(2);
+        QVERIFY(cursor.charFormat().font().bold());
+        cursor.setPosition(12);
+        QVERIFY(!cursor.charFormat().font().bold());
+        editor->cancel();
+        QVERIFY(!editor->dirty());
+    }
     void inlineTextWorkflow() {
         auto* canvas = window->findChild<CanvasItem*>(QStringLiteral("canvas"));
         auto* editor = canvas->editor();
@@ -2847,11 +3297,12 @@ class ShellTest : public QObject {
         QScopedPointer<QObject> backing(stagedGlass ? backdrop.create() : nullptr);
         if (stagedGlass) {
             QVERIFY(backing);
+            QVERIFY(appearance->effectiveGlassEnabled());
+            QCOMPARE(appearance->surfaceOpacity(), 40);
+            QVERIFY(window->rendererInterface()->graphicsApi() != QSGRendererInterface::Software);
             qobject_cast<QQuickItem*>(backing.data())->setParentItem(window->contentItem());
         }
-        const auto releaseCapture = [&](const QString& name) {
-            QGuiApplication::sync();
-            auto frame = window->grabWindow().convertToFormat(QImage::Format_ARGB32);
+        const auto writeCapture = [&](const QString& name, QImage frame, int radius) {
             if (frame.isNull())
                 return false;
             QImage mask(frame.size() * 4, QImage::Format_ARGB32);
@@ -2860,7 +3311,7 @@ class ShellTest : public QObject {
             paint.setRenderHint(QPainter::Antialiasing);
             paint.setPen(Qt::NoPen);
             paint.setBrush(Qt::white);
-            paint.drawRoundedRect(QRectF(mask.rect()), 22 * 4, 22 * 4);
+            paint.drawRoundedRect(QRectF(mask.rect()), radius * 4, radius * 4);
             paint.end();
             frame.setAlphaChannel(
                 mask.scaled(frame.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
@@ -2868,6 +3319,12 @@ class ShellTest : public QObject {
             return directory.isEmpty() ||
                    (QDir().mkpath(directory) && frame.save(QDir(directory).filePath(name)));
         };
+        const auto releaseCapture = [&](const QString& name) {
+            QGuiApplication::sync();
+            return writeCapture(name, window->grabWindow().convertToFormat(QImage::Format_ARGB32),
+                                22);
+        };
+
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>("lightThemeAction"),
                                           "trigger", Q_ARG(QObject*, nullptr)));
         QImage art(1152, 648, QImage::Format_RGB32);
@@ -2947,6 +3404,125 @@ class ShellTest : public QObject {
             QTest::qWait(250);
             QVERIFY(releaseCapture(prefix + "-" + theme + ".png"));
         }
+        auto* screenToolbar = window->findChild<QQuickWindow*>("screenshotToolbar");
+        QVERIFY(screenToolbar);
+        QVERIFY(
+            QMetaObject::invokeMethod(window->findChild<QObject*>("screenshotButton"), "clicked"));
+        QTRY_VERIFY(screenToolbar->isVisible() && screenToolbar->isActive() &&
+                    visibleScreenshotOverlay());
+        auto* liveOverlay = visibleScreenshotOverlay();
+        QTRY_COMPARE(liveOverlay->size(), liveOverlay->screen()->size());
+        const auto atFraction = [&](qreal x, qreal y) {
+            return QPoint(qRound(liveOverlay->width() * x), qRound(liveOverlay->height() * y));
+        };
+        QTest::mousePress(liveOverlay, Qt::LeftButton, {}, atFraction(.18, .19));
+        QTest::mouseMove(liveOverlay, atFraction(.76, .72));
+        QTest::mouseRelease(liveOverlay, Qt::LeftButton, {}, atFraction(.76, .72));
+        // Stage the two actual transparent window clients over the generated artwork.
+        // Never read a desktop, window decoration, or unrelated application for release imagery.
+        const auto landscape = editor->displayImage();
+        const auto dpr = liveOverlay->screen()->devicePixelRatio();
+        const QSize displayPixels = liveOverlay->size() * dpr;
+        const auto backdropPixels = landscape.scaled(displayPixels, Qt::KeepAspectRatioByExpanding,
+                                                     Qt::SmoothTransformation);
+        const auto backdropOrigin = QPoint((backdropPixels.width() - displayPixels.width()) / 2,
+                                           (backdropPixels.height() - displayPixels.height()) / 2);
+        for (const auto& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            appearance->setThemeMode(theme == "light" ? 1 : 2);
+            QTest::qWait(250);
+            QGuiApplication::sync();
+            auto display = backdropPixels.copy(QRect(backdropOrigin, displayPixels))
+                               .convertToFormat(QImage::Format_ARGB32);
+            auto outline = liveOverlay->grabWindow();
+            auto controls = screenToolbar->grabWindow();
+            QVERIFY(!outline.isNull() && !controls.isNull());
+            outline.setDevicePixelRatio(1);
+            controls.setDevicePixelRatio(1);
+            const auto position =
+                (screenToolbar->mapToGlobal(QPoint()) - liveOverlay->mapToGlobal(QPoint())) * dpr;
+            const QRect toolbarRect(position, controls.size());
+            QPainter gallery(&display);
+            gallery.drawImage(QPoint(), outline);
+            gallery.drawImage(position, controls);
+            gallery.end();
+            QVERIFY(writeCapture(prefix + "-screenshot-toolbar-" + theme + ".png",
+                                 display.copy(toolbarRect), 6));
+            if (theme == "dark")
+                QVERIFY(writeCapture(prefix + "-screenshot-area-dark.png", display, 6));
+        }
+
+        // Two original desktop fixtures supply real, distinct pixels to the monitor chooser.
+        QImage sailboat(640, 400, QImage::Format_RGB32);
+        QPainter scene(&sailboat);
+        scene.setRenderHint(QPainter::Antialiasing);
+        QLinearGradient seaSky(0, 0, 0, 275);
+        seaSky.setColorAt(0, QColor("#41899A"));
+        seaSky.setColorAt(1, QColor("#D0E8D9"));
+        scene.fillRect(sailboat.rect(), seaSky);
+        scene.fillRect(0, 263, 640, 137, QColor("#206477"));
+        scene.setPen(Qt::NoPen);
+        scene.setBrush(QColor("#FFF3D4"));
+        scene.drawPolygon(QPolygonF{{328, 57}, {328, 279}, {153, 279}});
+        scene.setBrush(QColor("#E78F56"));
+        scene.drawPolygon(QPolygonF{{340, 107}, {448, 279}, {340, 279}});
+        scene.setBrush(QColor("#193646"));
+        scene.drawPolygon(QPolygonF{{138, 288}, {465, 288}, {431, 319}, {178, 319}});
+        scene.end();
+        using Frame = openpaint::CaptureFrame;
+        const QList<Frame> displays{
+            {"Landscape", landscape.rect(), landscape},
+            {"Harbour", sailboat.rect().translated(landscape.width(), 0), sailboat}};
+        auto* captureService = window->findChild<ScreenshotController*>("screenshotController");
+        QVERIFY(captureService);
+        captureService->setDesktopGrabber([displays](QString*) { return displays; }, displays);
+        appearance->setThemeMode(1);
+        QVERIFY(QMetaObject::invokeMethod(screenToolbar->findChild<QObject*>("screenshotMonitor"),
+                                          "clicked"));
+        for (int i = 0; i < displays.size(); ++i) {
+            const auto tile = [&] {
+                return visualItems(screenToolbar->contentItem(),
+                                   QStringLiteral("screenshotMonitorPreview%1").arg(i))
+                    .value(0);
+            };
+            QTRY_VERIFY(tile() && tile()->isVisible() && tile()->property("ready").toBool());
+        }
+        QTest::qWait(250);
+        QGuiApplication::sync();
+        auto chooser = screenToolbar->grabWindow();
+        QVERIFY(!chooser.isNull());
+        chooser.setDevicePixelRatio(1);
+        // Sample an interior patch of each miniature in the captured window client.
+        // This also catches an empty placeholder or a swapped display in the gallery.
+        for (int i = 0; i < displays.size(); ++i) {
+            auto* tile = visualItems(screenToolbar->contentItem(),
+                                     QStringLiteral("screenshotMonitorPreview%1").arg(i))
+                             .value(0);
+            QVERIFY(tile);
+            const auto& source = displays[i].pixels;
+            QRectF painted(QPointF(),
+                           QSizeF(source.size()).scaled(tile->size(), Qt::KeepAspectRatio));
+            painted.moveCenter(tile->boundingRect().center());
+            const QPointF fraction = i == 0 ? QPointF(.5, .93) : QPointF(.58, .63);
+            const auto sample = painted.topLeft() + QPointF(fraction.x() * painted.width(),
+                                                            fraction.y() * painted.height());
+            QCOMPARE(chooser.pixelColor((tile->mapToScene(sample) * dpr).toPoint()),
+                     source.pixelColor(qRound(fraction.x() * source.width()),
+                                       qRound(fraction.y() * source.height())));
+        }
+        const auto chooserOrigin =
+            (screenToolbar->mapToGlobal(QPoint()) - screenToolbar->screen()->geometry().topLeft()) *
+            dpr;
+        auto chooserBackdrop =
+            backdropPixels.copy(QRect(backdropOrigin + chooserOrigin, chooser.size()))
+                .convertToFormat(QImage::Format_ARGB32);
+        QPainter picker(&chooserBackdrop);
+        picker.drawImage(QPoint(), chooser);
+        picker.end();
+        QVERIFY(writeCapture(prefix + "-screenshot-monitors-light.png", chooserBackdrop, 6));
+        screenToolbar->close();
+        QTRY_VERIFY(window->isVisible() && window->isActive());
+        captureService->setDesktopGrabber({});
+        appearance->setThemeMode(2);
         auto* colorDialog = window->findChild<QObject*>("colorEditor");
         QVERIFY(colorDialog);
         QVERIFY(
@@ -3009,6 +3585,8 @@ class ShellTest : public QObject {
         }
         editor->cancel();
         editor->setTool(Editor::Tool::Brush);
+        editor->setProperty("brushSize", 16);
+        editor->setProperty("primary", QColor("#285484"));
         editor->setProperty("brushHardness", 35);
         editor->setProperty("brushFlow", 40);
         editor->setProperty("brushStabilization", 25);
@@ -3076,6 +3654,68 @@ class ShellTest : public QObject {
         QVERIFY(releaseCapture(prefix + "-file-print-light.png"));
         QVERIFY(QMetaObject::invokeMethod(fileMenu, "close"));
         QTRY_VERIFY(!fileMenu->property("visible").toBool());
+        auto* editMenu = window->findChild<QObject*>("editMenu");
+        QVERIFY(editMenu);
+        QVERIFY(QMetaObject::invokeMethod(editMenu, "open"));
+        QTRY_VERIFY(editMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-paste-layer-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(editMenu, "close"));
+        QTRY_VERIFY(!editMenu->property("visible").toBool());
+
+        editor->selectLayer(0);
+        editor->setTool(Editor::Tool::Gradient);
+        editor->setProperty("primary", QColor("#fff3c9"));
+        editor->setProperty("secondary", QColor("#f59463"));
+        editor->setProperty("gradientRadial", true);
+        editor->begin({765, 183}, false);
+        editor->extend({838, 245});
+        editor->endGesture();
+        QTRY_VERIFY(!editor->busy());
+        QVERIFY(editor->dirty());
+        auto* fillMenu = window->findChild<QObject*>("fillModeMenu");
+        QVERIFY(QMetaObject::invokeMethod(fillMenu, "open"));
+        QTRY_VERIFY(fillMenu->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-gradient-area-light.png"));
+        QVERIFY(QMetaObject::invokeMethod(fillMenu, "close"));
+        QTRY_VERIFY(!fillMenu->property("visible").toBool());
+        editor->undo();
+        QVERIFY(!editor->dirty());
+
+        editor->selectLayer(2);
+        editor->setTool(Editor::Tool::Select);
+        editor->selectRect(546, 322, 260, 102);
+        editor->setSelectionRotation(-15);
+        QCOMPARE(editor->selectionRotation(), -15);
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-selection-rotation-light.png"));
+        editor->cancel();
+        editor->deselect();
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>("darkThemeAction"), "trigger",
+                                          Q_ARG(QObject*, nullptr)));
+        editor->setTool(Editor::Tool::Text);
+        editor->setProperty("primary", QColor("#fff1cb"));
+        editor->setProperty("textSize", 30);
+        editor->setProperty("textAlignment", 1);
+        editor->setProperty("textBorderColor", QColor("#ffe7ad"));
+        editor->setProperty("textBorderStyle", 0);
+        editor->setProperty("textBorderWidth", 3);
+        editor->begin({122, 94}, false);
+        editor->extend({407, 155});
+        editor->endGesture();
+        QVERIFY(editor->setTextDraft("Mountain study"));
+        auto* borderDialog = window->findChild<QObject*>("textBorderDialog");
+        QVERIFY(QMetaObject::invokeMethod(borderDialog, "open"));
+        QTRY_VERIFY(borderDialog->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(releaseCapture(prefix + "-text-border-dark.png"));
+        QVERIFY(QMetaObject::invokeMethod(borderDialog, "close"));
+        QTRY_VERIFY(!borderDialog->property("visible").toBool());
+        editor->cancel();
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject*>("lightThemeAction"),
+                                          "trigger", Q_ARG(QObject*, nullptr)));
         editor->setTool(Editor::Tool::Eraser);
         auto* eraserMenu = window->findChild<QObject*>("eraserMenu");
         auto* sizeSlider = window->findChild<QQuickItem*>("strokeSize");
@@ -3568,6 +4208,88 @@ class ShellTest : public QObject {
         QVERIFY(!editor->previewActive());
         QVERIFY(!grip->isVisible());
         QVERIFY(!editor->dirty());
+        editor->setTool(Editor::Tool::Select);
+        editor->selectRect(200, 180, 120, 60);
+        QTRY_VERIFY(grip->isVisible());
+        grip->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(editor->selectionRotation(), 15.0);
+        auto* options = window->findChild<QObject*>("selectionOptions");
+        auto* angle = window->findChild<QObject*>("selectionAngle");
+        QVERIFY(options && angle && QMetaObject::invokeMethod(options, "open"));
+        QTRY_VERIFY(options->property("visible").toBool());
+        QCOMPARE(angle->property("value").toInt(), 150);
+        QVERIFY(angle->setProperty("value", 125));
+        QVERIFY(QMetaObject::invokeMethod(angle, "valueModified"));
+        QCOMPARE(editor->selectionRotation(), 12.5);
+        QVERIFY(QMetaObject::invokeMethod(options, "close"));
+        QTRY_VERIFY(!options->property("visible").toBool());
+        grip->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(editor->selectionRect(), QRect(200, 180, 120, 60));
+        QVERIFY(!editor->dirty());
+    }
+    void selectionAngleKeyboard_data() {
+        QTest::addColumn<Qt::Key>("finishKey");
+        QTest::addColumn<bool>("existingPreview");
+        QTest::newRow("return") << Qt::Key_Return << false;
+        QTest::newRow("keypad-enter") << Qt::Key_Enter << true;
+        QTest::newRow("escape-preview") << Qt::Key_Escape << true;
+        QTest::newRow("escape-unapplied-input") << Qt::Key_Escape << false;
+    }
+    void selectionAngleKeyboard() {
+        QFETCH(Qt::Key, finishKey);
+        QFETCH(bool, existingPreview);
+        auto* editor = window->findChild<Editor*>("editor");
+        auto* options = window->findChild<QObject*>("selectionOptions");
+        auto* angle = window->findChild<QObject*>("selectionAngle");
+        QVERIFY(editor && options && angle);
+        auto* input = qvariant_cast<QQuickItem*>(angle->property("contentItem"));
+        QVERIFY(input);
+        const QLocale locale(finishKey == Qt::Key_Enter ? QLocale::German : QLocale::English);
+        QVERIFY(angle->setProperty("locale", QVariant::fromValue(locale)));
+        const QImage blank = editor->image();
+        editor->setTool(Editor::Tool::Pencil);
+        editor->begin({202, 185}, false);
+        editor->extend({224, 198});
+        editor->endGesture();
+        const QImage before = editor->image();
+        QVERIFY(before != blank);
+        editor->setTool(Editor::Tool::Select);
+        // The rotated extent is odd in both dimensions. Its center tests half-pixel
+        // placement when updating an existing rotation preview.
+        const QRect originalBounds(180, 170, 120, 60);
+        editor->selectRect(originalBounds.x(), originalBounds.y(), originalBounds.width(),
+                           originalBounds.height());
+        editor->setSelectionRotation(12.5);
+        const QImage expected = editor->image();
+        QVERIFY(expected != before);
+        editor->cancel();
+        if (existingPreview)
+            editor->setSelectionRotation(15);
+        QVERIFY(QMetaObject::invokeMethod(options, "open"));
+        QTRY_VERIFY(options->property("opened").toBool());
+        input->forceActiveFocus();
+        const auto selectAll = QKeySequence(QKeySequence::SelectAll)[0];
+        keyClick(selectAll.key(), selectAll.keyboardModifiers());
+        const auto typed = locale.toString(12.5, 'f', 1);
+        for (char key : typed.toLatin1())
+            keyClick(key);
+        QCOMPARE(input->property("text").toString(), typed);
+        QVERIFY(input->property("acceptableInput").toBool());
+        keyClick(finishKey, finishKey == Qt::Key_Enter ? Qt::KeypadModifier : Qt::NoModifier);
+        QTRY_VERIFY(!options->property("visible").toBool());
+        QVERIFY(!editor->floatingActive());
+        if (finishKey == Qt::Key_Escape) {
+            QCOMPARE(editor->selectionRect(), originalBounds);
+            QCOMPARE(editor->image(), before);
+        } else {
+            QCOMPARE(editor->image(), expected);
+            editor->undo();
+            QCOMPARE(editor->image(), before);
+        }
+        editor->undo();
+        QCOMPARE(editor->image(), blank);
     }
     void toolIconCursors() {
         auto* editor = window->findChild<Editor*>("editor");
@@ -3995,6 +4717,14 @@ class ShellTest : public QObject {
     }
 
   private:
+    QQuickWindow* visibleScreenshotOverlay() const {
+        for (auto* candidate : QGuiApplication::topLevelWindows()) {
+            if (candidate->isVisible() && candidate->screen() == window->screen() &&
+                candidate->objectName().startsWith("screenshotOverlay"))
+                return qobject_cast<QQuickWindow*>(candidate);
+        }
+        return nullptr;
+    }
     QWindow* keyWindow() {
         QTest::qWait(10);
         QWindow* target = window;

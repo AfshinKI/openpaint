@@ -12,6 +12,9 @@
 
 class TestEditor : public Editor {
   public:
+    bool loadLayers(openpaint::Layers layers) {
+        return document.resetLayers(std::move(layers));
+    }
     bool active() const {
         return document.active();
     }
@@ -72,6 +75,66 @@ class InputCanvas : public CanvasItem {
 class CanvasTest : public QObject {
     Q_OBJECT
   private slots:
+    void dragActiveShapeFromInterior() {
+        TestEditor editor;
+        InputCanvas canvas;
+        canvas.setEditor(&editor);
+        editor.setTool(Editor::Tool::Shape);
+        editor.shapeKind = 1;
+        canvas.press({80, 90});
+        canvas.release({160, 130});
+        const auto base = editor.resizeBounds();
+        canvas.press({100, 100});
+        canvas.release({100, 100});
+        QCOMPARE(editor.resizeBounds(), base);
+        canvas.press({100, 100});
+        canvas.move({130, 115});
+        canvas.release({130, 115});
+        QCOMPARE(editor.resizeBounds(), base.translated(30, 15));
+        editor.cancel();
+        QVERIFY(!editor.dirty());
+    }
+    void zoomedLargeLayerTilesMatchComposite() {
+        TestEditor editor;
+        const QSize size(2300, 1800);
+        auto source = openpaint::Document::transparentRaster(size);
+        source.fill(QColor(150, 96, 23));
+        auto ink = openpaint::Document::transparentRaster(size);
+        QPainter brush(&ink);
+        brush.fillRect(QRect(1010, 10, 180, 120), QColor(88, 165, 210, 185));
+        brush.end();
+        QVERIFY(editor.loadLayers({{1, "Background", source},
+                                   {2, "Ink", ink, true, 0.75, openpaint::BlendMode::Multiply}}));
+        InputCanvas canvas;
+        canvas.setEditor(&editor);
+        QImage frame(1200, 150, QImage::Format_ARGB32_Premultiplied);
+        frame.fill(Qt::transparent);
+        QPainter painter(&frame);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        canvas.paintArtwork(painter, QRectF(-92, -6, size.width(), size.height()), frame.rect());
+        painter.end();
+        const auto expected = editor.displayImage();
+        for (int y = 0; y < frame.height(); ++y)
+            for (int x = 0; x < frame.width(); ++x)
+                if (frame.pixel(x, y) != expected.pixel(x + 92, y + 6))
+                    QFAIL(qPrintable(QString("At (%1, %2), tile %3 differs from composite %4")
+                                         .arg(x)
+                                         .arg(y)
+                                         .arg(frame.pixel(x, y), 0, 16)
+                                         .arg(expected.pixel(x + 92, y + 6), 0, 16)));
+    }
+    void pasteOriginTracksZoomAndPan() {
+        TestEditor editor;
+        InputCanvas canvas;
+        canvas.setEditor(&editor);
+        QCOMPARE(canvas.pasteOrigin(), QPoint(0, 0));
+        canvas.zoomBy(4 / canvas.zoom());
+        canvas.centerOn({500.5, 300.25});
+        // The first visible pixel may be partially clipped at a fractional origin.
+        QCOMPARE(canvas.pasteOrigin(), QPoint(350, 213));
+        canvas.centerOn({20, 100});
+        QCOMPARE(canvas.pasteOrigin(), QPoint(0, 13));
+    }
     void oversizedEraserRetainsLocationCue() {
         TestEditor editor;
         InputCanvas canvas;

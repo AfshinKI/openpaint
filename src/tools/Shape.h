@@ -7,6 +7,8 @@
 #include <QTransform>
 namespace openpaint {
 inline constexpr int ShapeCount = 20, CurveShape = 14, PolygonShape = 15, SplineShape = 19;
+inline constexpr Qt::PenStyle OutlineStyles[] = {Qt::SolidLine, Qt::DashLine, Qt::DotLine,
+                                                 Qt::DashDotLine, Qt::DashDotDotLine};
 inline bool isPointShape(int kind) {
     return kind == PolygonShape || kind == SplineShape;
 }

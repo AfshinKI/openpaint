@@ -16,12 +16,15 @@ Rectangle {
     width: editor.textRect.width * canvas.zoom
     height: editor.textRect.height * canvas.zoom
     visible: editor.textActive
-    color: !editor.hasSelection && !editor.needsProject && editor.textBackground && editor.textDraft.length > 0 ? editor.textBackgroundColor : "transparent"
+    color: !editor.rasterTextPreview && editor.textBackground && editor.textDraft.length > 0 ? editor.textBackgroundColor : "transparent"
     TextEdit {
         id: input
         objectName: "inlineTextInput"
-        width: box.editor.textRect.width
-        height: box.editor.textRect.height
+        readonly property int inset: box.editor.textBorderStyle < 0 ? 0 : Math.min(box.editor.textBorderWidth, box.editor.textRect.width, box.editor.textRect.height)
+        x: inset * box.canvas.zoom
+        y: inset * box.canvas.zoom
+        width: Math.max(1, box.editor.textRect.width - 2 * inset)
+        height: Math.max(1, box.editor.textRect.height - 2 * inset)
         scale: box.canvas.zoom
         transformOrigin: Item.TopLeft
         clip: true
@@ -40,7 +43,7 @@ Rectangle {
             event.accepted = true;
         }
         persistentSelection: true
-        color: (box.editor.hasSelection || box.editor.needsProject) ? "transparent" : box.editor.textColor
+        color: box.editor.rasterTextPreview ? "transparent" : box.editor.textColor
         selectionColor: Theme.accent
         selectedTextColor: Theme.accentText
         font.pixelSize: 20

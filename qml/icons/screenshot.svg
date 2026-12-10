@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later; original OpenPaint artwork -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <g fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7">
+    <path d="M3 7V4h4m10 0h4v3M3 17v3h4m10 0h4v-3"/>
+    <path d="M5.5 9h3l1.5-2h4l1.5 2h3v8h-13z"/>
+    <circle cx="12" cy="12.5" r="2.5"/>
+  </g>
+</svg>

@@ -70,7 +70,86 @@ QRgb recolorEdge(const QImage& source, QPoint point, QRgb background, QRgb repla
     return qRgba(std::min(result[0], result[3]), std::min(result[1], result[3]),
                  std::min(result[2], result[3]), result[3]);
 }
+bool matches(QRgb pixel, QRgb target, int tolerance) {
+    return pixel == target ||
+           (tolerance && std::max({std::abs(qRed(pixel) - qRed(target)),
+                                   std::abs(qGreen(pixel) - qGreen(target)),
+                                   std::abs(qBlue(pixel) - qBlue(target)),
+                                   std::abs(qAlpha(pixel) - qAlpha(target))}) <= tolerance);
+}
 } // namespace
+
+ConnectedPixels connectedPixels(const QImage& source, QPoint seed, const QRegion& selection,
+                                int tolerance, const std::atomic_bool* cancelled) {
+    ConnectedPixels result;
+    if (!source.rect().contains(seed) || (!selection.isEmpty() && !selection.contains(seed)))
+        return result;
+    const int width = source.width();
+    const QRgb target = source.pixel(seed);
+    result.width = width;
+    result.mask.resize(width * source.height());
+    // Mark horizontal spans as soon as they enter the frontier. Connected
+    // areas require one bit per pixel, with no full-image queue reservation.
+    struct Span {
+        int left, right, y;
+    };
+    std::vector<Span> frontier;
+    auto available = [&](int x, int y, const QRgb* row) {
+        return !result.mask.testBit(y * width + x) && matches(row[x], target, tolerance) &&
+               (selection.isEmpty() || selection.contains({x, y}));
+    };
+    auto addSpan = [&](int x, int y, const QRgb* row) {
+        int left = x, right = x;
+        while (left > 0 && available(left - 1, y, row))
+            --left;
+        while (right + 1 < width && available(right + 1, y, row))
+            ++right;
+        result.mask.fill(true, y * width + left, y * width + right + 1);
+        result.bounds |= QRect(left, y, right - left + 1, 1);
+        frontier.push_back({left, right, y});
+        return right;
+    };
+    addSpan(seed.x(), seed.y(), reinterpret_cast<const QRgb*>(source.constScanLine(seed.y())));
+    while (!frontier.empty()) {
+        if (cancelled && cancelled->load())
+            return {};
+        const auto span = frontier.back();
+        frontier.pop_back();
+        for (const int y : {span.y - 1, span.y + 1}) {
+            if (y < 0 || y >= source.height())
+                continue;
+            const auto* row = reinterpret_cast<const QRgb*>(source.constScanLine(y));
+            for (int x = span.left; x <= span.right; ++x)
+                if (available(x, y, row))
+                    x = addSpan(x, y, row);
+        }
+    }
+    return result;
+}
+
+FillResult prepareFillHistory(const QImage& source, FillResult result, qsizetype budget,
+                              bool alphaLocked, const std::atomic_bool* cancelled) {
+    // Small patches retain the fast, uncompressed rectangle history. Widely
+    // separated matches and dense large fills prepare their reversible tiles
+    // on the worker. The GUI only swaps the completed image and command.
+    if (result.failed || result.rect.isEmpty() ||
+        qint64(result.rect.width()) * result.rect.height() * 8 <
+            std::min<qsizetype>(budget, 8 * 1024 * 1024))
+        return result;
+    try {
+        if (alphaLocked)
+            Document::preserveAlpha(result.image, source, result.rect);
+        auto delta = std::make_shared<PixelDelta>();
+        if (!Document::buildDelta(*delta, source, result.image, result.rect, budget, cancelled))
+            return {{}, {}, true, {}, delta->bytes > budget};
+        if (delta->tiles.empty())
+            return {};
+        result.delta = std::move(delta);
+        return result;
+    } catch (const std::bad_alloc&) {
+        return {{}, {}, true};
+    }
+}
 
 FillResult fillRegion(const QImage& source, QPoint seed, QColor color, int tolerance,
                       const std::shared_ptr<std::atomic_bool>& cancelled, const QRegion& selection,
@@ -85,93 +164,72 @@ FillResult fillRegion(const QImage& source, QPoint seed, QColor color, int toler
         const QRgb target = source.pixel(seed), replacement = qPremultiply(color.rgba());
         if (tolerance == 0 && target == replacement)
             return {};
+        const auto region =
+            allMatching ? ConnectedPixels{}
+                        : connectedPixels(source, seed, selection, tolerance, cancelled.get());
+        if (cancelled->load())
+            return {};
+        QRect bounds =
+            selection.isEmpty() ? source.rect() : selection.boundingRect() & source.rect();
+        if (!allMatching)
+            bounds &= region.bounds.adjusted(-1, -1, 1, 1);
         QImage output = source.copy();
         if (output.isNull())
             return {{}, {}, true};
-        const int width = source.width(), height = source.height();
-        std::vector<unsigned char> seen(size_t(width) * height, 0);
-        std::vector<int> queue;
-        queue.reserve(size_t(width) * height);
-        QRect changed;
-        auto fringe = [&](QPoint point) {
-            if (!source.rect().contains(point) ||
-                (!selection.isEmpty() && !selection.contains(point)))
+        // Keep three scanlines of match flags. Each pixel is compared once
+        // even when antialiased edges need all eight neighboring flags.
+        std::vector<uchar> previous(bounds.width() + 2), current(previous.size()),
+            next(previous.size());
+        auto readMatches = [&](int y, std::vector<uchar>& line) {
+            if (y < bounds.top() || y > bounds.bottom()) {
+                std::fill(line.begin(), line.end(), 0);
                 return;
-            const auto pixel = recolorEdge(source, point, target, replacement);
-            if (pixel != source.pixel(point)) {
-                reinterpret_cast<QRgb*>(output.scanLine(point.y()))[point.x()] = pixel;
-                changed = changed.united(QRect(point, QSize(1, 1)));
+            }
+            const auto* row = reinterpret_cast<const QRgb*>(source.constScanLine(y));
+            for (int x = bounds.left(); x <= bounds.right(); ++x) {
+                line[x - bounds.left() + 1] =
+                    allMatching ? matches(row[x], target, tolerance) &&
+                                      (selection.isEmpty() || selection.contains({x, y}))
+                                : region.contains(x, y);
             }
         };
-        auto visit = [&](int x, int y) {
-            const int index = y * width + x;
-            if (seen[index])
-                return;
-            seen[index] = 1;
-            if (!selection.isEmpty() && !selection.contains(QPoint(x, y)))
-                return;
-            const auto pixel = source.pixel(x, y);
-            if (std::max({std::abs(qRed(pixel) - qRed(target)),
-                          std::abs(qGreen(pixel) - qGreen(target)),
-                          std::abs(qBlue(pixel) - qBlue(target)),
-                          std::abs(qAlpha(pixel) - qAlpha(target))}) <= tolerance)
-                queue.push_back(index);
-            else if (smoothEdges)
-                fringe({x, y});
-        };
-        if (allMatching) {
-            // Seed every matching island, then reuse the bounded edge treatment.
-            for (int y = 0; y < height; ++y) {
-                for (int x = 0; x < width; ++x) {
-                    if ((x & 4095) == 0 && cancelled->load())
-                        return {};
-                    const auto pixel = source.pixel(x, y);
-                    if (std::max({std::abs(qRed(pixel) - qRed(target)),
-                                  std::abs(qGreen(pixel) - qGreen(target)),
-                                  std::abs(qBlue(pixel) - qBlue(target)),
-                                  std::abs(qAlpha(pixel) - qAlpha(target))}) <= tolerance)
-                        visit(x, y);
+        readMatches(bounds.top(), current);
+        QRect changed;
+        for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
+            if (cancelled->load())
+                return {};
+            const auto* row = reinterpret_cast<const QRgb*>(source.constScanLine(y));
+            readMatches(y + 1, next);
+            auto* out = reinterpret_cast<QRgb*>(output.scanLine(y));
+            int first = bounds.right() + 1, last = -1;
+            for (int x = bounds.left(); x <= bounds.right(); ++x) {
+                if (!selection.isEmpty() && !selection.contains({x, y}))
+                    continue;
+                QRgb pixel = row[x];
+                const int i = x - bounds.left() + 1;
+                if (current[i]) {
+                    pixel = replacement;
+                } else if (smoothEdges && pixel != replacement &&
+                           (previous[i - 1] || previous[i] || previous[i + 1] || current[i - 1] ||
+                            current[i + 1] || next[i - 1] || next[i] || next[i + 1])) {
+                    pixel = recolorEdge(source, {x, y}, target, replacement);
+                }
+                if (opacity != 100 && pixel != row[x])
+                    pixel = operationOpacity(row[x], pixel, opacity);
+                if (pixel != row[x]) {
+                    out[x] = pixel;
+                    first = std::min(first, x);
+                    last = x;
                 }
             }
-        } else {
-            visit(seed.x(), seed.y());
+            previous.swap(current);
+            current.swap(next);
+            if (last >= first)
+                changed |= QRect(first, y, last - first + 1, 1);
         }
-        for (size_t i = 0; i < queue.size(); ++i) {
-            if ((i & 4095) == 0 && cancelled->load())
-                return {};
-            const int x = queue[i] % width, y = queue[i] / width;
-            if (source.pixel(x, y) != replacement) {
-                reinterpret_cast<QRgb*>(output.scanLine(y))[x] = replacement;
-                changed = changed.united(QRect(x, y, 1, 1));
-            }
-            if (x > 0)
-                visit(x - 1, y);
-            if (x + 1 < width)
-                visit(x + 1, y);
-            if (y > 0)
-                visit(x, y - 1);
-            if (y + 1 < height)
-                visit(x, y + 1);
-            if (smoothEdges) {
-                for (int dy : {-1, 1})
-                    for (int dx : {-1, 1}) {
-                        fringe({x + dx, y + dy});
-                    }
-            }
-        }
-        if (cancelled->load() || changed.isEmpty())
+        if (changed.isEmpty() || cancelled->load())
             return {};
-        if (opacity < 100) {
-            for (int y = changed.top(); y <= changed.bottom(); ++y) {
-                if (cancelled->load())
-                    return {};
-                auto* row = reinterpret_cast<QRgb*>(output.scanLine(y));
-                const auto* before = reinterpret_cast<const QRgb*>(source.constScanLine(y));
-                for (int x = changed.left(); x <= changed.right(); ++x)
-                    row[x] = operationOpacity(before[x], row[x], opacity);
-            }
-        }
-        return {output, changed, false};
+        return {std::move(output), changed, false};
     } catch (const std::bad_alloc&) {
         return {{}, {}, true};
     }

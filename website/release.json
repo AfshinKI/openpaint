@@ -1,36 +1,58 @@
 {
-  "version": "3.0.0",
-  "application_source": "6d1b1954449d1c466402df570d692ba999b55f5d",
-  "capture_method": "Qt 6.12.1 Release build; websiteReleasePreview isolated QML harness on Xvfb/Mesa OpenGL; original four-layer landscape and staged gradient; glass enabled at 40% surface opacity",
+  "version": "3.1.0",
+  "application_source": "9ed4be12ec84f07d56a6ad2ce8c1b1581d0ebaf8",
+  "capture_method": "Qt 6.12.1 Release websiteReleasePreview on authenticated 1600 × 1200 Xvfb with xcompmgr, Mesa OpenGL and generated artwork. Both themes use 40% surface opacity. The area example places the live selection and toolbar over the generated landscape. The monitor chooser displays a generated landscape and sailboat from two display fixtures.",
   "screenshots": [
-    "openpaint-3.0.0-background-removal-light.png",
-    "openpaint-3.0.0-brush-settings-dark.png",
-    "openpaint-3.0.0-brush-settings-light.png",
-    "openpaint-3.0.0-colors-dark.png",
-    "openpaint-3.0.0-dark.png",
-    "openpaint-3.0.0-eraser-round-light.png",
-    "openpaint-3.0.0-eraser-shapes-light.png",
-    "openpaint-3.0.0-eraser-square-dark.png",
-    "openpaint-3.0.0-file-print-light.png",
-    "openpaint-3.0.0-fill-modes-light.png",
-    "openpaint-3.0.0-formats-light.png",
-    "openpaint-3.0.0-grid-navigator-light.png",
-    "openpaint-3.0.0-layer-properties-dark.png",
-    "openpaint-3.0.0-layer-properties-light.png",
-    "openpaint-3.0.0-light.png",
-    "openpaint-3.0.0-monochrome-light.png",
-    "openpaint-3.0.0-resize-light.png",
-    "openpaint-3.0.0-save-as-light.png",
-    "openpaint-3.0.0-shape-outline-dark.png",
-    "openpaint-3.0.0-shape-outline-light.png",
-    "openpaint-3.0.0-shape-rotation-dark.png",
-    "openpaint-3.0.0-shape-rotation-light.png",
-    "openpaint-3.0.0-zoom-presets-light.png"
+    "openpaint-3.1.0-background-removal-light.png",
+    "openpaint-3.1.0-brush-settings-dark.png",
+    "openpaint-3.1.0-brush-settings-light.png",
+    "openpaint-3.1.0-colors-dark.png",
+    "openpaint-3.1.0-dark.png",
+    "openpaint-3.1.0-eraser-round-light.png",
+    "openpaint-3.1.0-eraser-shapes-light.png",
+    "openpaint-3.1.0-eraser-square-dark.png",
+    "openpaint-3.1.0-file-print-light.png",
+    "openpaint-3.1.0-fill-modes-light.png",
+    "openpaint-3.1.0-formats-light.png",
+    "openpaint-3.1.0-gradient-area-light.png",
+    "openpaint-3.1.0-grid-navigator-light.png",
+    "openpaint-3.1.0-layer-properties-dark.png",
+    "openpaint-3.1.0-layer-properties-light.png",
+    "openpaint-3.1.0-light.png",
+    "openpaint-3.1.0-monochrome-light.png",
+    "openpaint-3.1.0-paste-layer-light.png",
+    "openpaint-3.1.0-resize-light.png",
+    "openpaint-3.1.0-save-as-light.png",
+    "openpaint-3.1.0-screenshot-area-dark.png",
+    "openpaint-3.1.0-screenshot-monitors-light.png",
+    "openpaint-3.1.0-screenshot-toolbar-dark.png",
+    "openpaint-3.1.0-screenshot-toolbar-light.png",
+    "openpaint-3.1.0-selection-rotation-light.png",
+    "openpaint-3.1.0-shape-outline-dark.png",
+    "openpaint-3.1.0-shape-outline-light.png",
+    "openpaint-3.1.0-shape-rotation-dark.png",
+    "openpaint-3.1.0-shape-rotation-light.png",
+    "openpaint-3.1.0-text-border-dark.png",
+    "openpaint-3.1.0-zoom-presets-light.png"
   ],
   "surface_opacity_percent": 40,
   "capture_size": [
     1449,
     1008
   ],
-  "presentation": "Actual app client-window captures; 22px antialiased transparent outer corners; original UI pixels preserved"
+  "presentation": "Application client-window captures. The editor uses a 22 px antialiased outer corner mask; auxiliary capture windows use a 6 px outer corner mask.",
+  "auxiliary_capture_sizes": {
+    "screenshot-toolbar": [
+      555,
+      92
+    ],
+    "screenshot-area": [
+      1600,
+      1200
+    ],
+    "screenshot-monitors": [
+      555,
+      180
+    ]
+  }
 }

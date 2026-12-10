@@ -58,8 +58,8 @@ Use monotonic instrumentation and at least 30 measured repetitions after warm-up
 for discrete operations. Record frame/input traces for sustained strokes; report
 percentiles and environment. Document regressions, rather than tuning tests to pass.
 
-Initial import limits: 16,384 pixels per dimension, 32 million pixels total in M1 (100 million is a later target), and a
-1 GiB estimated document working-set budget including decoded layers. Estimate
+The 3.1 import envelope is 32,767 pixels per dimension and 100 million pixels
+total. The estimated document working-set target is 1 GiB including decoded layers. Estimate
 before allocation, account for temporary buffers and undo, and allow stricter
 limits on low-memory systems. A single operation larger than the undo budget
 must warn before committing or refuse; it must not silently become non-undoable.
@@ -99,9 +99,9 @@ Review image metadata, diagnostics, binary paths, license inventory, known bugs,
 and all advertised features before a stable release. See [ROADMAP.md](ROADMAP.md)
 for the gate; a checklist with unchecked items is not a release approval.
 
-Initial layered editing caps the stack at 32 layers and 128 MiB of resident pixels.
-Structural commands conservatively charge before/after raster snapshots to the
-256 MiB history budget. OpenRaster archives and total expanded entries each cap
-at 128 MiB, with 80 entries, a 200:1 expansion ratio (1 MiB allowance), 240-character
-paths and 64 KiB stack XML. PNG decode retains its existing limits. Large-document,
-physical input latency and cross-application certification remain release gates.
+Layered editing caps the stack at 32 layers and 800 MiB of logical RGBA data.
+The 256 MiB undo budget includes retained pixels, tile differences and structural
+metadata. Test large images through open, layer creation, editing, undo, save and
+reopen, and record peak memory for the complete process. Archive entry counts,
+dimensions, entry sizes and aggregate expansion remain bounded. See the
+[3.1 decision](decisions/0012-large-raster-edits.md) for measurements and remaining limits.

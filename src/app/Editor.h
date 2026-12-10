@@ -15,6 +15,7 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+#include <optional>
 
 class Editor : public QObject {
     Q_OBJECT
@@ -54,6 +55,10 @@ class Editor : public QObject {
     Q_PROPERTY(
         bool textStrikeout MEMBER textStrikeout WRITE setTextStrikeout NOTIFY settingsChanged)
     Q_PROPERTY(bool textBackground MEMBER textBackground NOTIFY settingsChanged)
+    Q_PROPERTY(int textBorderStyle MEMBER textBorderStyle NOTIFY settingsChanged)
+    Q_PROPERTY(int textBorderWidth MEMBER textBorderWidth NOTIFY settingsChanged)
+    Q_PROPERTY(QColor textBorderColor MEMBER textBorderColor NOTIFY settingsChanged)
+    Q_PROPERTY(bool rasterTextPreview READ rasterTextPreview NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool interactionActive READ interactionActive NOTIFY changed)
     Q_PROPERTY(bool filling READ filling NOTIFY changed)
@@ -69,6 +74,7 @@ class Editor : public QObject {
     Q_PROPERTY(int brushFlow MEMBER brushFlow NOTIFY settingsChanged)
     Q_PROPERTY(int brushStabilization MEMBER brushStabilization NOTIFY settingsChanged)
     Q_PROPERTY(QStringList brushPresets READ brushPresets NOTIFY brushPresetsChanged)
+    Q_PROPERTY(bool gradientConnectedOnly MEMBER gradientConnectedOnly NOTIFY settingsChanged)
     Q_PROPERTY(bool gradientRadial MEMBER gradientRadial NOTIFY settingsChanged)
     Q_PROPERTY(bool gradientActive READ gradientActive NOTIFY changed)
     Q_PROPERTY(QPointF gradientStart READ gradientStart NOTIFY changed)
@@ -88,6 +94,7 @@ class Editor : public QObject {
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
     Q_PROPERTY(QSize imageSize READ imageSize NOTIFY changed)
+    Q_PROPERTY(int maxImageDimension READ maxImageDimension CONSTANT)
     Q_PROPERTY(bool editingSecondary READ editingSecondary WRITE setEditingSecondary NOTIFY
                    settingsChanged)
     Q_PROPERTY(
@@ -95,6 +102,8 @@ class Editor : public QObject {
     Q_PROPERTY(QRectF resizeBounds READ resizeBounds NOTIFY changed)
     Q_PROPERTY(bool shapeActive READ shapeActive NOTIFY changed)
     Q_PROPERTY(qreal shapeRotation READ shapeRotation WRITE setShapeRotation NOTIFY changed)
+    Q_PROPERTY(
+        qreal selectionRotation READ selectionRotation WRITE setSelectionRotation NOTIFY changed)
     Q_PROPERTY(QColor primary MEMBER primary NOTIFY settingsChanged)
     Q_PROPERTY(QColor secondary MEMBER secondary NOTIFY settingsChanged)
     Q_PROPERTY(int brushSize MEMBER brushSize NOTIFY settingsChanged)
@@ -181,6 +190,10 @@ class Editor : public QObject {
         return shapeActive_ ? shapeRotation_ : 0;
     }
     void setShapeRotation(qreal degrees);
+    qreal selectionRotation() const {
+        return selectionRotation_;
+    }
+    void setSelectionRotation(qreal degrees);
     Q_INVOKABLE void resizeCanvas(int x, int y, int width, int height);
     bool smartGuides() const {
         return smartGuides_;
@@ -231,6 +244,9 @@ class Editor : public QObject {
     bool canRedo() const {
         return document.canRedo() && !previewActive();
     }
+    int maxImageDimension() const {
+        return openpaint::Document::maxDimension;
+    }
     QSize imageSize() const {
         return document.image().size();
     }
@@ -238,7 +254,16 @@ class Editor : public QObject {
         return document.image();
     }
     QImage displayImage() const {
-        return document.composite(textActive_ && !hasSelection() && !needsProject());
+        return document.composite(textActive_ && !rasterTextPreview());
+    }
+    void drawDisplayRegion(QPainter& painter, QRectF target, QRect source) const {
+        document.drawRegion(painter, target, source, textActive_ && !rasterTextPreview());
+    }
+    QColor compositeColor(QPoint point) const {
+        return document.compositeColor(point);
+    }
+    bool rasterTextPreview() const {
+        return hasSelection() || needsProject() || textBorderStyle >= 0;
     }
     bool hasSelection() const {
         return !selection().isEmpty();
@@ -260,8 +285,12 @@ class Editor : public QObject {
     Q_INVOKABLE bool copySelection();
     Q_INVOKABLE bool copyVisibleLayers();
     Q_INVOKABLE void cutSelection();
-    Q_INVOKABLE void pasteClipboard();
-    bool pasteImage(const QImage& image);
+    Q_INVOKABLE void pasteClipboard(QPoint origin = {}, bool newLayer = false);
+    bool pasteImage(const QImage& image, QPoint origin = {}, bool newLayer = false);
+    bool pasteScreenshot(const QImage& image, QPoint origin, bool newLayer);
+    quint64 documentRevision() const {
+        return document.revision();
+    }
     Q_INVOKABLE void moveFloating(int x, int y);
     void nudgeSelection(int dx, int dy);
     bool canSelect() const {
@@ -340,6 +369,7 @@ class Editor : public QObject {
     Q_INVOKABLE bool loadBrushPreset(const QString& name);
     Q_INVOKABLE bool removeBrushPreset(const QString& name);
     bool gradientRadial = false;
+    bool gradientConnectedOnly = true;
     bool gradientActive() const {
         return gradientActive_;
     }
@@ -364,6 +394,8 @@ class Editor : public QObject {
     int shapeKind = 0, curveBend1 = 30, curveBend2 = -30;
     QString textFamily = QStringLiteral("Sans Serif");
     int textSize = 20, textAlignment = 0;
+    int textBorderStyle = -1, textBorderWidth = 1;
+    QColor textBorderColor = Qt::black;
     bool textBold = false, textItalic = false, textUnderline = false, textStrikeout = false,
          textBackground = false;
   signals:
@@ -400,14 +432,20 @@ class Editor : public QObject {
     bool transforming_ = false, transformSelection_ = false, transformFromFloating_ = false;
     QPoint transformPosition_;
     void refreshShape();
+    void appendShapePoint(QPointF point);
     void applyGradient();
     bool gradientActive_ = false;
     QPointF gradientStart_, gradientEnd_;
     void refreshText();
+    bool startImagePaste(const QImage& source, QPoint origin, bool newLayer, bool allowColorKey);
+    bool finishDocumentPreview();
     bool startCopy(bool cut, bool merged = false);
     void finishCopy();
     QFutureWatcher<QByteArray> copyWatcher_;
     bool cutAfterCopy_ = false, clipboardBusy_ = false;
+    QPoint pasteOrigin_;
+    bool pasteNewLayer_ = false;
+    quint64 pasteRevision_ = 0;
     void startColorSelection(QPoint seed);
     void finishColorSelection();
     QFutureWatcher<openpaint::ColorSelectionResult> colorSelectionWatcher_;
@@ -415,8 +453,18 @@ class Editor : public QObject {
     void finishSelection();
     QPolygon selectionPoints_;
     void beginMove(QPoint point);
+    bool beginSelectionTransform();
+    void transformFloating(const QTransform& adjustment, qreal degrees);
+    void resetSelectionTransform();
+    QImage selectionTransformSource_;
+    qint64 liftedRasterKey_ = 0;
+    QRegion selectionTransformMask_;
+    QTransform selectionPose_;
+    qreal selectionRotation_ = 0;
+    std::optional<QPoint> selectionDragStart_;
     void refreshFloating();
     bool floatingActive_ = false, floatingMove_ = false, floatingDragging_ = false;
+    bool floatingAllowsColorKey_ = true;
     QImage floatingImage_, floatingComposite_;
     QRgb floatingColorKey_ = 0;
     bool floatingTransparent_ = false;
@@ -439,12 +487,15 @@ class Editor : public QObject {
     QList<QPointF> shapePoints_;
     QTransform shapeTransform_;
     qreal shapeRotation_ = 0;
+    std::optional<QPointF> shapeDragStart_;
+    QPointF shapeDragOrigin_;
+    bool appendPointOnRelease_ = false;
     bool shapeActive_ = false, shapeSecondary_ = false, shapeInputBlocked_ = false;
     Tool tool_ = Tool::Pencil;
     bool exporting_ = false;
     bool busy_ = false, loading_ = false, filling_ = false, pasting_ = false;
     QFutureWatcher<openpaint::FillResult> fillWatcher_;
-    quint64 fillRevision_ = 0;
+    quint64 fillRevision_ = 0, fillLayerId_ = 0;
     QUrl fileUrl_;
     QString error_, notice_, sourceName_;
     QFutureWatcher<openpaint::ImageResult> watcher_;

@@ -8,6 +8,7 @@
 #include <QPainter>
 #include <QSaveFile>
 #include <QSet>
+#include <QTemporaryFile>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <archive.h>
@@ -17,7 +18,8 @@
 namespace openpaint {
 namespace {
 const QString layerNamespace = QStringLiteral("https://openpaint.app/ns/layers/1");
-constexpr qint64 archiveLimit = 128 * 1024 * 1024;
+// Layers and the merged preview can each be a full, incompressible PNG.
+constexpr qint64 archiveLimit = Document::maxLayerBytes + maxEncodedImageBytes;
 bool cancelled(const Cancellation& token) {
     return token && token->load();
 }
@@ -115,7 +117,15 @@ ImageResult saveOra(const QString& path, const Layers& layers, const Cancellatio
             }
         }
         const auto name = QStringLiteral("data/layer%1.png").arg(i);
+        const auto occupied = layer.contentBounds();
+        // OpenRaster accepts offset layer PNGs. Represent an empty layer with
+        // one transparent pixel so every exported layer has a valid image.
+        const QRect bounds = occupied.isEmpty() ? QRect(0, 0, 1, 1) : occupied;
         x.writeStartElement("layer");
+        if (!bounds.topLeft().isNull()) {
+            x.writeAttribute("x", QString::number(bounds.x()));
+            x.writeAttribute("y", QString::number(bounds.y()));
+        }
         x.writeAttribute("name", layer.name);
         x.writeAttribute("src", name);
         x.writeAttribute("opacity", QString::number(layer.opacity, 'g', 17));
@@ -126,7 +136,8 @@ ImageResult saveOra(const QString& path, const Layers& layers, const Cancellatio
                          layer.positionLocked ? "true" : "false");
         x.writeAttribute(layerNamespace, "alpha-locked", layer.alphaLocked ? "true" : "false");
         x.writeEndElement();
-        ok = entry(name.toUtf8().constData(), png(layer.pixels));
+        ok = entry(name.toUtf8().constData(),
+                   png(bounds == layer.pixels.rect() ? layer.pixels : layer.pixels.copy(bounds)));
     }
     if (!openGroup.isEmpty())
         x.writeEndElement();
@@ -164,16 +175,35 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > archiveLimit)
         return error();
-    const auto bytes = file.read(archiveLimit + 1);
-    if (bytes.size() > archiveLimit || file.error() != QFileDevice::NoError)
-        return error();
     std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(),
                                                                   archive_read_free);
     archive_read_support_format_zip(reader.get());
-    if (archive_read_open_memory(reader.get(), bytes.constData(), size_t(bytes.size())) !=
-        ARCHIVE_OK)
+    if (archive_read_open_fd(reader.get(), file.handle(), 65536) != ARCHIVE_OK)
         return error();
-    QMap<QString, QByteArray> files;
+    struct Entry {
+        QByteArray data;
+        qint64 offset = 0;
+        qint64 size = 0;
+    };
+    QMap<QString, Entry> files;
+    // Small projects stay in memory. Larger archives stream through a private
+    // temporary file; arbitrary archive names never become filesystem paths.
+    QTemporaryFile spool;
+    const bool useSpool = file.size() > 32 * 1024 * 1024;
+    if (useSpool && !spool.open())
+        return {{},
+                QCoreApplication::translate("OraIo",
+                                            "Not enough temporary storage to open the project.")};
+    auto readEntry = [&](const QString& name) -> QByteArray {
+        const auto it = files.constFind(name);
+        if (it == files.cend())
+            return {};
+        if (it->offset < 0)
+            return it->data;
+        if (!spool.seek(it->offset))
+            return {};
+        return spool.read(it->size);
+    };
     qint64 total = 0;
     int count = 0;
     archive_entry* e = nullptr;
@@ -183,8 +213,8 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
             return {{}, {}, true};
         const auto name = QString::fromUtf8(archive_entry_pathname(e));
         const auto size = archive_entry_size(e);
-        if (++count > 80 || size < 0 || size > 160 * 1024 * 1024 || archive_entry_is_encrypted(e) ||
-            archive_entry_symlink(e) || archive_entry_hardlink(e))
+        if (++count > 80 || size < 0 || size > maxEncodedImageBytes ||
+            archive_entry_is_encrypted(e) || archive_entry_symlink(e) || archive_entry_hardlink(e))
             return error();
         if (archive_entry_filetype(e) == AE_IFDIR) {
             if (!safePath(name.endsWith('/') ? name.chopped(1) : name) || size != 0)
@@ -194,29 +224,44 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
         if (!safePath(name) || archive_entry_filetype(e) != AE_IFREG || files.contains(name))
             return error();
         total += size;
-        if (total > archiveLimit || total > qMax<qint64>(1024 * 1024, bytes.size() * 200))
+        if (total > archiveLimit || total > qMax<qint64>(1024 * 1024, file.size() * 200))
             return error();
-        QByteArray data;
-        data.resize(size);
+        if ((name == "stack.xml" && size > 65536) || (name == "mimetype" && size > 64))
+            return error();
+        const bool spill = useSpool || total > 32 * 1024 * 1024;
+        if (spill && !spool.isOpen() && !spool.open())
+            return error();
+        Entry entry{{}, spill ? spool.pos() : -1, size};
+        if (!spill)
+            entry.data.reserve(size);
+        char chunk[65536];
         qint64 read = 0;
         while (read < size) {
             if (cancelled(token))
                 return {{}, {}, true};
-            const auto n = archive_read_data(reader.get(), data.data() + read,
-                                             size_t(qMin<qint64>(size - read, 65536)));
+            const auto n = archive_read_data(reader.get(), chunk,
+                                             size_t(qMin<qint64>(size - read, sizeof(chunk))));
             if (n <= 0)
                 return error();
+            if (spill) {
+                if (spool.write(chunk, n) != n)
+                    return {{},
+                            QCoreApplication::translate(
+                                "OraIo", "Not enough temporary storage to open the project.")};
+            } else {
+                entry.data.append(chunk, n);
+            }
             read += n;
         }
         char extra;
         if (archive_read_data(reader.get(), &extra, 1) != 0)
             return error();
-        files.insert(name, std::move(data));
+        files.insert(name, std::move(entry));
     }
-    if (status != ARCHIVE_EOF || files.value("mimetype") != "image/openraster" ||
-        !files.contains("stack.xml") || files.value("stack.xml").size() > 65536)
+    if (status != ARCHIVE_EOF || readEntry("mimetype") != "image/openraster" ||
+        !files.contains("stack.xml"))
         return error();
-    QXmlStreamReader x(files.value("stack.xml"));
+    QXmlStreamReader x(readEntry("stack.xml"));
     Layers layers;
     QSize canvas;
     int depth = 0;
@@ -277,7 +322,7 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
                    x.name() == "layer") {
             if (layers.size() >= 32 ||
                 qint64(canvas.width()) * canvas.height() * 4 * qint64(layers.size() + 1) >
-                    128 * 1024 * 1024)
+                    Document::maxLayerBytes)
                 return error();
             const auto src = a.value("src").toString();
             BlendMode blend = BlendMode::Normal;
@@ -313,25 +358,31 @@ ImageResult loadOra(const QString& path, const Cancellation& token) {
                 if (!valid)
                     return error();
             }
-            if (std::abs(qint64(dx)) > 16384 || std::abs(qint64(dy)) > 16384)
+            if (std::abs(qint64(dx)) > Document::maxDimension ||
+                std::abs(qint64(dy)) > Document::maxDimension)
                 return error();
             const auto name = a.value("name").toString();
             if (name.size() > 128)
                 return error();
-            auto decoded = decodePng(files.value(src), token);
+            auto decoded = decodePng(readEntry(src), token);
             if (!decoded.ok() || decoded.image.isNull())
                 return decoded.ok() ? error() : decoded;
             // Reject off-canvas pixels rather than silently losing editable content.
             if (!QRect(QPoint(), canvas).contains(QRect(QPoint(dx, dy), decoded.image.size())))
                 return error();
-            QImage pixels(canvas, QImage::Format_ARGB32_Premultiplied);
-            pixels.fill(Qt::transparent);
-            pixels.setColorSpace(QColorSpace::SRgb);
-            {
-                QPainter p(&pixels);
-                p.drawImage(dx, dy, decoded.image);
+            const QRect decodedBounds({dx, dy}, decoded.image.size());
+            QImage pixels;
+            if (decoded.image.size() == canvas) {
+                pixels = std::move(decoded.image);
+            } else {
+                pixels = Document::transparentRaster(canvas);
+                if (pixels.isNull())
+                    return error();
+                QPainter painter(&pixels);
+                painter.drawImage(dx, dy, decoded.image);
             }
             Layer layer{quint64(layers.size() + 1), name, pixels, visibility != "hidden", opacity};
+            layer.recordBounds(decodedBounds);
             layer.blendMode = blend;
             layer.pixelsLocked = locks[0];
             layer.positionLocked = locks[1];

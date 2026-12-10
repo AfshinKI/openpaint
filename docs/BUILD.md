@@ -26,7 +26,7 @@ From the repository root, install system prerequisites:
 ```sh
 sudo apt-get update
 sudo apt-get install -y g++-13 cmake ninja-build python3-venv \
-  libarchive-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0
+  libarchive-dev pkg-config libpipewire-0.3-dev libwayland-dev libxcb1-dev zlib1g-dev libcups2-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0
 ```
 
 Install development tools and Qt in the ignored build directory:
@@ -120,6 +120,10 @@ for scale in 1 1.25 1.5 2; do
 done
 ```
 
+The isolated screenshot tests also use `libxtst6` to send mouse events to the
+private display. CI exercises the live outline on bare Xvfb and with the
+`xcompmgr` compositor, including a 200% scale run.
+
 The GCC Debug CI lane uses this same matrix. It checks Qt's X11 input/rendering
 path in isolation, not desktop integration or physical input latency. The `canvas`
 CTest suite separately covers event-level gesture lifetime and edge coordinates.
@@ -169,7 +173,8 @@ opens supported images/projects, Ctrl+S saves and Ctrl+Shift+S chooses another d
 On macOS, use the platform Command shortcuts. Unsaved
 New/Open/Close offers Save, Discard and Cancel. Failed saves keep the drawing open.
 
-Static PNG, JPEG, BMP and WebP imports have a 32 MP limit. Source metadata is
+On the 3.1 branch, image dimensions can reach 100 million pixels in total
+and 32,767 pixels per side, subject to the codec and available memory. Source metadata is
 removed, colors normalize to sRGB and JPEG/PNG/WebP EXIF orientation is applied.
 Animated PNG/WebP and BMP V4/V5 color headers are rejected. Flat drawings save as
 PNG; documents requiring layer structure/properties save as OpenRaster (.ora).

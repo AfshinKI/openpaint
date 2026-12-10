@@ -1,27 +1,26 @@
 ## New in {VERSION}
 
-- Solid, dash, dot, dash-dot and dash-dot-dot shape outlines have visual icons.
-- Brushes gain hardness, spacing, flow, stabilization and up to 32 locally saved
-  presets. Linear and radial gradients follow a dragged direction or radius.
-- Round and square erasers show their footprint at the pointer and a centered
-  size-slider preview. Paper white and Transparent remain independent choices.
-- Layers gain Normal, Multiply, Screen, Overlay, Darken and Lighten blending,
-  named pass-through groups, and pixel, position and alpha locks. Supported
-  properties persist in OpenRaster projects with undo/redo.
-- A canvas grid and navigator thumbnail help position detailed work. Shared
-  raster history accounting reduces redundant memory charges on larger documents;
-  existing image and memory limits remain in place.
-- Print and print preview fit the visible image to one page without changing the
-  document. PDF export produces a single raster page at 96 dpi.
-- Import/export single-image TIFF and ICO; ICO export supports up to 256×256 pixels
-  without automatic scaling. Import a restricted static SVG subset as pixels.
-  Export true one-bit black/white PNG or BMP with thresholding and no dithering.
-- Remove plain, edge-connected backgrounds locally with adjustable tolerance,
-  cancellation and undo. This uses perimeter color, without an AI model or
-  person/object recognition.
-- Windows x64 now has a per-user installer and portable ZIP. Eligible stable v3
-  installations on Linux, Windows and macOS can stage automatic updates for the
-  next launch without restarting open artwork.
+- **Screenshot** in the Image toolbar captures an area, one monitor by thumbnail,
+  or all monitors. Paste into the drawing, add a new layer and open Layers, or
+  copy to the clipboard. Ctrl+C copies the selected area and pastes it into
+  the drawing. OpenPaint creates no screenshot file automatically.
+- On Wayland, choose which monitors to share in the system permission dialog.
+  Where the desktop cannot display a drag outline, the toolbar accepts exact
+  area coordinates.
+- Paste a Windows snip or another clipboard image at the upper-left corner of
+  the visible canvas. **Paste as New Layer** keeps the pasted pixels separate.
+  The canvas grows to fit, and one Undo reverses the committed paste and growth.
+- Edit images up to 100 megapixels with a maximum of 32,767 pixels per side.
+  Add a transparent layer to a large image or use **Replace Matching Color**
+  across disconnected areas. Layer and history memory budgets still apply.
+- Linear and radial gradients fill the connected area under the starting
+  pixel. Choose the whole layer or selection when you want a broader gradient.
+- Brush strokes follow the pointer more smoothly. Brush Settings shows a live
+  stroke sample using the current tip and settings.
+- Drag selected pixels and active shapes from where you grab them. Rotate a
+  selection with its handle or enter an exact angle in Selection Options.
+- Text boxes start with no border. The text toolbar offers line samples for
+  solid, dashed, dotted and mixed patterns, plus border width and color.
 
 ## Downloads
 
@@ -57,8 +56,7 @@ stable updates automatically for recognized user-owned Linux portable folders,
 Windows portable/per-user installations and eligible user-owned macOS bundles.
 Updates use GitHub HTTPS metadata, exact byte counts and SHA-256 checks, then
 activate on a later launch with startup rollback. Running artwork is never saved,
-discarded or restarted by the updater. A future public v3-to-newer upgrade is
-separate from the generated lifecycle tests used for this release.
+discarded or restarted by the updater.
 
 Linux system packages and Flatpak retain their package-manager/manual workflow.
 Shared, unsafe or read-only locations and development builds do not self-update.

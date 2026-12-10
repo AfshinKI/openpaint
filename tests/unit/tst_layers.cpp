@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/Editor.h"
+#include "io/ImageIo.h"
 #include "io/OraIo.h"
+#include "tools/Fill.h"
 #include <QBuffer>
 #include <QColorSpace>
 #include <QFile>
@@ -41,6 +43,154 @@ class LayersTest : public QObject {
         archive_write_free(a);
     }
   private slots:
+    void streamedProjectRoundTrip() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QImage image(2500, 2500, QImage::Format_ARGB32_Premultiplied);
+        image.setColorSpace(QColorSpace::SRgb);
+        quint32 random = 42;
+        for (int y = 0; y < image.height(); ++y) {
+            auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                random ^= random << 13;
+                random ^= random >> 17;
+                random ^= random << 5;
+                row[x] = 0xff000000u | (random & 0xffffffu);
+            }
+        }
+        const QString path = dir.filePath("texture.ora");
+        QVERIFY(saveOra(path, {{1, "Background", image}}).ok());
+        QVERIFY(QFileInfo(path).size() > 32LL * 1024 * 1024);
+        const auto result = loadOra(path);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.layers.size(), size_t(1));
+        QCOMPARE(result.layers.front().pixels, image);
+    }
+
+    void largePhotoWorkflow_data() {
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("24-megapixels") << QSize(6000, 4000);
+        // Exercise release-sized fixtures on demand; the ordinary CI row hits
+        // the same layer, delta and codec branches at a smaller memory cost.
+        if (qEnvironmentVariableIsSet("OPENPAINT_LARGE_FIXTURES")) {
+            QTest::newRow("100-megapixels") << QSize(10000, 10000);
+            QTest::newRow("panorama") << QSize(24000, 4000);
+        }
+    }
+    void largeJpegImport_data() {
+        largePhotoWorkflow_data();
+    }
+    void largeJpegImport() {
+        QFETCH(QSize, size);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("generated.jpg");
+        {
+            QImage image(size, QImage::Format_RGB32);
+            QVERIFY(!image.isNull());
+            image.fill(QColor(20, 100, 220));
+            QVERIFY(image.save(path, "jpeg"));
+        }
+        const auto opened = loadImage(path);
+        QVERIFY2(opened.ok(), qPrintable(opened.error));
+        QCOMPARE(opened.image.size(), size);
+        const auto color = opened.image.pixelColor(size.width() - 1, size.height() - 1);
+        QVERIFY(std::abs(color.blue() - 220) < 4);
+        QCOMPARE(color.alpha(), 255);
+    }
+    void largePhotoWorkflow() {
+        QFETCH(QSize, size);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto token = std::make_shared<std::atomic_bool>(false);
+        const auto png = dir.filePath("generated.png"), ora = dir.filePath("generated.ora");
+        const QPoint mark(size.width() - 30, size.height() - 30);
+        QElapsedTimer timer;
+        timer.start();
+        {
+            QImage source(size, QImage::Format_ARGB32_Premultiplied);
+            QVERIFY(!source.isNull());
+            source.fill(Qt::white);
+            source.setColorSpace(QColorSpace::SRgb);
+            source.setPixelColor(0, 0, Qt::red);
+            source.setPixelColor(mark, Qt::red);
+            // Include a repeatable textured swatch; the fixture stays redistributable.
+            for (int y = 10; y < 138; ++y)
+                for (int x = 10; x < 138; ++x)
+                    source.setPixelColor(
+                        x, y, QColor((x * y) % 231, (x + 3 * y) % 231, (x * x + y) % 231));
+            QVERIFY(savePng(png, source).ok());
+        }
+        {
+            LayerEditor e;
+            {
+                auto loaded = loadImage(png);
+                QVERIFY2(loaded.ok(), qPrintable(loaded.error));
+                QCOMPARE(loaded.image.size(), size);
+                QVERIFY(e.document.reset(loaded.image));
+            }
+            {
+                QCOMPARE(e.image().pixelColor(mark), QColor(Qt::red));
+                QCOMPARE(e.document.historyBudget(), Document::defaultHistoryBudget);
+                auto fill = fillRegion(e.image(), mark, Qt::blue, 0, token, {}, false, 100, true);
+                QVERIFY(!fill.failed);
+                QCOMPARE(fill.rect, QRect(QPoint(), mark));
+                auto sparse = prepareFillHistory(e.image(), std::move(fill),
+                                                 e.document.historyBudget(), false, token.get());
+                QVERIFY(!sparse.historyExceeded);
+                QVERIFY(sparse.delta);
+                QVERIFY(!e.document.applyWorkerDelta(sparse.image, sparse.delta,
+                                                     e.document.revision() + 1));
+                QVERIFY(
+                    e.document.applyWorkerDelta(sparse.image, sparse.delta, e.document.revision()));
+            }
+            QCOMPARE(e.image().pixelColor(0, 0), QColor(Qt::blue));
+            QVERIFY(e.document.undo());
+            QCOMPARE(e.image().pixelColor(mark), QColor(Qt::red));
+            QVERIFY(e.document.redo());
+            QCOMPARE(e.image().pixelColor(mark), QColor(Qt::blue));
+        }
+        {
+            LayerEditor e;
+            {
+                auto loaded = loadImage(png);
+                QVERIFY2(loaded.ok(), qPrintable(loaded.error));
+                QVERIFY(e.document.reset(loaded.image));
+            }
+            e.setTool(Editor::Tool::Fill);
+            e.primary = Qt::green;
+            e.fillAllMatching = true;
+            e.begin({4, 4}, false);
+            QVERIFY(e.filling());
+            QTRY_VERIFY_WITH_TIMEOUT(!e.busy(), 90000);
+            QVERIFY2(e.error().isEmpty(), qPrintable(e.error()));
+            QCOMPARE(e.image().pixelColor(mark), QColor(Qt::red));
+            QCOMPARE(e.image().pixelColor(3, 4), QColor(Qt::green));
+            QVERIFY(e.document.undo());
+            QCOMPARE(e.image().pixelColor(3, 4), QColor(Qt::white));
+            QVERIFY(e.enableLayers());
+            QCOMPARE(e.layers().size(), 2);
+            QVERIFY(e.document.beginStroke(mark, Qt::blue, 6));
+            QVERIFY(e.document.commitStroke());
+            QVERIFY(e.document.undo());
+            QCOMPARE(e.image().pixelColor(mark), QColor(Qt::transparent));
+            QVERIFY(e.document.redo());
+            QCOMPARE(e.image().pixelColor(mark), QColor(Qt::blue));
+            QVERIFY(e.document.setLayerVisible(false));
+            QVERIFY(e.document.undo());
+            auto saved = saveOra(ora, e.document.layers());
+            QVERIFY2(saved.ok(), qPrintable(saved.error));
+        }
+        const auto opened = loadOra(ora);
+        QVERIFY2(opened.ok(), qPrintable(opened.error));
+        QCOMPARE(opened.layers.size(), size_t(2));
+        QCOMPARE(opened.layers.front().pixels.size(), size);
+        QCOMPARE(opened.layers.front().pixels.pixelColor(mark), QColor(Qt::red));
+        QCOMPARE(opened.layers.back().pixels.pixelColor(mark), QColor(Qt::blue));
+        QCOMPARE(opened.layers.back().pixels.pixelColor(0, 0), QColor(Qt::transparent));
+        qInfo("Generated %d x %d PNG / fill / undo / layers / ORA workflow: %lld ms", size.width(),
+              size.height(), timer.elapsed());
+    }
     void panelInitializationAndPinnedBackground() {
         LayerEditor e;
         const auto original = e.image();
@@ -331,10 +481,19 @@ class LayersTest : public QObject {
         QVERIFY(d.historyBytes() <= 12 * 1024 * 1024);
     }
     void limitsAndSavedRevision() {
-        Document d({12, 8}, 800);
+        Document d({12, 8}, 1); // Even a compact layer metadata command cannot fit.
         QVERIFY(!d.addLayer());
         QVERIFY(!d.dirty());
         QCOMPARE(d.layers().size(), size_t(1));
+        LayerEditor limited;
+        limited.document = Document({12, 8}, 1);
+        QSignalSpy errors(&limited, &Editor::errorChanged);
+        QVERIFY(limited.enableLayers());
+        QCOMPARE(errors.size(), 1);
+        QCOMPARE(limited.layers().size(), 1);
+        QVERIFY(limited.enableLayers());
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(!limited.dirty());
         Document normal({12, 8});
         QVERIFY(!normal.setLayerOpacity(std::numeric_limits<double>::quiet_NaN()));
         QVERIFY(!normal.renameLayer(QString(129, 'a')));
@@ -501,9 +660,13 @@ class LayersTest : public QObject {
         std::sort(times.begin(), times.end());
         qInfo("Eight-layer 2048px CPU composition: p50 %.2f ms; p95 %.2f ms (30 samples)",
               times[14], times[28]);
-        auto excessive = layers;
-        excessive.push_back(layers.back());
-        QVERIFY(!Document::validLayers(excessive));
+        // Logical capacity counts the full stack even when its rasters share
+        // demand-zero storage and can detach later.
+        Layer large{1, "Large", Document::transparentRaster({4096, 4096})};
+        Layers bounded(12, large);
+        QVERIFY(Document::validLayers(bounded)); // 768 MiB
+        bounded.push_back(large);
+        QVERIFY(!Document::validLayers(bounded)); // 832 MiB
     }
     void malformedProjects() {
         QTemporaryDir dir;

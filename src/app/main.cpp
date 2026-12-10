@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/Editor.h"
 #include "platform/AppInfo.h"
+#include "platform/ScreenCapture.h"
 #include "platform/WindowStartup.h"
 #include "updates/MacUpdate.h"
 #include "updates/PortableUpdate.h"
@@ -40,6 +41,9 @@ class FinderOpenEvents : public QObject {
 #endif
 
 int main(int argc, char* argv[]) {
+#ifdef Q_OS_LINUX
+    openpaint::configurePortableCaptureRuntime();
+#endif
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
     if (!PortableUpdate::initializeProcess() || !WindowsUpdate::initializeProcess() ||
         !MacUpdate::initializeProcess())
@@ -65,6 +69,11 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption rollbackOption("rollback-update",
                                             "Roll back an unconfirmed portable update.", "slot");
     parser.addOption(rollbackOption);
+#ifdef Q_OS_LINUX
+    QCommandLineOption screenshotPicker(QStringLiteral("openpaint-screenshot-picker"));
+    screenshotPicker.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOption(screenshotPicker);
+#endif
     parser.addPositionalArgument(QStringLiteral("image"),
                                  QCoreApplication::translate("main", "One local image to open."),
                                  QStringLiteral("[image]"));
@@ -84,6 +93,18 @@ int main(int argc, char* argv[]) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+#ifdef Q_OS_LINUX
+    if (parser.isSet(screenshotPicker)) {
+        if (app.platformName() != "xcb" || !parser.positionalArguments().isEmpty())
+            return 2;
+        app.setQuitOnLastWindowClosed(false);
+        engine.setInitialProperties({{"helperMode", true},
+                                     {"editorWindow", QVariant::fromValue<QQuickWindow*>(nullptr)},
+                                     {"editor", QVariant::fromValue<Editor*>(nullptr)}});
+        engine.loadFromModule("OpenPaint", "ScreenshotTool");
+        return engine.rootObjects().isEmpty() ? 1 : app.exec();
+    }
+#endif
     engine.loadFromModule("OpenPaint", "Main");
     if (!engine.rootObjects().isEmpty()) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {

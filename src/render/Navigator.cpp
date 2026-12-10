@@ -47,7 +47,7 @@ void Navigator::paint(QPainter* painter) {
         return;
     painter->fillRect(box, Qt::white);
     painter->setRenderHint(QPainter::SmoothPixmapTransform);
-    painter->drawImage(box, canvas_->editor()->displayImage());
+    canvas_->paintArtwork(*painter, box, boundingRect());
     const qreal scale = box.width() / canvas_->editor()->imageSize().width();
     const QRectF viewport(canvas_->toDocument({0, 0}),
                           canvas_->toDocument({canvas_->width(), canvas_->height()}));

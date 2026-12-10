@@ -14,8 +14,8 @@ These documents are implementation contracts. Plans describe intended behavior;
 | First executable implementation plan | [M1 foundation](plans/0001-foundation.md) |
 | M1 completion evidence and performance baseline | [M1 closure](plans/0009-m1-closure.md) |
 | Testing and release gates | [Quality](QUALITY.md) |
-| Linux/macOS installation and removal | [Install guide](INSTALL.md) |
-| Current release and platform evidence | [v2 release plan](plans/0062-macos-v2-release.md) |
+| Linux, macOS and Windows installation and removal | [Install guide](INSTALL.md) |
+| Current release and platform evidence | [Published releases](https://github.com/AfshinKI/openpaint/releases/latest) and [release evidence](RELEASES.md) |
 | Intermediate changes and superseded decisions | [Release progression](ROADMAP.md#release-progression) |
 | Historical alpha ribbon/color polish | [Eight-step UI plan](plans/0028-alpha-ui-polish.md) |
 | M2 completion and release validation | [Alpha release plan](plans/0027-alpha-release.md) |

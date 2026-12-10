@@ -44,15 +44,34 @@ Keep plain copy, rounded controls and soft translucent surfaces; preserve contra
 and visible keyboard focus. App screenshots remain real captures, not mockups.
 A matching version number is not proof of accurate images: inspect every capture.
 
-## v3 release preview
+## Previous 3.0 gallery
 
-The page uses 23 v3.0.0 captures from source
+The 3.0 page used 23 captures from source
 `6d1b1954449d1c466402df570d692ba999b55f5d`; see [image provenance](../docs/assets/README.md).
 The screenshots show the final eraser controls, brush/layer settings and supported
 formats with generated artwork. Windows has installer and portable guidance.
-Final native checks and stable publication remain recorded in
-[the v3 release plan](../docs/plans/0088-version-3.md).
+The [3.0.0 release](https://github.com/AfshinKI/openpaint/releases/tag/v3.0.0)
+published the platform downloads.
 
 The staged page was visually checked at 1440×1000 and 390×844, including the
 Windows download guidance and keyboard-operated Updates FAQ. No horizontal
 overflow, broken loaded images or invalid internal anchors were found.
+
+## 3.1 gallery
+
+The 3.1 preview shows the live brush sample, selection rotation, caption border,
+Paste as New Layer and a connected radial fill. The gradient example changes
+only the sun in the layered landscape. The download buttons continue to use
+GitHub's latest stable release. [Capture provenance](../docs/assets/README.md)
+
+The screenshot section shows the standalone live capture toolbar in both themes
+(555 × 92), with Canvas selected and Copy to clipboard off. The 1600 × 1200
+area preview stages the real toolbar and the draggable outline over a generated
+landscape. The toolbar and selection appear together when the tool opens.
+The 555 × 180 monitor chooser shows two small screen previews. The mountain
+landscape and sailboat are generated fixtures for two different displays.
+
+The 1440 × 1000 desktop and 390 × 844 mobile previews were visually checked in
+Chromium. Both layouts fit the viewport, all screenshots loaded, in-page links
+resolved and the FAQ opened with Enter. The build and the release-manifest
+regression test passed. Public deployment verification follows publication.

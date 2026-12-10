@@ -15,6 +15,7 @@
 #include <QSvgRenderer>
 #include <QXmlStreamReader>
 #include <QtEndian>
+#include <cstdlib>
 
 namespace openpaint {
 namespace {
@@ -28,7 +29,7 @@ class EncodedBuffer : public QBuffer {
 
   protected:
     qint64 writeData(const char* data, qint64 size) override {
-        if (size < 0 || pos() > 128 * 1024 * 1024 - size) {
+        if (size < 0 || pos() > maxEncodedImageBytes - size) {
             exceeded = true;
             return -1;
         }
@@ -265,16 +266,16 @@ ImageResult loadImage(const QString& path, const Cancellation& token) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return {{}, tr("Cannot open this image file.")};
-    if (file.size() > 128 * 1024 * 1024)
-        return {{}, tr("The image exceeds the 128 MiB encoded limit.")};
-    auto bytes = file.readAll();
-    if (bytes.size() != file.size())
-        return {{}, tr("The image could not be read completely.")};
-    if (bytes.startsWith(QByteArray::fromHex("89504e470d0a1a0a"))) {
-        auto result = decodePng(bytes, token);
+    if (file.size() > maxEncodedImageBytes)
+        return {{}, tr("The image exceeds the 448 MiB encoded limit.")};
+    if (file.peek(8) == QByteArray::fromHex("89504e470d0a1a0a")) {
+        auto result = loadPng(path, token);
         result.format = "png";
         return result;
     }
+    auto bytes = file.readAll();
+    if (bytes.size() != file.size())
+        return {{}, tr("The image could not be read completely.")};
     if (bytes.trimmed().startsWith('<') || bytes.startsWith(QByteArray::fromHex("efbbbf")))
         return decodeSvg(bytes, token);
     QByteArray format;
@@ -301,6 +302,25 @@ ImageResult loadImage(const QString& path, const Cancellation& token) {
         // Qt does not normalize calibrated/embedded/linked BMP color profiles.
         if (qFromLittleEndian<quint32>(bytes.constData() + 14) >= 108)
             return {{}, tr("BMP V4/V5 color headers are not supported. Convert to PNG first.")};
+        // Some Qt BMP readers return a partial raster for truncated pixel
+        // rows. Verify the declared uncompressed storage before decoding.
+        const auto headerSize = qFromLittleEndian<quint32>(bytes.constData() + 14);
+        const auto pixelOffset = qFromLittleEndian<quint32>(bytes.constData() + 10);
+        if (headerSize >= 40) {
+            if (bytes.size() < 54 || quint64(14) + headerSize > pixelOffset)
+                return {{}, tr("The BMP header is truncated.")};
+            const auto width = qFromLittleEndian<qint32>(bytes.constData() + 18);
+            const auto rows = std::abs(qint64(qFromLittleEndian<qint32>(bytes.constData() + 22)));
+            const auto depth = qFromLittleEndian<quint16>(bytes.constData() + 28);
+            const auto compression = qFromLittleEndian<quint32>(bytes.constData() + 30);
+            if (width <= 0 || width > Document::maxDimension || rows > Document::maxDimension)
+                return {{}, tr("The BMP dimensions exceed the image limits.")};
+            if (compression == 0 || compression == 3 || compression == 6) {
+                const qint64 stride = ((qint64(width) * depth + 31) / 32) * 4;
+                if (rows * stride > bytes.size() - pixelOffset)
+                    return {{}, tr("The BMP pixel data is truncated.")};
+            }
+        }
         format = "bmp";
     } else if (bytes.startsWith(QByteArray::fromHex("49492a00")) ||
                bytes.startsWith(QByteArray::fromHex("4d4d002a"))) {
@@ -319,6 +339,7 @@ ImageResult loadImage(const QString& path, const Cancellation& token) {
         return {{}, {}, true};
     QBuffer buffer(&bytes);
     buffer.open(QIODevice::ReadOnly);
+    configureImageReaderBudget();
     QImageReader reader(&buffer, format);
     reader.setDecideFormatFromContent(false);
     reader.setAutoTransform(true);
@@ -329,7 +350,7 @@ ImageResult loadImage(const QString& path, const Cancellation& token) {
     if (format == "ico" && (reader.size().width() > 256 || reader.size().height() > 256))
         return {{}, tr("ICO images must be at most 256 pixels per side.")};
     if (!Document::validSize(reader.size()))
-        return {{}, tr("Image exceeds the limit: 16,384 pixels per side and 32 million pixels.")};
+        return {{}, tr("Image exceeds the limit: 32,767 pixels per side and 100 million pixels.")};
     auto image = reader.read();
     if (image.isNull() || !Document::validSize(image.size()))
         return {{}, tr("The image could not be decoded. The current drawing is unchanged.")};
@@ -445,8 +466,8 @@ ImageResult exportImage(const QString& path, const QImage& image, const ExportOp
             options.format == ExportFormat::WebP && options.lossless ? 100 : options.quality);
         encoded = writer.write(raster);
     }
-    if (!encoded || buffer.exceeded || bytes.size() > 128 * 1024 * 1024)
-        return {{}, tr("Export encoding failed or exceeds the 128 MiB file limit.")};
+    if (!encoded || buffer.exceeded || bytes.size() > maxEncodedImageBytes)
+        return {{}, tr("Export encoding failed or exceeds the 448 MiB file limit.")};
     if (token && token->load())
         return {{}, {}, true};
     QSaveFile file(path);

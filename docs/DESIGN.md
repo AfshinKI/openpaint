@@ -91,7 +91,7 @@ Support fractional scaling and multiple monitors; test 100%, 125%, 150%, and 200
 | Interrupted stroke | On missing initiating button, grab/focus loss, tool or viewport change, finish at the last valid sample; never bridge to a later pointer |
 | Escape | Cancel active preview/transform; otherwise dismiss the topmost transient UI |
 | Pan / zoom | Right-button drag, middle-button drag and Space+drag pan outside text entry; dragging shows a closed hand; Ctrl+wheel zooms around pointer; plain wheel scrolls |
-| Selection | Rectangle/free-form marquee, inversion, numeric bounds, select-all/deselect and undoable alpha deletion; all drawing tools clip. Move/paste previews use Enter/Escape, arrows (Shift: 10 px) or numeric position; copy/cut/paste uses PNG. Resize/skew supports selected content or the whole image. |
+| Selection | Rectangle/free-form marquee, inversion, numeric bounds, select-all/deselect and undoable alpha deletion; all drawing tools clip. Move/paste previews use Enter/Escape, arrows (Shift: 10 px) or numeric position; Copy and Cut provide PNG, and Paste also accepts native clipboard images. Resize/skew supports selected content or the whole image. |
 | Transform | Shift constrains proportions or rotation increments; numeric inputs provide keyboard precision |
 | Text | Inline editor and floating formatting toolbar below ribbon; outside-box canvas click or Ctrl+Enter commits, Escape cancels; top color is foreground and bottom is background |
 | Shape | 20-item icon palette; Shift constrains geometry, polygon clicks add vertices and Backspace removes the last; drag/release retains preview; numeric start/end and outline/fill options; Enter/Apply commits and Escape/Cancel restores original; new drawing/tool switch commits current preview; Undo cancels the preview |
@@ -223,6 +223,12 @@ transforms retain a movable Apply/Cancel preview, while whole-image commands com
 one undo step and refit when dimensions change. Resize/skew offers pixel/percent
 size, aspect lock, smooth/nearest resampling and bounded horizontal/vertical skew.
 Its local dialog draft is accepted after closing; Cancel preserves all pixels.
+
+Selected pixels and floating pastes rotate around their center. A primary-button
+drag inside a selected mask or active shape keeps the grabbed point under the
+pointer. A text box moves from its frame so its interior stays available for
+caret placement and text selection. Pasting starts at the upper-left visible
+image pixel in the current view. See the [3.1 editing plan](plans/0095-canvas-editing.md).
 
 ### Alpha floating controls and menu icons
 
@@ -463,3 +469,16 @@ their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-siz
 Pencil, brush and eyedropper cursors use the visible icon tip as their drawing or
 sampling point, with white contrast edging and no detached crosshair. The eraser
 uses its scaled footprint outline; other tool cursors retain the cross marker. Panning restores the same tool cursor.
+
+## Screenshot controls
+
+Draw a border and resize handles on the desktop. Keep glass on the compact
+toolbar so the user can inspect fine detail inside and outside the selection.
+The screenshot toolbar uses the main editor's theme, surface opacity and icon
+controls. The drawing window gives way to the toolbar and one transparent
+selection overlay per display. Area shows a movable, resizable desktop
+rectangle. Monitor shows thumbnails without visible display names and captures the display the user picks.
+All monitors starts the desktop capture directly. Ctrl+C captures the current
+area to both the drawing and the clipboard. Options sit
+beside the capture controls, including optional clipboard copying.
+[Control specification](MENUS.md#image--screenshot).

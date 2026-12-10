@@ -62,7 +62,7 @@ preserve artwork, and New/Open/Exit retain Save/Discard/Cancel handling.
 
 ## Edit
 
-The compact clipboard menu orders Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V),
+The compact clipboard menu orders Cut (Ctrl+X), Copy (Ctrl+C), Paste (Ctrl+V), Paste as New Layer,
 then a separator and Copy visible layers (Ctrl+Shift+C). Each row has its own
 clipboard-related icon. Undo/Redo remain quick actions in the top row; retaining
 accessible menu equivalents in OpenPaint is allowed.
@@ -173,7 +173,7 @@ within this session; Cancel discards the draft but not these explicit actions.
 Active shapes, ready text boxes and selections expose four small square corner
 handles with fixed 16px hit targets at every zoom level. Drag previews bounds;
 release resizes the active preview. Text reflows at its existing font size.
-Selection pixels and masks resample in the bounded worker. Repeated resizing
+Selection handles transform the pixels and mask from the original source. Repeated resizing
 commits as one undoable edit. Escape during dragging discards that drag; preview
 Cancel restores the original artwork. Focused handles support arrow keys (Shift
 for 10px). Committed raster marks must first be selected.
@@ -275,10 +275,10 @@ checkerboard backing for transparency. It hides outside the image/canvas and
 when another tool is selected. Hover does not sample into either working color
 or change artwork/history; clicking retains the existing sampling behavior.
 
-Switching tools clears selection bounds. Pending moved or pasted content is
-committed first as one undoable edit; clearing bounds adds no history entry.
-Busy transforms block tool changes. An explicit selection created while a tool
-is already active may still clip its edits until the next tool switch.
+Choosing Fill or Gradient from Selection keeps the selected area, including
+lasso holes, as a limit on the fill. Other drawing tools dismiss the selection
+on a tool change. An existing floating move or paste commits first as one edit.
+Busy transforms block tool changes.
 
 Edit colors uses a 26px multicolor circular icon with no idle square
 outline. A checkerboard option directly below selects transparent background
@@ -566,7 +566,9 @@ v2.1 ribbon sizing: Image/Tools icons use 20px glyphs within existing
 32px targets; Selection and Brushes use 24px. Other icon families keep
 their existing sizes. [Implementation and validation](plans/0066-ribbon-icon-size.md).
 
-Pasting an image larger than the canvas expands the canvas to fit without scaling.
+Paste accepts native clipboard images and PNG. Both Paste and Paste as New Layer
+start at the upper-left visible canvas pixel when invoked. A paste that extends
+past the right or bottom edge expands the canvas to fit at native resolution.
 Expansion and paste form one undo step; Escape restores the original dimensions.
 New background space uses the background/fill color; other layers stay transparent.
 
@@ -583,10 +585,18 @@ by its ZIP signature and retains project save behavior. Routine export/metadata
 notices do not open modals; failures and unsaved-work prompts remain.
 [Plan 0084](plans/0084-quiet-format-aware-saving.md).
 
-Active shapes have a rotation grip below their bounds: drag to rotate, Shift to
+Active shapes, selections and floating pastes have a rotation grip below their bounds: drag to rotate, Shift to
 snap by 15°, or focus and use Left/Right (Shift: 15°). Enter applies and Escape
 cancels. A transient C++ affine transform composes rotation/move/resize before
 rasterization, preserving one-step history. [Plan 0085](plans/0085-shape-rotation-handle.md).
+
+Selection Options also accepts angles in tenths of a degree. Drag inside selected
+pixels or a live shape to move it. On a point-based shape, a click adds a point
+and an interior drag moves the established path. Text boxes move from their
+frame. The text toolbar's Border button shows the current pattern and starts
+at None. Its menu previews each of the five shape line patterns using the
+same icons as the ribbon, with a separate width and a color swatch. The border stays
+inside the text box and follows its resize.
 
 ## v3 development controls (pending release)
 
@@ -597,12 +607,14 @@ remains available. Shape Options uses the same pattern inventory.
 Brushes → Brush settings opens hardness (0–100%), spacing (1–200% of diameter),
 flow (0–100%) and stabilization controls, quick presets and named preset Save,
 Load and Remove actions. Up to 32 named presets retain brush settings locally.
-Settings affect subsequent strokes;
+Brush Settings displays a live stroke using the current controls. Settings affect subsequent strokes;
 existing artwork is unchanged. Stroke opacity remains the whole-stroke ceiling.
 
 Edit → Gradient offers Linear and Radial. Drag from the first color to the second
 (or center to radius), using the foreground/background pair. The direction line
-is transient; release renders on a worker, clipped to the current selection.
+is transient. Release renders on a worker inside the four-connected matching
+region at the start of the drag, clipped to the current selection. Turn off
+the connected-area option to shade the whole layer or selection.
 Escape cancels the drag or pending render. A completed gradient is one undo step.
 Edit → Remove plain background opens a tolerance control (0–255, default 24)
 and explicitly explains its plain, border-connected background limitation.
@@ -647,3 +659,42 @@ remain manual; Linux system packages and Flatpak retain package ownership. These
 are candidate behaviors; native acceptance is tracked in the
 [update plan](plans/0092-v3-automatic-updates.md) and
 [macOS plan](plans/0094-macos-automatic-updates.md).
+
+## Image → Screenshot
+
+The camera button opens a small toolbar styled like the main ribbon. Theme
+and surface opacity follow Appearance settings. Mode, monitor, delay, output,
+clipboard, capture and cancel are accessible directly in the toolbar.
+
+- **Area** starts with a rectangle on the display containing the editor. Drag
+  to frame the region, drag inside it to move it, or drag a corner to resize.
+  Start on any monitor and extend the selection across monitor boundaries.
+  Arrow keys move the box and Shift+arrow keys resize it. **Ctrl+C** captures
+  the area, copies it to the clipboard and pastes it into the drawing.
+  The shortcut applies to this capture only.
+- **Monitor** shows a small thumbnail of each available display. Click the
+  thumbnail or focus it and press Enter to take a fresh screenshot and return
+  to the editor. Display names are available to screen readers. A monitor icon
+  identifies a display whose preview is unavailable.
+- **All monitors** starts a capture of the whole desktop directly. Both monitor
+  actions use the chosen output and honor an explicitly selected delay.
+
+On Wayland, OpenPaint uses XWayland for the live outline when it can match
+the displays. If the outline is unavailable, **Area** shows editable **X**,
+**Y**, **Width**, and **Height** fields in logical desktop coordinates.
+Choose the display's position and size under **Place on monitor** to center
+the area on that display, or enter coordinates
+directly. Displays to the left of or above the origin can use negative
+coordinates. Wayland compositors that support layer-shell also offer
+**Pick area** when the `slurp` utility is installed and coordinates match.
+**Monitor** still offers the thumbnail chooser, and **All monitors** includes
+the whole layout.
+
+**Canvas** pastes at the visible canvas origin. **New layer** adds the shot
+above the active layer and opens Layers. Clipboard copying starts off for
+canvas and new-layer captures. Enable **Copy to clipboard** to keep a copy or
+choose **Clipboard only** to leave the drawing untouched. A capture creates
+no screenshot file. Escape cancels. Capture hides the outlines and toolbar
+before reading pixels. On Wayland, opening **Monitor** asks which displays
+to share for the thumbnails and final capture. The permission session closes
+when you finish or leave the chooser.

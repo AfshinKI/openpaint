@@ -6,6 +6,8 @@
 #include <QSet>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <stdexcept>
 
 namespace openpaint {
@@ -51,6 +53,29 @@ QPainter::CompositionMode compositionMode(BlendMode mode) {
         return QPainter::CompositionMode_SourceOver;
     }
 }
+bool resizeLayerCanvas(const Layer& source, Layer& output, QSize size, QColor extension) {
+    auto pixels = Document::transparentRaster(size);
+    if (pixels.isNull())
+        return false;
+    pixels.setColorSpace(source.pixels.colorSpace());
+    const QRect occupied = source.contentBounds().intersected(pixels.rect());
+    QRect bounds = occupied;
+    {
+        QPainter painter(&pixels);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        if (extension.alpha() > 0) {
+            for (const auto rect : QRegion(pixels.rect()).subtracted(source.pixels.rect())) {
+                painter.fillRect(rect, extension);
+                bounds |= rect;
+            }
+        }
+        if (!occupied.isEmpty())
+            painter.drawImage(occupied, source.pixels, occupied);
+    }
+    output.pixels = std::move(pixels);
+    output.recordBounds(bounds);
+    return true;
+}
 } // namespace
 bool Document::canPaint() const {
     const auto& layer = layers_[activeLayer_];
@@ -62,10 +87,13 @@ bool Document::canMovePixels() const {
 void Document::preserveAlpha(QRect rect) {
     if (!layers_[activeLayer_].alphaLocked || original_.isNull())
         return;
-    rect = rect.intersected(original_.rect()).intersected(raster().rect());
+    preserveAlpha(raster(), original_, rect);
+}
+void Document::preserveAlpha(QImage& after, const QImage& original, QRect rect) {
+    rect = rect.intersected(original.rect()).intersected(after.rect());
     for (int y = rect.top(); y <= rect.bottom(); ++y) {
-        auto* output = reinterpret_cast<QRgb*>(raster().scanLine(y));
-        const auto* before = reinterpret_cast<const QRgb*>(original_.constScanLine(y));
+        auto* output = reinterpret_cast<QRgb*>(after.scanLine(y));
+        const auto* before = reinterpret_cast<const QRgb*>(original.constScanLine(y));
         for (int x = rect.left(); x <= rect.right(); ++x) {
             if (qAlpha(output[x]) == 0 || qAlpha(before[x]) == 0)
                 output[x] = before[x];
@@ -79,10 +107,24 @@ void Document::preserveAlpha(QRect rect) {
 }
 
 bool Document::validSize(QSize size) {
-    // Working copies, pending saves, and history need space too: M1 caps at 32 MP.
-    return size.width() > 0 && size.height() > 0 && size.width() <= 16384 &&
-           size.height() <= 16384 && qint64(size.width()) * size.height() <= 32000000;
+    // Stay inside the signed 16-bit coordinate range of the Qt raster paint engine.
+    return size.width() > 0 && size.height() > 0 && size.width() <= maxDimension &&
+           size.height() <= maxDimension && qint64(size.width()) * size.height() <= 100000000;
 }
+QImage Document::transparentRaster(QSize size) {
+    if (!validSize(size))
+        return {};
+    // calloc supplies demand-zero pages on the desktop targets. A new layer uses
+    // its full logical dimensions without writing every transparent pixel.
+    auto* pixels = static_cast<uchar*>(std::calloc(size_t(size.width()) * size.height(), 4));
+    if (!pixels)
+        return {};
+    QImage image(pixels, size.width(), size.height(), size.width() * 4,
+                 QImage::Format_ARGB32_Premultiplied, std::free, pixels);
+    image.setColorSpace(QColorSpace::SRgb);
+    return image;
+}
+
 Document::Document(QSize size, qsizetype budget) : budget_(std::max(qsizetype(0), budget)) {
     if (!validSize(size))
         throw std::invalid_argument("Invalid document dimensions");
@@ -94,10 +136,15 @@ Document::Document(QSize size, qsizetype budget) : budget_(std::max(qsizetype(0)
 bool Document::reset(const QImage& image) {
     if (image.isNull() || !validSize(image.size()))
         return false;
-    layers_ = {{nextLayerId_++, QStringLiteral("Background"),
-                image.convertToFormat(QImage::Format_ARGB32_Premultiplied)}};
+    auto converted = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (converted.isNull())
+        return false;
+    if (converted.colorSpace() != QColorSpace(QColorSpace::SRgb))
+        converted.setColorSpace(QColorSpace::SRgb);
+    layers_ = {{nextLayerId_++, QStringLiteral("Background"), std::move(converted)}};
     activeLayer_ = 0;
-    raster().setColorSpace(QColorSpace::SRgb);
+    compositeCache_ = {};
+    compositeValid_ = false;
     original_ = {};
     previewLayers_.clear();
     opacityRaster_ = {};
@@ -110,6 +157,28 @@ bool Document::reset(const QImage& image) {
     historyBytes_ = 0;
     revision_ = nextRevision_++;
     savedRevision_ = revision_;
+    return true;
+}
+bool Document::retainOriginalForEdit() {
+    auto& layer = layers_[activeLayer_];
+    original_ = layer.pixels;
+    originalBounds_ = layer.contentBounds();
+    // Copy the occupied rectangle only. A first short stroke on a blank large
+    // layer must not make an entire second dense image resident.
+    if (original_.sizeInBytes() < 8 * 1024 * 1024 ||
+        qint64(originalBounds_.width()) * originalBounds_.height() * 8 > original_.sizeInBytes())
+        return true;
+    auto working = transparentRaster(original_.size());
+    if (working.isNull()) {
+        original_ = {};
+        return false;
+    }
+    if (!originalBounds_.isEmpty()) {
+        QPainter painter(&working);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.drawImage(originalBounds_, original_, originalBounds_);
+    }
+    raster() = std::move(working);
     return true;
 }
 bool Document::beginStroke(QPointF point, QColor color, qreal width, bool clearAlpha,
@@ -127,7 +196,10 @@ bool Document::beginStroke(QPointF point, QColor color, qreal width, bool clearA
     if (brushed_ && !brush_.begin(raster().size(), point, color, width, brushStyle, opacity,
                                   selection_, brushSettings))
         return false;
-    original_ = raster();
+    if (!retainOriginalForEdit()) {
+        brush_.clear();
+        return false;
+    }
     strokeOpacity_ = opacity;
     opacityRaster_ = !brushed_ && opacity < 100 ? original_ : QImage();
     active_ = true;
@@ -138,7 +210,7 @@ bool Document::beginStroke(QPointF point, QColor color, qreal width, bool clearA
     previous_ = point;
     dirtyRect_ = {};
     extendStroke(point);
-    return true;
+    return active_;
 }
 QRect Document::extendStroke(QPointF point) {
     if (!active_ || !std::isfinite(point.x()) || !std::isfinite(point.y()) ||
@@ -146,6 +218,10 @@ QRect Document::extendStroke(QPointF point) {
         return {};
     if (brushed_) {
         const auto rect = brush_.extend(raster(), original_, point);
+        if (brush_.failed()) {
+            cancelStroke();
+            return raster().rect();
+        }
         preserveAlpha(rect);
         dirtyRect_ = dirtyRect_.united(rect);
         previous_ = point;
@@ -198,44 +274,90 @@ QRect Document::extendStroke(QPointF point) {
     previous_ = point;
     return rect;
 }
-bool Document::commitStroke() {
+bool Document::commitStroke(bool* historyFailed) {
+    if (historyFailed)
+        *historyFailed = false;
     if (!active_)
         return false;
     active_ = false;
     previewMode_ = false;
     brush_.clear();
     if (!previewLayers_.empty()) {
+        layers_[activeLayer_].recordBounds(originalBounds_ | dirtyRect_);
         Patch patch;
         patch.from = revision_;
         patch.to = nextRevision_++;
-        patch.layersBefore = std::move(previewLayers_);
+        patch.layersBefore = previewLayers_;
         patch.layersAfter = layers_;
-        patch.activeBefore = patch.activeAfter = activeLayer_;
+        patch.activeBefore = previewActiveBefore_;
+        patch.activeAfter = activeLayer_;
+        const auto oldSize = previewLayers_.front().pixels.size();
+        if (oldSize != image().size()) {
+            patch.pasteOriginalSize = oldSize;
+            patch.pasteExtension = previewExtension_;
+        }
+        if (layers_.size() > previewLayers_.size())
+            patch.blankLayerId = layers_[activeLayer_].id;
+        patch.blankSize = image().size();
+        patch.rect = dirtyRect_;
+        if (!patch.rect.isEmpty()) {
+            patch.after = image().copy(patch.rect);
+            const auto& previous = previewLayers_[previewActiveBefore_].pixels;
+            const auto overlap = dirtyRect_.intersected(previous.rect());
+            const bool needsBefore = !patch.blankLayerId && !overlap.isEmpty();
+            if (needsBefore)
+                patch.before = previous.copy(overlap);
+            if (patch.after.isNull() || (needsBefore && patch.before.isNull())) {
+                if (historyFailed)
+                    *historyFailed = true;
+                cancelStroke();
+                return false;
+            }
+        }
+        patch.omitSharedLayerPixels();
         if (patch.bytes() > budget_) {
-            layers_ = std::move(patch.layersBefore);
-            compositeValid_ = false;
-            original_ = {};
-            opacityRaster_ = {};
+            if (historyFailed)
+                *historyFailed = true;
+            cancelStroke();
             return false;
         }
+        previewLayers_.clear();
         original_ = {};
         opacityRaster_ = {};
         append(std::move(patch));
         return true;
     }
-    if (dirtyRect_.isEmpty() || original_.copy(dirtyRect_) == raster().copy(dirtyRect_)) {
-        original_ = {};
-        opacityRaster_ = {};
-        return false;
+    Patch patch{dirtyRect_, {}, {}, revision_, nextRevision_};
+    bool changed = false;
+    bool failed = false;
+    if (!dirtyRect_.isEmpty()) {
+        if (qint64(dirtyRect_.width()) * dirtyRect_.height() * 8 > budget_) {
+            try {
+                auto delta = std::make_shared<PixelDelta>();
+                failed = !buildDelta(*delta, original_, raster(), dirtyRect_, budget_, nullptr);
+                changed = !delta->tiles.empty();
+                patch.delta = std::move(delta);
+            } catch (const std::bad_alloc&) {
+                failed = true;
+            }
+        } else {
+            patch.before = original_.copy(dirtyRect_);
+            patch.after = raster().copy(dirtyRect_);
+            failed = patch.before.isNull() || patch.after.isNull();
+            changed = patch.before != patch.after;
+        }
     }
-    if (qint64(dirtyRect_.width()) * dirtyRect_.height() * 8 > budget_) {
+    if (!changed || failed) {
         raster() = original_;
+        layers_[activeLayer_].recordBounds(originalBounds_);
         original_ = {};
         opacityRaster_ = {};
+        if (historyFailed)
+            *historyFailed = failed;
         return false;
     }
-    Patch patch{dirtyRect_, original_.copy(dirtyRect_), raster().copy(dirtyRect_), revision_,
-                nextRevision_++};
+    layers_[activeLayer_].recordBounds(originalBounds_ | dirtyRect_);
+    ++nextRevision_;
     original_ = {};
     opacityRaster_ = {};
     append(std::move(patch));
@@ -253,6 +375,8 @@ qsizetype Document::measuredHistoryBytes() const {
         }
     };
     for (const auto& patch : history_) {
+        if (patch.delta)
+            bytes += patch.delta->bytes;
         addImage(patch.before);
         addImage(patch.after);
         for (const auto* stack : {&patch.layersBefore, &patch.layersAfter})
@@ -295,42 +419,69 @@ bool Document::replaceImage(const QImage& candidate, quint64 sourceRevision) {
 bool Document::beginPreview(bool movingPixels) {
     if (active_ || !canPaint() || (movingPixels && !canMovePixels()))
         return false;
-    original_ = raster();
+    if (!retainOriginalForEdit())
+        return false;
     active_ = true;
     brushed_ = false;
     previewMode_ = true;
     dirtyRect_ = {};
     return true;
 }
-bool Document::expandPreview(QSize size, QColor background) {
-    if (!active_ || !previewMode_ || !previewLayers_.empty() || !dirtyRect_.isEmpty() ||
-        !validSize(size) || size.width() < raster().width() || size.height() < raster().height())
+bool Document::beginPastePreview(QSize size, QColor background, bool newLayer) {
+    if (active_ || !validSize(size) || size.width() < image().width() ||
+        size.height() < image().height() || (!newLayer && !canMovePixels()))
         return false;
-    if (size == raster().size())
-        return true;
-    for (const auto& layer : layers_)
-        if (layer.pixelsLocked || layer.positionLocked || layer.alphaLocked)
-            return false;
-    const qint64 bytes = qint64(size.width()) * size.height() * 4 * qint64(layers_.size());
-    const qint64 oldBytes = qint64(raster().sizeInBytes()) * qint64(layers_.size());
-    if (bytes > 128 * 1024 * 1024 || bytes + oldBytes > budget_)
+    const bool grow = size != image().size();
+    if (!grow && !newLayer)
+        return beginPreview(true);
+    if (newLayer && (layers_.size() >= 32 || !layers_[activeLayer_].groupVisible))
         return false;
-    auto expanded = layers_;
-    for (size_t i = 0; i < expanded.size(); ++i) {
-        QImage pixels(size, raster().format());
+    const qint64 bytes =
+        qint64(size.width()) * size.height() * 4 * (qint64(layers_.size()) + int(newLayer));
+    if (bytes > maxLayerBytes)
+        return false;
+    auto result = layers_;
+    if (grow) {
+        for (const auto& layer : layers_)
+            if (layer.pixelsLocked || layer.positionLocked || layer.alphaLocked)
+                return false;
+        for (size_t i = 0; i < result.size(); ++i)
+            if (!resizeLayerCanvas(layers_[i], result[i], size,
+                                   i == 0 ? background : QColor(Qt::transparent)))
+                return false;
+    }
+    if (newLayer) {
+        auto pixels = transparentRaster(size);
         if (pixels.isNull())
             return false;
-        pixels.setColorSpace(layers_[i].pixels.colorSpace());
-        pixels.fill(i == 0 ? background : QColor(Qt::transparent));
-        QPainter painter(&pixels);
-        painter.setCompositionMode(QPainter::CompositionMode_Source);
-        painter.drawImage(QPoint(), layers_[i].pixels);
-        painter.end();
-        expanded[i].pixels = std::move(pixels);
+        Layer layer{nextLayerId_, QStringLiteral("Pasted image"), std::move(pixels)};
+        layer.recordBounds({});
+        layer.group = layers_[activeLayer_].group;
+        result.insert(result.begin() + activeLayer_ + 1, std::move(layer));
     }
+    Patch pending;
+    pending.layersBefore = layers_;
+    pending.layersAfter = result;
+    if (grow)
+        pending.pasteOriginalSize = image().size();
+    if (newLayer)
+        pending.blankLayerId = nextLayerId_;
+    pending.omitSharedLayerPixels();
+    previewStackBytes_ = pending.bytes();
+    if (previewStackBytes_ > budget_)
+        return false;
+    previewActiveBefore_ = activeLayer_;
+    previewExtension_ = background;
     previewLayers_ = layers_;
-    layers_ = std::move(expanded);
-    original_ = raster();
+    layers_ = std::move(result);
+    if (newLayer) {
+        ++nextLayerId_;
+        ++activeLayer_;
+    }
+    if (!beginPreview(true)) {
+        cancelStroke();
+        return false;
+    }
     return true;
 }
 bool Document::updatePreview(const QImage& patch, QRect rect) {
@@ -338,6 +489,15 @@ bool Document::updatePreview(const QImage& patch, QRect rect) {
         (!rect.isEmpty() && (!raster().rect().contains(rect) || patch.size() != rect.size() ||
                              patch.format() != raster().format())))
         return false;
+    if (!previewLayers_.empty()) {
+        const auto before = layers_.size() == previewLayers_.size()
+                                ? rect.intersected(previewLayers_.front().pixels.rect())
+                                : QRect();
+        const auto payload =
+            (qint64(rect.width()) * rect.height() + qint64(before.width()) * before.height()) * 4;
+        if (previewStackBytes_ + payload > budget_)
+            return false;
+    }
     QPainter painter(&raster());
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     if (!dirtyRect_.isEmpty())
@@ -348,7 +508,63 @@ bool Document::updatePreview(const QImage& patch, QRect rect) {
         painter.drawImage(rect.topLeft(), patch);
     painter.end();
     preserveAlpha(rect);
-    dirtyRect_ = dirtyRect_.united(rect);
+    // The old preview was just restored from original_. Only this patch still differs.
+    dirtyRect_ = rect;
+    return true;
+}
+bool Document::buildDelta(PixelDelta& delta, const QImage& before, const QImage& after, QRect rect,
+                          qsizetype budget, const std::atomic_bool* cancelled) {
+    if (before.size() != after.size() || !before.rect().contains(rect) ||
+        before.format() != QImage::Format_ARGB32_Premultiplied || before.format() != after.format())
+        return false;
+    constexpr int tileSide = 128;
+    for (int y = rect.top(); y <= rect.bottom(); y += tileSide) {
+        for (int x = rect.left(); x <= rect.right(); x += tileSide) {
+            if (cancelled && cancelled->load())
+                return false;
+            const QRect tile = rect.intersected(QRect(x, y, tileSide, tileSide));
+            QByteArray differences(tile.width() * tile.height() * 4, Qt::Uninitialized);
+            auto* out = reinterpret_cast<QRgb*>(differences.data());
+            bool uniform = true;
+            QRgb first = 0;
+            for (int row = 0; row < tile.height(); ++row) {
+                const auto* old = reinterpret_cast<const QRgb*>(before.constScanLine(y + row)) + x;
+                const auto* next = reinterpret_cast<const QRgb*>(after.constScanLine(y + row)) + x;
+                if (!row)
+                    first = old[0] ^ next[0];
+                for (int col = 0; col < tile.width(); ++col) {
+                    const QRgb difference = old[col] ^ next[col];
+                    *out++ = difference;
+                    uniform &= difference == first;
+                }
+            }
+            if (uniform && !first)
+                continue;
+            DeltaTile change{tile, first, {}};
+            if (!uniform) {
+                change.compressed = qCompress(differences, 1);
+                if (change.compressed.isEmpty())
+                    return false;
+                change.compressed.squeeze();
+            }
+            delta.bytes += sizeof(DeltaTile) + change.compressed.capacity();
+            if (delta.bytes > budget)
+                return false;
+            delta.tiles.push_back(std::move(change));
+        }
+    }
+    return true;
+}
+bool Document::applyWorkerDelta(const QImage& candidate, std::shared_ptr<const PixelDelta> delta,
+                                quint64 sourceRevision) {
+    if (!canPaint() || active_ || sourceRevision != revision_ || !delta || delta->tiles.empty() ||
+        delta->bytes > budget_ || candidate.size() != raster().size() ||
+        candidate.format() != raster().format())
+        return false;
+    Patch patch{{}, {}, {}, revision_, nextRevision_++};
+    patch.delta = std::move(delta);
+    raster() = candidate;
+    append(std::move(patch));
     return true;
 }
 bool Document::applyPatch(const QImage& candidate, QRect rect, quint64 sourceRevision) {
@@ -357,7 +573,8 @@ bool Document::applyPatch(const QImage& candidate, QRect rect, quint64 sourceRev
         rect.isEmpty() || !raster().rect().contains(rect) ||
         qint64(rect.width()) * rect.height() * 8 > budget_)
         return false;
-    original_ = raster();
+    if (!retainOriginalForEdit())
+        return false;
     active_ = true;
     dirtyRect_ = rect;
     {
@@ -387,57 +604,126 @@ void Document::cancelStroke() {
     brush_.clear();
     if (!previewLayers_.empty()) {
         layers_ = std::move(previewLayers_);
+        activeLayer_ = previewActiveBefore_;
         previewLayers_.clear();
         compositeValid_ = false;
-    } else if (active_)
+    } else if (active_) {
         raster() = original_;
+        layers_[activeLayer_].recordBounds(originalBounds_);
+    }
     original_ = {};
     opacityRaster_ = {};
     active_ = false;
     previewMode_ = false;
 }
-void Document::apply(const Patch& patch, bool forward) {
+bool Document::apply(const Patch& patch, bool forward) {
     if (!patch.layersBefore.empty()) {
         compositeValid_ = false;
-        layers_ = forward ? patch.layersAfter : patch.layersBefore;
+        auto restored = forward ? patch.layersAfter : patch.layersBefore;
+        const auto& pixels = forward ? patch.after : patch.before;
+        const bool resize = patch.pasteOriginalSize.isValid();
+        for (auto& layer : restored) {
+            if (!layer.pixels.isNull())
+                continue;
+            const auto current =
+                std::find_if(layers_.begin(), layers_.end(),
+                             [&](const Layer& other) { return other.id == layer.id; });
+            if (current != layers_.end()) {
+                if (resize) {
+                    const auto size = forward ? patch.blankSize : patch.pasteOriginalSize;
+                    const auto fill = layer.id == restored.front().id ? patch.pasteExtension
+                                                                      : QColor(Qt::transparent);
+                    if (!resizeLayerCanvas(*current, layer, size, fill))
+                        return false;
+                } else {
+                    layer.pixels = current->pixels;
+                }
+            } else if (layer.id == patch.blankLayerId) {
+                layer.pixels = transparentRaster(patch.blankSize);
+                layer.recordBounds({});
+            }
+            if (layer.pixels.isNull())
+                return false;
+            if (layer.id == patch.layersAfter[patch.activeAfter].id && !pixels.isNull()) {
+                const auto bounds =
+                    layer.contentBounds() | patch.rect.intersected(layer.pixels.rect());
+                QPainter painter(&layer.pixels);
+                painter.setCompositionMode(QPainter::CompositionMode_Source);
+                painter.drawImage(patch.rect.topLeft(), pixels);
+                painter.end();
+                layer.recordBounds(bounds);
+            }
+        }
+        layers_ = std::move(restored);
         activeLayer_ = forward ? patch.activeAfter : patch.activeBefore;
         selection_ = {};
         revision_ = forward ? patch.to : patch.from;
-        return;
+        return true;
     }
     const auto target = std::find_if(layers_.begin(), layers_.end(),
                                      [&](const Layer& l) { return l.id == patch.layerId; });
     if (target == layers_.end())
-        return;
-    activeLayer_ = int(target - layers_.begin());
-    if (patch.replacement) {
+        return false;
+    const int index = int(target - layers_.begin());
+    if (patch.delta) {
+        // Build a complete destination before switching the layer or its revision.
+        QImage next = target->pixels.copy();
+        if (next.isNull())
+            return false;
+        for (const auto& tile : patch.delta->tiles) {
+            QByteArray differences;
+            if (!tile.compressed.isEmpty()) {
+                differences = qUncompress(tile.compressed);
+                if (differences.size() != tile.rect.width() * tile.rect.height() * 4)
+                    return false;
+            }
+            const auto* delta = reinterpret_cast<const QRgb*>(differences.constData());
+            for (int y = tile.rect.top(); y <= tile.rect.bottom(); ++y) {
+                auto* line = reinterpret_cast<QRgb*>(next.scanLine(y)) + tile.rect.left();
+                for (int x = 0; x < tile.rect.width(); ++x)
+                    line[x] ^= differences.isEmpty() ? tile.uniform : *delta++;
+            }
+        }
+        activeLayer_ = index;
+        raster() = std::move(next);
+    } else if (patch.replacement) {
+        activeLayer_ = index;
         raster() = forward ? patch.after : patch.before;
         selection_ = {};
     } else {
+        activeLayer_ = index;
+        const QRect bounds = target->contentBounds() | patch.rect;
         QPainter painter(&raster());
         painter.setCompositionMode(QPainter::CompositionMode_Source);
         painter.drawImage(patch.rect.topLeft(), forward ? patch.after : patch.before);
+        painter.end();
+        target->recordBounds(bounds);
     }
     revision_ = forward ? patch.to : patch.from;
+    return true;
 }
 bool Document::undo() {
     if (active_ || !canUndo())
         return false;
-    apply(history_[--cursor_], false);
+    if (!apply(history_[cursor_ - 1], false))
+        return false;
+    --cursor_;
     return true;
 }
 bool Document::redo() {
     if (active_ || !canRedo())
         return false;
-    apply(history_[cursor_++], true);
+    if (!apply(history_[cursor_], true))
+        return false;
+    ++cursor_;
     return true;
 }
 bool Document::validLayers(const Layers& layers) {
     if (layers.empty() || layers.size() > 32 || !validSize(layers.front().pixels.size()))
         return false;
     const auto size = layers.front().pixels.size();
-    // Bound resident rasters to 128 MiB, leaving room for workers/history/composite.
-    if (qint64(size.width()) * size.height() * 4 * qint64(layers.size()) > 128 * 1024 * 1024)
+    // Bound the worst case after all shared or demand-zero rasters are painted.
+    if (qint64(size.width()) * size.height() * 4 * qint64(layers.size()) > maxLayerBytes)
         return false;
     QSet<QString> groups;
     QString previousGroup;
@@ -471,7 +757,8 @@ bool Document::resetLayers(Layers layers) {
         return false;
     for (auto& l : layers) {
         l.id = nextLayerId_++;
-        l.pixels.setColorSpace(QColorSpace::SRgb);
+        if (l.pixels.colorSpace() != QColorSpace(QColorSpace::SRgb))
+            l.pixels.setColorSpace(QColorSpace::SRgb);
     }
     compositeValid_ = false;
     layers_ = std::move(layers);
@@ -486,7 +773,7 @@ bool Document::selectLayer(int index) {
     selection_ = {};
     return true;
 }
-bool Document::changeLayers(Layers layers, int active) {
+bool Document::changeLayers(Layers layers, int active, quint64 blankLayerId) {
     if (active_ || !validLayers(layers) || active < 0 || active >= int(layers.size()))
         return false;
     Patch patch;
@@ -496,6 +783,9 @@ bool Document::changeLayers(Layers layers, int active) {
     patch.layersAfter = layers;
     patch.activeBefore = activeLayer_;
     patch.activeAfter = active;
+    patch.blankLayerId = blankLayerId;
+    patch.blankSize = raster().size();
+    patch.omitSharedLayerPixels();
     if (patch.bytes() > budget_)
         return false;
     compositeValid_ = false;
@@ -504,6 +794,29 @@ bool Document::changeLayers(Layers layers, int active) {
     selection_ = {};
     append(std::move(patch));
     return true;
+}
+void Document::Patch::omitSharedLayerPixels() {
+    if (pasteOriginalSize.isValid()) {
+        // The geometry and background color reconstruct the padded (or cropped) stack.
+        // Only the active layer's changed pixels need to be kept in history.
+        for (auto* stack : {&layersBefore, &layersAfter})
+            for (auto& layer : *stack)
+                layer.pixels = {};
+        return;
+    }
+    // Restore unchanged pixels by stable ID rather than retaining full photo allocations.
+    for (auto& next : layersAfter) {
+        if (next.id == blankLayerId) {
+            next.pixels = {};
+            continue;
+        }
+        for (auto& old : layersBefore)
+            if (old.id == next.id && old.pixels.constBits() == next.pixels.constBits()) {
+                old.pixels = {};
+                next.pixels = {};
+                break;
+            }
+    }
 }
 bool Document::replaceLayers(Layers layers, quint64 sourceRevision) {
     // Whole-document transforms cannot bypass layer protection.
@@ -517,7 +830,7 @@ bool Document::replaceLayers(Layers layers, quint64 sourceRevision) {
 }
 bool Document::addLayer(bool duplicate) {
     if (active_ || layers_.size() >= 32 ||
-        qint64(raster().sizeInBytes()) * qint64(layers_.size() * 2 + 1) > budget_)
+        qint64(raster().sizeInBytes()) * qint64(layers_.size() + 1) > maxLayerBytes)
         return false;
     auto result = layers_;
     Layer layer{nextLayerId_++, QStringLiteral("Layer %1").arg(nextLayerId_ - 1), raster()};
@@ -526,12 +839,15 @@ bool Document::addLayer(bool duplicate) {
         layer.id = nextLayerId_ - 1;
         layer.name = (layer.name + QStringLiteral(" copy")).left(128);
     } else {
-        layer.pixels.fill(Qt::transparent);
+        layer.pixels = transparentRaster(raster().size());
+        if (layer.pixels.isNull())
+            return false;
+        layer.recordBounds({});
         layer.group = layers_[activeLayer_].group;
         layer.groupVisible = layers_[activeLayer_].groupVisible;
     }
     result.insert(result.begin() + activeLayer_ + 1, layer);
-    return changeLayers(std::move(result), activeLayer_ + 1);
+    return changeLayers(std::move(result), activeLayer_ + 1, duplicate ? 0 : layer.id);
 }
 bool Document::deleteLayer() {
     if (layers_.size() <= 1 || activeLayer_ == 0 || layers_[activeLayer_].pixelsLocked)
@@ -665,23 +981,59 @@ bool Document::moveGroup(int direction) {
     }
     return changeLayers(std::move(result), target + activeLayer_ - first);
 }
-QImage Document::composite(const Layers& layers) {
-    if (layers.empty())
+namespace {
+QImage compositeRegion(const Layers& layers, QRect region) {
+    QImage result(region.size(), QImage::Format_ARGB32_Premultiplied);
+    if (result.isNull())
         return {};
-    QImage result(layers.front().pixels.size(), QImage::Format_ARGB32_Premultiplied);
     result.setColorSpace(QColorSpace::SRgb);
     result.fill(Qt::transparent);
     QPainter painter(&result);
     for (const auto& l : layers)
-        if (l.visible && l.groupVisible) {
+        if (l.visible && l.groupVisible && l.opacity > 0) {
+            const auto src = region.intersected(l.contentBounds());
+            if (src.isEmpty())
+                continue;
             painter.setCompositionMode(compositionMode(l.blendMode));
             painter.setOpacity(l.opacity);
-            painter.drawImage(0, 0, l.pixels);
+            painter.drawImage(src.topLeft() - region.topLeft(), l.pixels, src);
         }
     return result;
 }
+} // namespace
+QImage Document::composite(const Layers& layers) {
+    return layers.empty() ? QImage() : compositeRegion(layers, layers.front().pixels.rect());
+}
+void Document::drawRegion(QPainter& painter, QRectF target, QRect source, bool previewBase) const {
+    auto layers = layers_;
+    if (previewBase && active_)
+        layers[activeLayer_].pixels = original_;
+    const Layer* only = nullptr;
+    for (const auto& layer : layers) {
+        if (!layer.visible || !layer.groupVisible || layer.opacity == 0 ||
+            !source.intersects(layer.contentBounds()))
+            continue;
+        if (only) {
+            painter.drawImage(target, compositeRegion(layers, source));
+            return;
+        }
+        only = &layer;
+    }
+    if (only) {
+        painter.save();
+        painter.setOpacity(painter.opacity() * only->opacity);
+        painter.drawImage(target, only->pixels, source);
+        painter.restore();
+    }
+}
+QColor Document::compositeColor(QPoint point) const {
+    if (!raster().rect().contains(point))
+        return {};
+    return compositeRegion(layers_, QRect(point, QSize(1, 1))).pixelColor(0, 0);
+}
 QImage Document::composite(bool previewBase) const {
-    if (layers_.size() == 1 && layers_[0].visible && layers_[0].opacity == 1.0)
+    if (layers_.size() == 1 && layers_[0].visible && layers_[0].groupVisible &&
+        layers_[0].opacity == 1.0)
         return previewBase && active_ ? original_ : raster();
     if (!compositeValid_ || compositePreview_ != previewBase) {
         auto layers = layers_;
