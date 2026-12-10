@@ -14,7 +14,8 @@ Free and open source. Editing works offline—no account or telemetry.
 Version 3.1 adds smoother round and calligraphy strokes, free rotation for
 selections, bordered captions and paste placement at the visible corner of a
 zoomed canvas. Linear and radial fills follow the connected area where the drag
-starts. [3.1 plan and validation](docs/plans/0095-canvas-editing.md)
+starts. Linux release-build tests opened, edited and reopened a 100-megapixel
+layered image. [3.1 plan and validation](docs/plans/0095-canvas-editing.md)
 
 ### Light mode
 
@@ -29,7 +30,7 @@ opacity, generated demo artwork and a staged original gradient backdrop. See [ca
 
 ## Make it yours
 
-- Choose **Image → Screenshot** to frame an area on any display. Press **Ctrl+C** to copy the area and paste it into your drawing. **Monitor** lets you choose a display by its thumbnail, and **All monitors** starts the whole-desktop capture in one click. Ordinary captures go to the canvas with clipboard copying off by default.
+- Choose **Image → Take screenshot** to frame an area on any display. Press **Ctrl+C** to copy the area and paste it into your drawing. **Monitor** lets you choose a display by its thumbnail, and **All monitors** starts the whole-desktop capture in one click. Ordinary captures go to the canvas with clipboard copying off by default.
 - Draw with brushes, pencil, shapes and splines. Add a mixed-font caption with an optional colored border.
 - Preview brush hardness, spacing, flow and stabilization as you adjust them, then save a named preset.
 - Erase with round or square tips, accurate size outlines and a centered slider preview.
@@ -55,7 +56,9 @@ Linux x86_64: choose the **Ubuntu 24.04 .deb** for app-menu integration,
 **Flatpak** for other distributions, or the **portable archive**.
 Apple silicon Macs: use the **DMG** on **macOS 14.4 or newer**. The build is
 ad-hoc signed, without Apple notarization; see the first-launch instructions.
-Windows x64: choose a **per-user installer** and **portable ZIP**.
+On Windows x64, run the **per-user installer** or extract the **portable ZIP**
+and start `openpaint.exe` in the extracted folder. For portable Linux, run
+`./openpaint` from the extracted folder. Keep the accompanying files together.
 See the [installation guide](docs/INSTALL.md) for requirements, checksums and updates.
 
 Recognized stable, user-owned installations stage eligible updates for a later launch,

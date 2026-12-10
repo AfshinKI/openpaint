@@ -1,6 +1,6 @@
 # OpenPaint 3.1.0 — editing large pictures and screenshots
 
-Status: implementation and validation on [PR #95](https://github.com/AfshinKI/openpaint/pull/95).
+Status: release candidate on [PR #95](https://github.com/AfshinKI/openpaint/pull/95).
 
 Feature IDs: F03, F04, F06–F14, F16. Milestones: scoped M3 and M4 work.
 
@@ -103,20 +103,41 @@ desktop. The native Windows clipboard suite uses generated DIB and PNG payloads.
 
 ### Linux integration checks
 
-- Qt 6.12.1 development build, 26 CTest suites, format-check and QML lint passed.
-  The 73 Python tooling tests, repository checks and website staging also passed.
+- The Qt 6.12.1 release candidate passed all 29 Linux CTest suites, C++/QML
+  formatting and QML lint. All 74 Python tooling tests, repository checks and
+  website staging passed. Three screenshot suites also passed under sanitizers.
 - The GCC AddressSanitizer and UndefinedBehaviorSanitizer build passed all 26
   suites with a private, disconnected CUPS endpoint. With the host printer
   connection, the printing assertions passed and LeakSanitizer reported 280
   bytes in the system CUPS printer-description cache at exit.
 - Four shell workflows covered clipboard paste, rotation, text borders and brush
   settings on a private X11 display at 125% and 200% scale.
-- The Release capture harness generated 27 images from the application-source
-  commit. The staged page was reviewed at desktop and mobile widths.
+- The Release capture harness generated 31 images from application source
+  `9ed4be1`, including the unlabeled monitor chooser. The staged page was
+  reviewed in light and dark themes at 1440 px and 390 px widths.
   [Capture provenance](../assets/README.md).
+- A private CMake Release installation on Ubuntu 24.04.5 x86_64 reported
+  OpenPaint 3.1.0. On a 1600 × 1000 X11 desktop, native mouse input drew a
+  two-segment stroke on a generated 640 × 360 PNG. Ctrl+S changed 1,105 pixels.
+  A fresh editor process reopened the PNG and its entire 301 × 112 rendered
+  stroke region matched the saved drawing. This exercised the staged executable
+  with Qt 6.12.1, xcompmgr and Mesa. The distribution packages have separate
+  installation and inventory jobs in the release workflow.
 
-The draft PR holds the implementation and evidence. Native platform checks and
-the installed Windows Snipping Tool walkthrough belong to release acceptance.
+### Stable release
+
+The version in CMake, package metadata and the gallery is 3.1.0. The protected
+PR collects current platform and package checks. After integration, the stable
+workflow on `main` takes `release_version=3.1.0`, builds the packages and
+publishes its verified artifacts. The release record on the same PR links the
+workflow, tag, public download verification and Pages deployment as they finish.
+[PR checks and release record](https://github.com/AfshinKI/openpaint/pull/95)
+and [release workflow](../../.github/workflows/ci.yml).
+
+Physical macOS screen-recording permission, an installed Windows Snipping Tool
+walkthrough, and a direct brush comparison with Windows Paint remain manual
+checks. The [screenshot plan](0096-screenshot-tool.md) records the native
+desktop and portal tests that were run.
 
 ## Ideas for a later update
 

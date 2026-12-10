@@ -1,6 +1,6 @@
 # Feature: OpenPaint v3 editing and delivery
 
-Status: implementation complete; final native packaging and publication pending
+[OpenPaint 3.0.0](https://github.com/AfshinKI/openpaint/releases/tag/v3.0.0) was published on 2026-11-30 UTC. The [stable workflow](https://github.com/AfshinKI/openpaint/actions/runs/46358055747) built and tested the released packages at `7682f82647`. The checkpoints below record work leading up to publication.
 Feature IDs: F03, F06, F11, F12, F15, F18, F25, F27
 Milestone: scoped M3–M6 work
 

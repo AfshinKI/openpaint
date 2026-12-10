@@ -1,26 +1,27 @@
 # Releases and in-app updates
 
-v2.2.0 publication evidence: [release plan](plans/0087-release-2.2.0.md).
+Find the current stable packages and checksums on [GitHub Releases](https://github.com/AfshinKI/openpaint/releases/latest).
+Ordinary CI runs produce development artifacts. An explicit release run on `main`
+publishes the packages tested in that run once the required jobs pass.
 
-v2.1.0 publication evidence: [release plan](plans/0080-release-2.1.0.md).
-
-The current stable release is v2.2.0, published 2026-11-28 UTC. Release and platform evidence are tracked in
-[plan 0087](plans/0087-release-2.2.0.md); prior v1.3.0 evidence remains in
-[plan 0057](plans/0057-release-1.3.0.md). Ordinary CI runs validate development
-packages; explicit main-branch release runs publish only after every check passes.
-The published v2 line has no signing keys, OpenPaint update feed or automatic
-in-app installer. The v3 implementation and its review gate are described below.
+OpenPaint 3.0.0 shipped on 2026-11-30 UTC with Linux, Apple silicon macOS and
+Windows x64 packages. [Published assets](https://github.com/AfshinKI/openpaint/releases/tag/v3.0.0)
+and [stable build and package checks](https://github.com/AfshinKI/openpaint/actions/runs/46358055747)
+record that release. Earlier publication evidence is in the plans for
+[v2.2.0](plans/0087-release-2.2.0.md), [v2.1.0](plans/0080-release-2.1.0.md)
+and [v1.3.0](plans/0057-release-1.3.0.md).
 
 ## Distribution strategy
 
 | Format | Initial audience | Update owner |
 | --- | --- | --- |
-| Portable tar.gz | Uninstalled GitHub download; extract and run | Manual replacement |
+| Portable tar.gz | Linux x86_64, extract and run | Eligible user-owned installations stage stable updates for the next launch. Other locations use manual replacement. |
 | Flatpak | Installed Linux app; GNOME and KDE | Manual bundle replacement; no OpenPaint remote yet |
 | AppImage | Portable download from GitHub Releases | Manual replacement; historical alpha format |
 | Source | Developers and distribution packagers | User or distribution package manager |
 | DEB | Ubuntu 24.04 amd64 installer; validation in [plan 0030](plans/0030-debian-installer.md) | APT; manual download until an update repository exists |
-| DMG | Apple silicon/macOS 14.4+; v2 validation in [plan 0062](plans/0062-macos-v2-release.md) | Manual app replacement; ad-hoc signed, not notarized |
+| DMG | Apple silicon, macOS 14.4+ | Eligible private installations stage the macOS update ZIP. Shared or read-only installations use manual replacement. |
+| Per-user installer or portable ZIP | Windows x64 | Eligible installations stage stable updates for the next launch. |
 | RPM | Deferred; Flatpak available for other distributions | Distribution/package manager |
 
 The native release toolchain is pinned to Qt 6.12.1; [plan 0023](plans/0023-maintained-qt.md)
@@ -80,9 +81,8 @@ installation gets a release-page link and manual instructions.
 All builds provide an Updates screen and an explicit “View releases” action.
 Network-capable builds check on startup, when Updates opens, and daily while running;
 Flatpak retains browser-only checking because it has no network permission.
-The published v2 line uses manual installation. The v3 candidate adds automatic
-staging for eligible stable installations, as described in the
-[v3 exception and review gate](#v3-development-exception-and-review-gate). Do not show
+The published v2 line uses manual installation. Since 3.0, eligible installations
+stage [stable v3 automatic updates](#v3-development-exception-and-review-gate). Do not show
 simulated network results or claim “up to date” without a successful authoritative check.
 
 Automatic checks default on, with one deferred startup attempt and at most daily
@@ -301,7 +301,7 @@ uses AppKit and needs no Linux extension command. Intel Mac packaging is deferre
 Updates → Skip this version remembers the current available release locally and
 suppresses its startup notice across launches. Checks continue; newer versions
 notify normally. Opening Updates manually still offers the skipped release’s
-GitHub download link. In the v3 candidate, skipping also suppresses automatic
+GitHub download link. In stable v3, skipping also suppresses automatic
 download of that version; it cannot undo an already staged update. See [plan 0071](plans/0071-skip-update-version.md).
 
 ## v3 development exception and review gate
@@ -319,14 +319,7 @@ complete verified bundle under an exclusive runtime lease, with a durable rollba
 journal. It requires an app and parent directory owned by the current user with
 private write authority; shared `/Applications`, translocated apps and read-only
 disk images retain manual installation. Development builds also remain manual.
-The Windows native launcher and ZIP backend are implemented in the v3 branch,
-with native CI/package acceptance still required before advertising support.
-Linux parser tests are not native Windows/macOS execution evidence. See
-[automatic-update acceptance](plans/0092-v3-automatic-updates.md) and
-[macOS whole-bundle lifecycle](plans/0094-macos-automatic-updates.md). No version is
-published merely because a recipe or backend exists.
-
-The maintainer's later instruction authorizes merging the combined v3 PR and
-publishing 3.0.0 after checks pass, superseding the earlier review hold. Protected
-branch checks and required reviews still apply. Verify the stable workflow and
-public downloads before describing v3 as published.
+The Windows installer and portable ZIP both use the native launcher. See the
+[automatic-update tests](plans/0092-v3-automatic-updates.md),
+[macOS bundle lifecycle](plans/0094-macos-automatic-updates.md) and
+[3.0.0 release notes and downloads](https://github.com/AfshinKI/openpaint/releases/tag/v3.0.0).

@@ -28,4 +28,4 @@ else
 fi
 (cd release && sha256sum -c SHA256SUMS)
 gh release upload "$tag" release/* --clobber
-gh release edit "$tag" --draft=false --prerelease=false --latest --title "$tag"
+gh release edit "$tag" --draft=false --prerelease=false --latest --title "$tag" --notes-file release-notes.md
